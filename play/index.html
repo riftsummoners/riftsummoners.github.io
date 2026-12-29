@@ -31,6 +31,13 @@ h1,h2,h3,p{margin:0}h1,h2{font-family:var(--head);font-weight:400;line-height:1.
 .btn.go{background:var(--ST);color:#2b0803}.btn:disabled{color:#fff4e499;cursor:default}
 svg.i{width:1em;height:1em;fill:currentColor;display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#cfx{position:fixed;inset:0;width:100%;height:100%;z-index:33;pointer-events:none}
+.mk{position:absolute;left:50%;top:3%;margin-left:calc(var(--s)*.2);z-index:4;display:flex;flex-direction:column;gap:3px;pointer-events:none}.mk i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:400 13px/1 var(--head);color:#fff;box-shadow:0 0 0 2px #0b0822,0 2px 8px #000a}.mk .zz{background:#4a63e8;grid-auto-flow:column;gap:1px}.mk .zz b{font-weight:400;font-size:9px;align-self:end}
+.mk .mute{background:#7b5cff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='9.6' cy='16.4' rx='3.1' ry='2.4' fill='%23fff'/%3E%3Cpath d='M12.4 16V6.4c1.2 2.4 3 2.6 4.2 3' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M5 5l14 14' stroke='%23271166' stroke-width='4.6'/%3E%3Cpath d='M5 5l14 14' stroke='%23ff7fc0' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") 50%/100%}
+.u.neg .fc{filter:grayscale(.75) brightness(.8)}.u.nap .fc{filter:brightness(.66) saturate(.75) hue-rotate(-8deg)}.u.nap .mk .zz{animation:zz 1.8s infinite ease-in-out alternate}@keyframes zz{to{transform:translateY(-4px)}}
+.kw{max-width:430px;margin:8px auto 0;display:grid;gap:4px;text-align:left}.kw p{margin:0;font-size:14px;line-height:1.3;color:#fff4e4d9}.kw b{color:#ffd25e}
+.rules .k1{color:#ff9a3e}.rules .k2{color:#dcb0ff}.rules .k3{color:#ff8f9f}.rules .k4{color:#c3b0ff}.rules .k5{color:#b4c6ff}.rules .k6{color:#7de8d2}.rules .k7{color:#ffd25e}.rules .k8{color:#8df0b4}.rules .k9{color:#ff9fd2}
+@media (prefers-reduced-motion:reduce){.u.nap .mk .zz{animation:none}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="s0" viewBox="0 0 24 24"><path d="M20 2l2 0 0 2L11 16l-3-3zM6 12l6 6-2 1-2-1-3 4-3-3 4-3-1-2z"/></symbol>
@@ -281,5 +288,5 @@ fieldset{border:0;margin:0;padding:0}
 <style>.go2.side{background:linear-gradient(110deg,#0d7f86,#3a3ab0 60%,#2b2468)}#side{position:fixed;inset:0;z-index:90;background:#160722}#side iframe{width:100%;height:100%;border:0;display:block}@media(max-height:760px){#menu .poster{height:54vh}}</style>
 <div id="side" hidden></div>
 <div id="veil" hidden></div><section id="sheet" role="dialog" aria-modal="true" hidden></section>
-<script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="game.js"></script>
+<script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="cardfx.js"></script><script src="game.js"></script>
 <script src="names.js"></script></body></html>
