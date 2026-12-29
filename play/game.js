@@ -174,28 +174,31 @@ async function show(ev,r){hold=true;let ss=false,rift=false;const hp=[PG.p[0].hp
 
 /* ---- sound: one sheet of effects and a looping song. Every note was written for this game. ---- */
 const SHEET={"tap":[0.1,0.16],"no":[0.34,0.25],"draw":[0.67,0.3],"play":[1.05,0.55],"slam":[1.68,0.55],"lock":[2.31,0.45],"magic":[2.84,1.1],"hit":[4.02,0.45],"big":[4.55,1.5],"hurt":[6.13,0.6],"shatter":[6.81,1.2],"flip":[8.09,1.2],"rift":[9.37,2.3],"open":[11.75,2.6],"turn":[14.43,0.9],"foe":[15.41,0.9],"cheer":[16.39,1.8],"roar":[18.27,3.2],"ooh":[21.55,1.3],"win":[22.93,4.6],"lose":[27.61,3.4],"star_CHIM_k":[31.09,3.0],"star_HARV_n":[34.17,3.2],"star_TITAN_g":[37.45,3.0],"star_SUN_f":[40.53,3.2],"star_ZOOM_b":[43.81,3.0],"star_CHEF_h":[46.89,3.1],"star_DIVS_k":[50.07,3.8],"star_DIVH_k":[53.95,3.9],"star_DIVB_k":[57.93,3.7],"burn":[61.71,1.0],"shake":[62.79,0.5],"tear":[63.37,1.1],"r1":[64.55,0.8],"r2":[65.43,0.9],"r3":[66.41,1.2],"r4":[67.69,1.7],"r5":[69.47,2.4],"r6":[71.95,3.4],"gift":[75.43,1.3]};
-// beat: how fast the crowd sways. len: the loop in seconds (each file runs a little longer, so the loop has no seam).
-const SONGS={neon:{n:'Neon Blade',s:'Fast and heroic',beat:128,len:112.5},ghost:{n:'Ghost Parade',s:'Heavy and haunted',beat:71,len:81.12676},ocean:{n:'Light Stick Ocean',s:'Bright and funky',beat:120,len:96},diner:{n:'Order Up',s:'Greasy and swinging',beat:116,len:82.75862},roof:{n:'Rooftop Rain',s:'Slow and rainy',beat:96,len:80}},THEME={k:'neon',n:'ghost',g:'neon',f:'ocean',b:'ocean',h:'diner'};
-let turnOf=0,ac,fxOut,songOut,duckOut,sheet_,sheetAt=0,want='',now_='',src=null,songAt=0,musicOn=store.get('music',true),songPick=store.get('song','auto');
+// The songs are listed in tracks.js. Each one starts at its beginning and then repeats from `from` to `to`.
+const SONGS=window.TRACKS,BATTLE=['skylark','nightglass','tour','front','sleep','diner2','rooftop','backstage','mirrors','encore','boss'],THEME={k:'skylark',n:'nightglass',g:'tour',f:'front',b:'sleep',h:'diner2'};
+let turnOf=0,ac,fxOut,songOut,duckOut,sheet_,sheetAt=0,want='',now_='',src=null,songAt=0,musicOn=store.get('music',true),songPick=store.get('song','auto');if(songPick!=='auto'&&!BATTLE.includes(songPick))songPick='auto';
 const raw={},grab=f=>raw[f]=raw[f]||fetch(`snd/${f}.mp3`).then(r=>{if(!r.ok)throw Error(f);return r.arrayBuffer()}).catch(()=>{delete raw[f];return null});
 const decode=async f=>{const b=await grab(f);delete raw[f];return b&&ac?await ac.decodeAudioData(b.slice(0)):null};
 function wake(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();fxOut=ac.createGain();songOut=ac.createGain();duckOut=ac.createGain();fxOut.gain.value=.9;songOut.gain.value=.42;songOut.connect(duckOut).connect(ac.destination);fxOut.connect(ac.destination);
     decode('sfx').then(b=>{if(!b)return;const d=b.getChannelData(0);let i=0;while(i<d.length&&Math.abs(d[i])<.4)i++;sheetAt=i/b.sampleRate;sheet_=b}).catch(()=>{})}
-  if(ac.state!=='running'&&!document.hidden)ac.resume();if(want!==now_)music(want)}catch{}}
+  if(ac.state!=='running'&&!document.hidden)ac.resume();if(want&&!box?.lead)music(want)}catch{}}
 for(const e of['pointerdown','pointerup','click','keydown'])addEventListener(e,wake,{capture:true,passive:true});
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function play(k,vol=1,rate=1){if(!sound||!sheet_||!SHEET[k]||ac.state!=='running')return;try{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=sheet_;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(fxOut);s.start(0,sheetAt+SHEET[k][0],SHEET[k][1])}catch{}}
 // Only the newest request may start a song, so quick changes never leave two playing.
-async function music(k){want=k;if(!ac)return;const go=musicOn?k:'';if(go===now_)return;now_=go;const me_=++turnOf,t=ac.currentTime,o=src;src=null;np(go?'wait':'');if(o){o.g.gain.cancelScheduledValues(t);o.g.gain.setValueAtTime(o.g.gain.value,t);o.g.gain.linearRampToValueAtTime(0,t+.7);o.s.stop(t+.75)}if(!go)return;
-  try{const b=await decode(go);if(me_!==turnOf)return;if(!b){now_='';np('fail');return}const s=ac.createBufferSource(),g=ac.createGain(),a=.15;s.buffer=b;s.loop=true;s.loopStart=a;s.loopEnd=a+SONGS[go].len;s.connect(g).connect(songOut);const n=ac.currentTime+.05;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(1,n+.25);s.start(n,a);songAt=n;src={s,g};np('on')}catch{if(me_===turnOf){now_='';np('fail')}}}
+// jukebox.js plays them and moves on to another one by itself.
+let box=null;const pickOnly=()=>songPick!=='auto'&&G;
+function music(k,then,more){want=then||k;if(!ac)return;box||=jukebox({ac,grab:decode,out:songOut,tell:(m,x)=>{now_=x||'';np(m)}});box.play(musicOn?k:'',{only:k===songPick,then,more})}
+// A short song for a win or a loss, then on to the next one. With the music off, the old sound effect plays.
+const cue=(k,then)=>{if(musicOn&&ac&&SONGS[k])music(k,then);else{play(k);want=then}};
 // The line in the settings that says what you're hearing.
 let npAt='';function npText(){return !musicOn?'Music is off':npAt==='on'&&SONGS[now_]?`Now playing: ${SONGS[now_].n}`:npAt==='fail'?'The song couldn’t load. Check your connection, then pick it again.':'Loading the song…'}
 function np(k){npAt=k;const e=$('np');if(e)e.textContent=npText()}
 // Turn the song down for a moment so a big sound has room.
 function hush(to,secs){if(!ac)return;const g=duckOut.gain,t=ac.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(to,t+.12);g.setValueAtTime(to,t+Math.max(.15,secs));g.linearRampToValueAtTime(1,t+secs+1.1)}
-const beatNow=()=>src&&SONGS[now_]&&ac.state==='running'?(ac.currentTime-songAt)*SONGS[now_].beat/60:performance.now()/1000*1.7;
+const beatNow=()=>box?.beat()??performance.now()/1000*1.7;
 const matchSong=()=>songPick==='auto'?THEME[house[0]]:songPick;
-grab('sfx');grab('roof');
+grab('sfx');grab('main');
 
 /* ---- the venue: each crew's own stage, its lights, and the crowd in front of it ---- */
 const HOUSE={k:['#7de8d2','#ff7a66','#eafffb'],n:['#b98cff','#ff5fa8','#ffd25e'],g:['#ffb45a','#ff8a4a','#e6d08a'],f:['#ffd25e','#ff4f6a','#7f9dff'],b:['#8fa8ff','#ffd76a','#ff9a76'],h:['#ff6fa8','#ff4538','#ffe2ae']},SIDE={combo:'k',umbral:'n',guard:'g',swarm:'f',baby:'b',burn:'h'};
@@ -387,15 +390,15 @@ async function rival(){const r=run,ok=()=>r===run&&G.win<0,noise=lvl==='easy'?60
     if(!ok())return}
   const q=foe();while(q.hand.length>7){const id=q.hand.slice().sort((a,b)=>worth(a)-worth(b))[0];q.hand.splice(q.hand.indexOf(id),1);q.grave.push(id)}
   note='';if(!await fades()||!ok())return;G=clone(G);endTurn(G);await beginMine()}
-async function finish(){if(!G)return;store.set('save',null);const r=run,w=G.win===0,rec=store.get('rec',{w:0,l:0});rec[w?'w':'l']++;store.set('rec',rec);fast=false;play(w?'win':'lose');hush(.08,w?4:3);const gift=earned(w);render();if(w){const m=mid(),k=house[0];call('You win the night',col.gold);sparks(m,'#ffd25e',40,300);rings(m,'#ffd25e',3,1.6);cheer(0,1);bitsFrom('paper',[...HOUSE[k],'#fff'],90,{life:4.5});bitsFrom(BIT[k],HOUSE[k],40,{x:innerWidth/2,y:innerHeight*.6,v:900,up:420,life:3})}else call('Your rival takes the night',col.bad);await wait(w?1500:1000);if(r!==run)return;if(tale!=null)return chapterEnd(w,gift,r);
+async function finish(){if(!G)return;store.set('save',null);const r=run,w=G.win===0,rec=store.get('rec',{w:0,l:0});rec[w?'w':'l']++;store.set('rec',rec);fast=false;cue(w?'win':'lose','main');const gift=earned(w);render();if(w){const m=mid(),k=house[0];call('You win the night',col.gold);sparks(m,'#ffd25e',40,300);rings(m,'#ffd25e',3,1.6);cheer(0,1);bitsFrom('paper',[...HOUSE[k],'#fff'],90,{life:4.5});bitsFrom(BIT[k],HOUSE[k],40,{x:innerWidth/2,y:innerHeight*.6,v:900,up:420,life:3})}else call('Your rival takes the night',col.bad);await wait(w?1500:1000);if(r!==run)return;if(tale!=null)return chapterEnd(w,gift,r);
   const v=await sheet(`<h2>${w?'You win the night':'Your rival takes it'}</h2><p>${w?`${esc(me().n)} beat ${esc(foe().n)} with ${me().hp} HP left, in ${G.t} turns.`:`${esc(foe().n)} had ${foe().hp} HP left after ${G.t} turns.`} You’ve won ${rec.w} and lost ${rec.l}.</p>${gift}<div class="opts" data-must>${bag.pk?opt('packs',bag.pk>1?`Open your ${bag.pk} packs`:'Open your pack','','','go'):''}${opt('again','Play again','Same crews','',bag.pk?'':'go')}<button class="opt sub" data-v="menu">Change crews</button></div>`,null,false);
   if(r!==run)return;const a=me().d,b=foe().d;if(v==='packs'){menu();return openPacks()}v==='again'&&full(DECKS[a])&&full(DECKS[b])?begin(a,b):menu()}
-function open_(){clearBoard();fx.innerHTML='';ghost=null;hold=false;dim(false);title('');$('ban').hidden=$('turn').hidden=true;$('hand')._ids=null;screen('game');fast=false;setHouse();music(matchSong());crowd(true)}
+function open_(){clearBoard();fx.innerHTML='';ghost=null;hold=false;dim(false);title('');$('ban').hidden=$('turn').hidden=true;$('hand')._ids=null;screen('game');fast=false;setHouse();music(matchSong(),'',songPick==='auto'?[THEME[house[1]]]:[]);crowd(true)}
 async function begin(a,b,ch=null){tale=ch;run++;pick=sel=null;log=[];note='';const f=Math.random()<.5?0:1;G=newGame(a,b,f);if(ch!=null)Object.assign(G.p[1],{n:STORY[ch].foe,face:STORY[ch].face});ph='main1';busy=true;open_();render();
   const r=run;await banner(`<div class="vs">${G.p.map((q,p)=>`<img src="${BIG(skin(q.face,p))}" alt="">`).join('<b>vs</b>')}</div><h2>${esc(me().n)} vs ${esc(foe().n)}</h2><p>${f?'Your rival goes first.':'You go first. No attacks on turn 1.'}</p>`,1900);if(r!==run)return;f?rival():beginMine()}
 function save(){if(G&&G.cur===0&&G.win<0)store.set('save',{v:SAVE,G:JSON.parse(JSON.stringify(G,(q,v)=>q==='k'?undefined:v)),ph,lvl,log,tale})}
 function load(s){run++;({G,ph,lvl,log}=s);tale=s.tale??null;busy=false;pick=sel=null;note='';open_();render()}
-function menu(){run++;pick=sel=null;shut?.(null);G=null;fast=false;crowd(false);music('roof');clearBoard();dim(false);title('');$('ban').hidden=$('turn').hidden=true;screen('menu');$('resume').hidden=store.get('save',null)?.v!==SAVE;const r=store.get('rec',{w:0,l:0});$('rec').textContent=r.w+r.l?`Your record: ${r.w} won, ${r.l} lost`:''}
+function menu(){run++;pick=sel=null;shut?.(null);G=null;fast=false;crowd(false);music('main');clearBoard();dim(false);title('');$('ban').hidden=$('turn').hidden=true;screen('menu');$('resume').hidden=store.get('save',null)?.v!==SAVE;const r=store.get('rec',{w:0,l:0});$('rec').textContent=r.w+r.l?`Your record: ${r.w} won, ${r.l} lost`:''}
 
 const RULES=`<h2>How to play</h2><div class="rules">
 <div><h3>Goal</h3><p>Break your rival’s three shields, then take their last 100 HP.</p></div>
@@ -429,10 +432,10 @@ for(const p of[0,1])$('stage'+p).onclick=()=>{if(pick){if(p&&pick.keys.has('stag
 
 /* ---- sound and music ---- */
 async function settings(){for(;;){const on=(v,k,t,s_='')=>`<button class="opt sw${k?' on':''}" data-v="${v}" role="switch" aria-checked="${k}"><span>${t}${s_?`<small>${s_}</small>`:''}</span><i></i></button>`;
-  const v=await sheet(`<h2>Sound and music</h2><div class="opts">${on('m',musicOn,'Music')}${on('s',sound,'Sound effects')}${on('e',stars,'Star entrances','Full-screen moments when a crew’s boss arrives')}</div><p id="np" role="status">${npText()}</p><h3>Battle song</h3><div class="opts songs">${[['auto',{n:'Match my crew',s:'Each crew has its own song'}],...Object.entries(SONGS).filter(x=>x[0]!=='roof')].map(([k,x])=>`<button class="opt${songPick===k?' go':''}" data-v="song:${k}"${songPick===k?' aria-current="true"':''}><span>${x.n}<small>${x.s}</small></span></button>`).join('')}</div>${closeBtn}`);
-  if(!v){if(!G)music('roof');return}
-  if(v==='m'){musicOn=!musicOn;store.set('music',musicOn);music(want||'roof')}if(v==='s'){sound=!sound;store.set('sound',sound);play('tap')}if(v==='e'){stars=!stars;store.set('stars',stars)}
-  if(v.startsWith('song:')){songPick=v.slice(5);store.set('song',songPick);if(!musicOn){musicOn=true;store.set('music',true)}music(G?matchSong():songPick==='auto'?'neon':songPick)}}}
+  const v=await sheet(`<h2>Sound and music</h2><div class="opts">${on('m',musicOn,'Music')}${on('s',sound,'Sound effects')}${on('e',stars,'Star entrances','Full-screen moments when a crew’s boss arrives')}</div><p id="np" role="status">${npText()}</p><h3>Battle songs</h3><div class="opts songs">${[['auto',{n:'Mix',s:'Starts with your crew’s song, then keeps changing'}],...BATTLE.map(k=>[k,SONGS[k]])].map(([k,x])=>`<button class="opt${songPick===k?' go':''}" data-v="song:${k}"${songPick===k?' aria-current="true"':''}><span>${x.n}<small>${x.s}</small></span></button>`).join('')}</div>${closeBtn}`);
+  if(!v){if(!G)music('main');return}
+  if(v==='m'){musicOn=!musicOn;store.set('music',musicOn);music(want||'main')}if(v==='s'){sound=!sound;store.set('sound',sound);play('tap')}if(v==='e'){stars=!stars;store.set('stars',stars)}
+  if(v.startsWith('song:')){songPick=v.slice(5);store.set('song',songPick);if(!musicOn){musicOn=true;store.set('music',true)}music(G?matchSong():songPick==='auto'?'skylark':songPick)}}}
 $('set').onclick=()=>settings();
 
 /* ---- packs and the collection ---- */
@@ -472,7 +475,7 @@ function holdable(e){if(!e)return;let on=0,x=.5,y=.35,tx=x,ty=y,live=true;const 
 /* ---- the packs screen ---- */
 function screen(id){for(const k of['menu','game','build','packs','album','story'])$(k).hidden=k!==id;badge()}
 let pset=1;
-function openPacks(){screen('packs');music('roof');drawPacks()}
+function openPacks(){screen('packs');music('main');drawPacks()}
 function drawPacks(){const n=bag.pk;$('pkn').innerHTML=n?`You have <b>${n}</b> ${n>1?'packs':'pack'} to open`:'No packs left right now';
   $('pks').innerHTML=[1,2,3].map(k=>`<button class="pk${n?'':' none'}" data-k="${k}" aria-label="Open a ${SETS[k]} pack"><img src="art/pack/${k}.webp" alt="" draggable="false"><b>${n?`Open ${SETS[k]}`:SETS[k]}</b><small>${VERS.filter(v=>v.set===k&&owned(v.key)).length} of ${VERS.filter(v=>v.set===k).length} collected</small></button>`).join('');
   $('pks').querySelectorAll('.pk').forEach(b=>b.onclick=()=>{if(!bag.pk){play('no');return}pset=+b.dataset.k;ripPack(pset)});
@@ -507,7 +510,7 @@ async function ripPack(set){const o=$('rip'),cards=rollPack(set);o.hidden=false;
 
 /* ---- the collection ---- */
 let af='all';const AF=[['all','All'],['miss','Missing'],['foil','Foils'],['6','Lost Master'],['5','Midnight Encore'],['4','Breakout Single'],['3','Double Track'],['2','First Spin'],['1','Demo Tape'],['s2','Sleepover'],['s3','Night Shift']];
-function openAlbum(){screen('album');music('roof');drawAlbum(true)}
+function openAlbum(){screen('album');music('main');drawAlbum(true)}
 function drawAlbum(top){const n=VERS.filter(v=>owned(v.key)).length;$('aln').innerHTML=`<b>${n} of ${VERS.length}</b><i><u style="width:${n/VERS.length*100}%"></u></i><span>${bag.echo} ${bag.echo===1?'echo':'echoes'}</span>`;
   const ch=$('alc'),x=ch.scrollLeft;ch.innerHTML=AF.map(([k,t])=>`<button class="chip${af===k?' on':''}" aria-pressed="${af===k}" data-c="${k}">${+k?`<img src="art/m/r${k}.webp" alt="">`:''}${t}</button>`).join('');ch.scrollLeft=x;ch.querySelectorAll('button').forEach(b=>b.onclick=()=>{af=b.dataset.c;play('tap');drawAlbum(true)});
   const l=VERS.filter(v=>af==='all'||(af==='miss'?!owned(v.key):af==='foil'?bag.foil[v.key]:af[0]==='s'?v.set===+af[1]:v.R===+af)),y=$('all_').scrollTop;
@@ -544,23 +547,23 @@ const STORY=[
 let tale=null;             // the chapter being played, or null in an ordinary match
 const talk=i=>STAR[i]?`art/star/${i}.webp`:`art/t/${i}.webp`,first=i=>(CARDS[i].t.includes('Sleepover')?'Little ':'')+CARDS[i].t[CARDS[i].t.length-1],myDeck=()=>full(DECKS[bag.crew])?bag.crew:'combo';
 // Show a scene. A tap finishes the line, the next tap moves on.
-async function scene(lines,bg,song='roof'){const o=$('scene');music(song);for(const[i]of lines)if(i)new Image().src=talk(i);o.innerHTML=`<div class="scb" style="background-image:url(art/bg/${bg}.webp)"></div><div class="scp"></div><div class="scd"></div><div class="sct"><b></b><p></p><i aria-hidden="true"></i></div><button class="btn skipit">Skip</button>`;o.hidden=false;
+async function scene(lines,bg,song='story'){const o=$('scene');music(song);for(const[i]of lines)if(i)new Image().src=talk(i);o.innerHTML=`<div class="scb" style="background-image:url(art/bg/${bg}.webp)"></div><div class="scp"></div><div class="scd"></div><div class="sct"><b></b><p></p><i aria-hidden="true"></i></div><button class="btn skipit">Skip</button>`;o.hidden=false;
   const pic_=o.querySelector('.scp'),nm=o.querySelector('b'),tx=o.querySelector('p'),bx=o.querySelector('.sct');let quit=false,next=()=>{},was=null;o.querySelector('.skipit').onclick=e=>{e.stopPropagation();quit=true;next()};o.onclick=()=>{play('tap',.6);next()};
   for(const[i,t]of lines){if(quit)break;if(i!==was){was=i;pic_.innerHTML=i?`<img src="${talk(i)}" class="${STAR[i]?'tall':''}" alt="">`:'';if(i&&!calm)pic_.firstChild.animate([{opacity:0,transform:'translateY(18px) scale(1.04)'},{opacity:1,transform:'none'}],{duration:320,easing:ease})}
     nm.textContent=i?first(i):'';nm.hidden=!i;bx.classList.toggle('nar',!i);let n=calm?t.length:0;const draw_=()=>{tx.innerHTML='';const a=document.createElement('span'),b=document.createElement('span');a.textContent=t.slice(0,n);b.textContent=t.slice(n);b.className='rest';tx.append(a,b);bx.classList.toggle('full',n>=t.length)};draw_();
     if(n<t.length){let stop=false;next=()=>{stop=true};while(n<t.length&&!stop&&!quit){await new Promise(r=>setTimeout(r,24));n=Math.min(t.length,n+1);draw_()}n=t.length;draw_()}
     if(!quit)await new Promise(r=>next=r)}
   o.onclick=null;o.hidden=true;o.innerHTML=''}
-function openStory(){screen('story');music('roof');const at=bag.tale,ok=Object.keys(DECKS).filter(k=>full(DECKS[k]));$('stn').innerHTML=at>=STORY.length?'<b>Every voice is home.</b> Play any chapter again.':`<b>${at} of ${STORY.length}</b> chapters finished`;
+function openStory(){screen('story');music('main');const at=bag.tale,ok=Object.keys(DECKS).filter(k=>full(DECKS[k]));$('stn').innerHTML=at>=STORY.length?'<b>Every voice is home.</b> Play any chapter again.':`<b>${at} of ${STORY.length}</b> chapters finished`;
   $('stc').innerHTML=ok.map(k=>`<option value="${k}">${esc(DECKS[k].n)}</option>`).join('');$('stc').value=myDeck();
   $('stl').innerHTML=STORY.map((c,i)=>{const s=i<at?'done':i===at?'cur':'lock';return `<button class="chp ${s}" data-i="${i}"${s==='lock'?' disabled':''} style="--p:url(art/bg/${c.bg}.webp)"><img src="${s==='lock'?'art/m/back.webp':`art/${c.face}.jpg`}" alt=""><span><small>Chapter ${i+1}</small><b>${s==='lock'?'Locked':c.t}</b><small>${s==='done'?`Freed: ${c.free}`:s==='cur'?`Against ${c.foe}`:'Finish the chapter before it'}</small></span><em>${s==='done'?'Replay':s==='cur'?'Play':''}</em></button>`}).join('');
   $('stl').querySelectorAll('.chp').forEach(b=>b.onclick=()=>{play('tap');playChapter(+b.dataset.i)});if(at&&at<STORY.length)$('stl').children[at].scrollIntoView({block:'center'})}
-async function playChapter(i){const c=STORY[i];await scene(c.pre,c.bg,c.bg==='n'?'ghost':'roof');lvl=c.lv;begin(myDeck(),c.d,i)}
+async function playChapter(i){const c=STORY[i];await scene(c.pre,c.bg,c.bg==='n'?'mirrors':'story');lvl=c.lv;begin(myDeck(),c.d,i)}
 $('stc').onchange=()=>{bag.crew=$('stc').value;keep()};
 // After a story match: the closing scene and the reward, then on to the next one.
 async function chapterEnd(w,gift,r){const i=tale,c=STORY[i],last=i===STORY.length-1,first_=w&&bag.tale<=i;let v;
   if(w){let more='';if(first_){bag.tale=i+1;bag.pk+=last?3:1;if(last){bag.own.HARV_n6=(bag.own.HARV_n6||0)+1}keep();more=`<div class="won"><img src="${last?'art/s/HARV_n6.webp':'art/pack/1.webp'}" alt=""><p><b>${last?'Demon King Muyeol is yours':`You earned ${got+1} packs`}</b>${last?`His Lost Master card, and ${got+3} packs, for finishing the story.`:`Freed: ${c.free}.`}</p></div>`}
-    crowd(false);await scene(c.post,c.bg,'roof');if(r!==run)return;
+    crowd(false);await scene(c.post,c.bg,'story');if(r!==run)return;
     v=await sheet(`<h2>${last?'The end':`Chapter ${i+1} complete`}</h2>${more||gift}<div class="opts" data-must>${last?'':opt('next','Next chapter',STORY[i+1].t,'','go')}${bag.pk?opt('packs',bag.pk>1?`Open your ${bag.pk} packs`:'Open your pack','','',last?'go':''):''}<button class="opt sub" data-v="story">Back to the story</button></div>`,null,false)}
   else v=await sheet(`<h2>${esc(c.foe)} wins this one</h2><p>The voices are still out there. Try again, or bring a different crew.</p>${gift}<div class="opts" data-must>${opt('retry','Try again','','','go')}<button class="opt sub" data-v="story">Back to the story</button></div>`,null,false);
   if(r!==run)return;if(v==='retry'){lvl=c.lv;return begin(myDeck(),c.d,i)}menu();if(v==='next')playChapter(i+1);else if(v==='packs')openPacks();else openStory()}
@@ -634,7 +637,7 @@ const hot=window.claude?.hot;hot?.snapshot?.(()=>G&&G.cur===0&&!busy?{v:SAVE,G,p
   function close(stay, back) {
     if (box.hidden) return; box.hidden = true; $('menu').inert = false; if (!back) try { if (history.state?.side) history.back() } catch { }
     if (stay) try { frame.contentWindow.LINK.sleep() } catch { } else if (frame) { frame.remove(); frame = null }
-    collect(); label(); badge(); music('roof'); $('goside').focus({ preventScroll: true });
+    collect(); label(); badge(); music('main'); $('goside').focus({ preventScroll: true });
     if (bag.pk > was) { play('gift'); $('gopacks').animate?.([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: 420, iterations: 2 }) }
   }
   addEventListener('popstate', () => { if (!box.hidden) { let stay = false; try { stay = frame.contentWindow.LINK.busy() } catch { } close(stay, true) } });
