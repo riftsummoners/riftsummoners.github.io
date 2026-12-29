@@ -1,5 +1,5 @@
 // Set this to true when the game is in the play/ folder. Until then the button says it's coming.
-const READY = false;
+const READY = true;
 
 if (!READY) {
   const soon = document.createElement('p');
