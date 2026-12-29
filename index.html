@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rift Summoners</title>
+<!-- The site opens straight to the game menu, which lives in play/. -->
+<script>location.replace('play/' + location.search + location.hash)</script>
+<meta http-equiv="refresh" content="0; url=play/">
 <meta name="description" content="Rift Summoners is a trading card game about singers who fight demons, with a tower defense side game.">
-<!-- Keeps the page out of search results until the games are in. Remove this line at launch. -->
+<!-- Keeps the page out of search results. Remove this line to let search engines list the site. -->
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0b0820">
+<meta name="theme-color" content="#100c30">
 <meta property="og:title" content="Rift Summoners">
 <meta property="og:description" content="Summon goddesses. Hold the stage.">
 <meta property="og:type" content="website">
@@ -17,47 +20,7 @@
 <link rel="icon" type="image/png" sizes="48x48" href="img/icon-48.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css">
+<style>html{background:#100c30}a{color:#fff4e4;font:18px system-ui,sans-serif}</style>
 </head>
-<body>
-<header class="hero">
-  <div class="rift" aria-hidden="true">
-    <div class="slice h"><img src="img/hana.webp" alt="" width="768" height="1020"></div>
-    <div class="slice b"><img src="img/bom.webp" alt="" width="768" height="1020"></div>
-    <div class="slice s"><img src="img/sori.webp" alt="" width="768" height="1020"></div>
-  </div>
-  <div class="title">
-    <h1><span>Rift</span> <span>Summoners</span></h1>
-    <p>Summon goddesses from the Rift, break your rival’s shields, then hold the stage against a demon horde.</p>
-    <a class="play" href="play/">Play now</a>
-  </div>
-</header>
-
-<main id="modes">
-  <section class="mode">
-    <div class="art fan" aria-hidden="true">
-      <img src="img/card-hana.webp" alt="" width="450" height="630" loading="lazy">
-      <img src="img/card-bom.webp" alt="" width="450" height="630" loading="lazy">
-      <img src="img/card-sori.webp" alt="" width="450" height="630" loading="lazy">
-    </div>
-    <div class="words">
-      <h2>The card game</h2>
-      <p>Pick a crew, summon your fighters and break your rival’s three shields. Play the story, open packs and fill your album.</p>
-    </div>
-  </section>
-
-  <section class="mode flip">
-    <div class="art map" aria-hidden="true">
-      <img src="img/stage.webp" alt="" width="700" height="797" loading="lazy">
-    </div>
-    <div class="words">
-      <h2>Hold the Stage</h2>
-      <p>The side game: tower defense with the same cast. Place your fighters, grow them into demons, robots or gods, and stop the horde before it reaches the mic.</p>
-    </div>
-  </section>
-</main>
-
-<script src="site.js"></script>
-</body>
+<body><noscript><a href="play/">Open Rift Summoners</a></noscript></body>
 </html>
