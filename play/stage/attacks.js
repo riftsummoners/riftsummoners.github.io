@@ -94,7 +94,7 @@
     pop(e) { hit(e.c, e.x, e.y - 8, e.r * 1.9, .28); shake(2) },
     plant() { },
     punch(e) { pop('marks', M.star, e.x, e.y - 24, 34, .2) }, fresh(e) { pop('marks', M.star, e.c.x, e.c.y - 74, 26, .3) },
-    hype(e) { const q = e.e; line(q.x, q.y - 6, 60, '#ffd35a', 3, .4); FX.word(q, 'Faster!', '#ffe79a', 11) }, jig(e) { line(e.x, e.y, e.r, '#ff7ad9', 3, .35); for (let i = 0; i < 3; i++) FX.add('note', e.x + (i - 1) * 30, e.y - 40, { c: ['#ffc23a', '#ff7ad9', '#7fe9ff'][i], s: 10, vy: -36, T: .8, r: 0 }) },
+    hype(e) { const q = e.e; line(q.x, q.y - 6, 60, '#ffd35a', 3, .4); }, jig(e) { line(e.x, e.y, e.r, '#ff7ad9', 3, .35); for (let i = 0; i < 3; i++) FX.add('note', e.x + (i - 1) * 30, e.y - 40, { c: ['#ffc23a', '#ff7ad9', '#7fe9ff'][i], s: 10, vy: -36, T: .8, r: 0 }) },
     bolt(e, cs, sc) { const c = e.c, w = 2.6 + Math.min(3, e.f) * .7, P = e.pts.map(p => p[2] ? [p[2].x, p[2].y] : p), k = c.form > 3 ? PCOL[c.path] : up(c)?.c[0] || (c.kind === 'words' ? '#ffd75a' : '#ffe14d'); let x = c.x + (c.face || 1) * 14, y = c.y - 34; const X = x, Y = y; show(.18, g => thing(g, c, X, Y, T(c).size * .9 * grow(c))); for (const [a, b] of P.slice(1)) { bolt(x, y, a, b - 14, w, k); hit(c, a, b - 14, 24, .2); x = a; y = b - 14 } },
     zap(e) { bolt(e.x, e.y - 74, e.x1, e.y1 - 8, 4, '#ffe14d', .2); hit(e.c, e.x1, e.y1 - 10, 32, .22) },
     blackout(e) { for (const q of e.list) { bolt(e.c.x, e.c.y - 50, q.x, q.y - 16, 3, '#ffe14d', .24); hit(e.c, q.x, q.y - 16, 28, .22) } },

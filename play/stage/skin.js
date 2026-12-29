@@ -14,6 +14,7 @@
     words: [[['#7fe9ff', '#ffffff', '#4a4aff'], 'swirl'], [['#ff4a5a', '#ffe0d0', '#8a0f2a'], 'mark'], [['#ffc93f', '#ffffff', '#ff5a1a'], 'spark']],
     slam: [[['#e0a05a', '#fff0d0', '#7a4a1a'], 'rock'], [['#5fc0ff', '#ffffff', '#1a4ad8'], 'badge'], [['#ffd23f', '#ffffff', '#e0601a'], 'star']],
     bolt: [[['#9a7aff', '#ffffff', '#3a1ad0'], 'cloud'], [['#ffe14d', '#ffffff', '#e08a1a'], 'spark'], [['#7ffcff', '#ffffff', '#1a8aff'], 'bolt']],
+    pounce: [[['#4aa8ff', '#ffffff', '#1a3ad8'], 'spark'], [['#8a6aff', '#e8dcff', '#2a1070'], 'swirl'], [['#ffd75a', '#ffffff', '#3a6aff'], 'feather']],
     burst: [[['#ff7ad9', '#fff6a8', '#7a5aff'], 'star'], [['#ffd23f', '#fffbe0', '#2fae6a'], 'coin'], [['#fff0c0', '#ffffff', '#ffb02a'], 'star']]
   };
   const of = c => { if (!c?.t) return null; let b = 0; for (let i = 1; i < 3; i++) if (c.t[i] > c.t[b]) b = i; const n = c.t[b]; return n > 2 && SKIN[c.kind] ? { b, n, c: SKIN[c.kind][b][0], k: SKIN[c.kind][b][1] } : null };
