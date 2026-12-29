@@ -384,7 +384,7 @@ function actions(s,m1){const me=s.cur,v=[],q=s.p[me],seen={},room=q.f.length<ZON
   if(room)for(const u of traps(q))if(!u.arr)v.push({k:'flip',uid:u.uid});
   for(const id of uniq(q.grave))if(FX[id]?.gy&&!q.used['g'+id]&&FX[id].gy.ok(s,me))v.push({k:'gy',id});
   return v}
-// A hurt unit that loses its Stage bonus can drop to 0 HP.
+// Damage stays on a unit until it leaves the field. A hurt unit that loses a bonus can drop to 0 HP.
 function sweep(s){for(const q of s.p)for(const u of q.f.slice())if(!u.fd&&u.dmg>=hpOf(s,u))kill(s,u)}
 function apply(s,x){act(s,x);sweep(s)}
 function act(s,x){const me=s.cur,q=s.p[me];
@@ -407,31 +407,31 @@ function startTurn(s){const me=s.cur,q=s.p[me];Object.assign(q,{ns:0,set:0,rs:0}
   q.f.forEach(u=>{u.atkd=u.arr=false;u.enc=0;u.hits=null});q.m.forEach(u=>{u.arr=false});for(let i=s.t>1?2:1;i>0;i--)draw(s,me);if(s.win>=0)return;
   if(q.stage==='SHOW')token(s,me,'WISP_f',1);if(q.stage==='DINER')scorch(s,me,20*crewed(s,me),1);sting(s,me,'STACK_h',60);const ns=cardsOf(s,me,'h');for(const u of q.f.slice())if(u.eq==='HAT'&&u.eqo===me&&ns>2)scorch(s,me,30,1);if(s.win>=0)return;
   if(q.stage==='HALL'&&q.deck.length>1){const i=q.deck.pop(),um=CARDS[i].c==='UM';(um?q.hand:q.grave).push(i);emit({k:um?'search':'mill',p:me,id:i,top:1})}}
-function endTurn(s){fade(s);for(const q of s.p)for(const u of q.f.slice()){u.dmg=0;u.tmp=0;if(!u.fd&&s.t>=(u.till||0)){const h=homeOf(u);if(u.st!==h){u.st=h;emit({k:'turn',uid:u.uid,st:h})}}if(u.ret){q.f=q.f.filter(w=>w!==u);const o=s.p[u.own];u.p=u.own;u.ret=false;if(o.f.length<ZONES)o.f.push(u);else{o.grave.push(u.id);if(u.eq)s.p[u.eqo].grave.push(u.eq)}}}s.t++;s.cur=1-s.cur}
+function endTurn(s){fade(s);for(const q of s.p)for(const u of q.f.slice()){u.tmp=0;if(!u.fd&&s.t>=(u.till||0)){const h=homeOf(u);if(u.st!==h){u.st=h;emit({k:'turn',uid:u.uid,st:h})}}if(u.ret){q.f=q.f.filter(w=>w!==u);const o=s.p[u.own];u.p=u.own;u.ret=false;if(o.f.length<ZONES)o.f.push(u);else{o.grave.push(u.id);if(u.eq)s.p[u.eqo].grave.push(u.eq)}}}s.t++;s.cur=1-s.cur}
 
 /* ---- computer player: tries every move, imagines its attacks, keeps the best ---- */
 const WORTH=new Map(Object.keys(CARDS).map(id=>{const c=CARDS[id];return[id,c.c==='RI'?32:c.c==='UM'?30:c.r===2?36:.3*c.a+.2*c.h+(FX[id]?.ns||FX[id]?.hand?8:0)]})),worth=id=>WORTH.get(id),FROMGY=new Set(Object.keys(FX).filter(i=>FX[i].gy));
-const uval=(s,u)=>.5*(atkOf(s,u)-u.tmp)+.4*hpOf(s,u)+(isTk(u)?5:15);
+const leftOf=(s,u)=>Math.max(0,hpOf(s,u)-u.dmg),uval=(s,u)=>.5*(atkOf(s,u)-u.tmp)+.4*leftOf(s,u)+(isTk(u)?5:15);
 const HW=1.8,STYLE={hp:100/SHIELD,hand:27,fd:45,thr:.5};
 function score(s,me,battle){if(s.win>=0)return s.win===me?1e6:-1e6;let v=0;
   for(let i=0;i<2;i++){const q=s.p[i];let y=HW*STYLE.hp*q.hp;if(!q.nb)y-=40;
     if(i===me){let n=0;for(const c of q.hand)y+=n++<7?STYLE.hand-8+.5*worth(c):6}else y+=34*Math.min(q.hand.length,7)+6*Math.max(0,q.hand.length-7);
     if(q.deck.length<4)y-=30*(4-q.deck.length);if(q.stage)y+=38;for(const u of q.m)y+=u.fd?STYLE.fd:36;for(const g of q.grave)if(FROMGY.has(g))y+=6;
     for(const u of q.f){if(u.fd){y+=STYLE.fd;continue}if(u.ret){y+=(i===me?-1:1)*uval(s,u);continue}y+=uval(s,u)+(u.eq?22:0);
-      if(battle&&i!==me)y-=.25*u.dmg;if(battle&&i===me&&!u.atkd&&u.st<2)y+=.4*u.tmp}
+      if(battle&&i===me&&!u.atkd&&u.st<2)y+=.4*u.tmp}
     v+=i===me?y:-y}
   const q=s.p[me],o=s.p[1-me];let th=0,b=0;
   for(const u of o.f)if(!u.fd){const a=C(u).a;th+=Math.min(a,100)}
-  for(const u of q.f)if(!u.fd){if(u.st>0)b++;if(u.st===2)v+=.12*hpOf(s,u)-.25*C(u).a}
+  for(const u of q.f)if(!u.fd){if(u.st>0)b++;if(u.st===2)v+=.12*leftOf(s,u)-.25*C(u).a}
   return v-STYLE.thr*HW*STYLE.hp*th*(q.nb?1:1.6)/(1+b)}
 const best=(a,f)=>{let b=null,bv=-1e18;for(const x of a){const v=f(x);if(v>bv){bv=v;b=x}}return b};
 // Quick answers while thinking ahead.
 function auto(s,p,kind,opts,x){const U=i=>find(s,i);
   if(kind==='trap'){const u=U(opts[0]);return u&&!u.fd?opts[0]:null}
   if(kind==='cover'){let b=null,bv=-1e18;const kc=CH,ke=E;CH=null;E=null;for(const o of[null,...opts]){const z=clone(s),w=find(z,o||x.y);if(o)w.cov=true;battle(z,find(z,x.x),w);const v=score(z,p,false);if(v>bv){bv=v;b=o}}CH=kc;E=ke;return b}
-  if(kind==='foe')return best(opts,i=>{if(i==='stage')return 40;if(i[0]==='e')return 30+.2*atkOf(s,U(+i.slice(2)));const u=U(i);if(u.fd)return 45;if(u.ct)return 42;const v=uval(s,u);return x.n?(u.dmg+x.n>=hpOf(s,u)?200+v:v*.2):x.open?hpOf(s,u)*.2+(s.p[1-p].f.filter(w=>!w.fd&&w.st>0).length===1?100:0)+v:v});
+  if(kind==='foe')return best(opts,i=>{if(i==='stage')return 40;if(i[0]==='e')return 30+.2*atkOf(s,U(+i.slice(2)));const u=U(i);if(u.fd)return 45;if(u.ct)return 42;const v=uval(s,u);return x.n?(u.dmg+x.n>=hpOf(s,u)?200+v:v*.2+40*x.n/leftOf(s,u)):x.open?leftOf(s,u)*.2+(s.p[1-p].f.filter(w=>!w.fd&&w.st>0).length===1?100:0)+v:v});
   if(kind==='buff'||kind==='turn')return best(opts,i=>{const u=U(i);return atkOf(s,u)*(canAttack(s,u)?1:.2)+(u.st===0?20:0)});
-  if(kind==='equip')return best(opts,i=>{const u=U(i);return x.id==='VEST'?hpOf(s,u)*.5+(u.st>0?20:0)-(isGu(u)?25:0):atkOf(s,u)*(canAttack(s,u)?1:.4)+(isTk(u)?-15:0)+(u.st===2?-30:0)});
+  if(kind==='equip')return best(opts,i=>{const u=U(i);return x.id==='VEST'?leftOf(s,u)*.5+(u.st>0?20:0)-(isGu(u)?25:0):atkOf(s,u)*(canAttack(s,u)?1:.4)+(isTk(u)?-15:0)+(u.st===2?-30:0)});
   if(kind==='give')return best(opts,i=>-uval(s,U(i)));
   if(kind==='pay')return best(opts,i=>-worth(i));
   if(kind==='stance')return x.tok?1:opts.includes(2)?2:opts[0];
