@@ -1,0 +1,467 @@
+// Rules engine for Rift Summoners (v0.6 rules). No drawing code in here.
+// Stances: 0 Strike, 1 Balance, 2 Guard. Classes: ST GU EN UM RI CE TK. A card's crew is the letter after "_" (k n g f b h).
+const CREW={k:'Skylark',n:'Nightglass',g:'Tour Crew',f:'Front Row',b:'Sleepover',h:'Night Shift'},TAG={swarm:'f',guard:'g',umbral:'n',combo:'k',baby:'b',burn:'h'};
+// Archetypes. Every card's list is printed on the card, and effects that name an archetype look here.
+const LINEUP={
+  'Skylark':'PIKE_k COUR_k SCOUT_k BROOD_k LANCE_k READ_k CIND_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k GREAT_k TRIO_k RAPS STITCH PASS PIN RESO ROOF',
+  'Nightglass':'PIKE_n COUR_n SCOUT_n LANCE_n ARCH_n CIND_n NEED_n HOLL_n HARV_n GLASS_n THUN_n FIVE_n RAPS STEAL HALL WALLS SHARD',
+  'Tour Crew':'PIKE_g COUR_g SENT_g ARCH_g KEEP_g GATE_g CIND_g HOLL_g TITAN_g PUPP_g ARIA_g CREW_g DOOR CASES VEST',
+  'Front Row':'PIKE_f COUR_f SCOUT_f BROOD_f CAPT_f LANCE_f CIND_f NEED_f SUN_f ROAR_f RIDE_f FULL_f TORCH CRY SHOW CHANT TOWEL SPARK_f WISP_f FLARE_f',
+  'Sleepover':'PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b NAP CRIB HANDS BOOST PLAY',
+  'Night Shift':'PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BURG_h MEAL SAUCE DINER HAT PEPPER',
+  'Girl Group':'PIKE_k COUR_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k TRIO_k RAPS PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b',
+  'Boy Group':'PIKE_n SCOUT_n LANCE_n ARCH_n NEED_n GLASS_n FIVE_n RAPS PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h',
+  'Spirit Court':'READ_k SCOUT_k GREAT_k HARV_n RIDE_f CROSS',
+  'Family Ties':'BROOD_k COUR_n PIKE_g SENT_g HOLL_g ARIA_g',
+  'Strange Encounters':'LANCE_k CIND_k CIND_n HOLL_n THUN_n COUR_g BATH ASH',
+  'On the Air':'LANCE_f CIND_f NEED_f SUN_f CIND_g AIR CONC'};
+// The character on each card, printed last in the archetype line
+const WHO={
+  Sori:'SORI_k DIVS_k CHIM_k TRIO_k BROOD_b GATE_b DREAM_b PILE_b',Hana:'PIKE_k DIVH_k MOON_k TRIO_k PIKE_b CIND_b ZOOM_b PILE_b',Bom:'COUR_k DIVB_k TRIO_k RAPS COUR_b HOLL_b WAIL_b PILE_b',
+  Piri:'SCOUT_k',Ryeon:'BROOD_k',Garam:'LANCE_k BATH',Dubu:'READ_k GREAT_k RIDE_f',Mul:'CIND_k BATH',
+  Taeon:'LANCE_n GLASS_n FIVE_n LANCE_h CHEF_h RUSH_h',Roan:'NEED_n FIVE_n NEED_h SKATE_h RUSH_h',Geon:'ARCH_n FIVE_n BROOD_h STACK_h RUSH_h',Yul:'SCOUT_n FIVE_n COUR_h CIND_h RUSH_h',Niko:'PIKE_n FIVE_n RAPS PIKE_h HOLL_h RUSH_h',Dami:'COUR_n',Biseul:'CIND_n THUN_n BATH',Nabi:'HOLL_n BATH',Muyeol:'HARV_n',
+  Yeon:'TITAN_g CREW_g',Daeho:'KEEP_g CREW_g',Mok:'ARCH_g CREW_g',Jun:'GATE_g PUPP_g CREW_g',Jia:'PIKE_g',Mansu:'COUR_g BATH',Okhui:'SENT_g',Eunbi:'CIND_g AIR',Ara:'HOLL_g ARIA_g',
+  Dojin:'CAPT_f ROAR_f FULL_f',Miso:'BROOD_f FULL_f',Bora:'COUR_f RIDE_f FULL_f',Seul:'PIKE_f FULL_f',Kiho:'SCOUT_f FULL_f',Nari:'LANCE_f AIR',Pyo:'CIND_f AIR',Taesu:'NEED_f AIR',Siwan:'SUN_f AIR'};
+const inA=(id,k)=>CARDS[id].t.includes(CREW[k]||k);
+const tagOf=id=>id[id.length-2]==='_'?id[id.length-1]:'';
+// id: name, role, class, rank, ATK, HP, text, line from the cast book
+const RAW={
+  PIKE_k:['Hana','Lead dancer','ST',1,60,40,'If you control another Skylark unit, you can Special Summon this from your hand.','Her silver hoop traces a circle that no spirit can cross.'],
+  COUR_k:['Bom','Rapper and percussionist','ST',1,40,20,'When Normal Summoned: add a Rank 1 Skylark unit other than Bom from your deck to your hand.','She taps a beat on the stage and listens for hollow spots between worlds.'],
+  SCOUT_k:['Piri','Kingfisher courier','ST',1,50,20,'When Normal Summoned: add a Rite from your deck to your hand.','He delivers royal orders with little corrections of his own.'],
+  BROOD_k:['Ryeon','River spirit','EN',1,20,30,'When Normal Summoned: Special Summon a Rank 1 Skylark unit from your discard pile.','His flute can make the river play back any sound it has heard.'],
+  LANCE_k:['Garam','Demon pilot','ST',2,100,60,'If you control a Skylark card and your rival controls more units than you, you can Special Summon this from your hand.','He steers by the sound of thunder and always takes the scenic route.'],
+  READ_k:['Dubu','Raccoon dog spirit','EN',1,30,20,'When given up for a Rift Summon: draw 1.','He remembers a person’s scent even after the king steals their voice.'],
+  CIND_k:['Mul','Water spirit','UM',0,10,10,'When your rival attacks directly: the attack hits this instead. When destroyed: draw 1.','They swim through the pipes, trying out voices on unsuspecting bathers.'],
+  SORI_k:['Sori','Lead singer','EN',1,30,30,'If you control a Skylark Rift card, you can Special Summon this from your hand.','The last note is hers. It always has been.'],
+  PIKE_n:['Niko','Rapper','ST',1,60,40,'When this destroys a unit in battle: your rival discards a random card.','He steals the last word of a sentence and slips it into his next verse.'],
+  COUR_n:['Dami','Taeon’s little sister','ST',1,50,20,'When destroyed: add an Umbral from your deck to your hand.','She slipped a paper bird into one of those pockets before he left.'],
+  SCOUT_n:['Yul','Harmony vocalist','ST',1,60,20,'When summoned: send a Nightglass card from your deck to your discard pile.','He sends a second voice ahead to sing around corners.'],
+  LANCE_n:['Taeon','Leader and lead vocalist','ST',2,110,50,'Gains 10 ATK for each Umbral in your discard pile.','He hears his sister singing in a shard he thought was empty.'],
+  ARCH_n:['Geon','Lead dancer','GU',1,20,50,'Once per turn: switch an opposing unit to Strike this turn.','He can stop a stampede of spirits with a single heel drop.'],
+  CIND_n:['Biseul','Storm spirit','UM',0,10,10,'When your rival attacks: deal 60 damage to every opposing unit in Strike.','She serves thunderstorms in teacups. Ask for two sugars.'],
+  NEED_n:['Roan','Tenor','UM',0,0,10,'When your rival summons a unit: deal 60 damage to it. Banish this from your discard pile: deal 20 damage to an opposing unit.','His gold roses unfold when the person holding one tells the truth.'],
+  HOLL_n:['Nabi','Moth spirit','UM',0,0,20,'When your rival Rift Summons: switch off that unit’s effects. It switches to Guard and can’t attack this turn.','Her handkerchief catches the last sounds people make before they cry.'],
+  PIKE_g:['Jia','Guitarist','ST',1,60,40,'Gains 30 ATK while another unit you control is in Guard.','She kept the only tape of the trio’s last rehearsal.'],
+  COUR_g:['Mansu','Bathhouse regular','ST',1,50,20,'When destroyed in battle: Special Summon a Rank 1 Guardian from your deck.','He came in for a quiet soak. Now his wash bucket is singing.'],
+  SENT_g:['Okhui','Indigo dyer','GU',1,20,60,'The first time each turn this would be destroyed in battle, it isn’t. Banish this from your discard pile: switch one of your units to Strike this turn.','She sewed a secret pocket into every coat she made for her son.'],
+  ARCH_g:['Mok','Voice doctor','GU',1,20,50,'When Normal Summoned: return a Tour Crew unit from your discard pile to your hand.','His tuning fork rings twice when a singer is carrying someone else’s voice.'],
+  KEEP_g:['Daeho','Tour manager','GU',1,10,50,'When Normal Summoned: add a Tour Crew unit from your deck to your hand.','He can get a grand piano through customs before the coffee gets cold.'],
+  GATE_g:['Jun','Head of security','GU',2,40,110,'Gains 60 ATK in Strike. Once per turn: switch this to Strike this turn. While this is in Guard, your rival can only attack it.','He makes one exception to the backstage pass rule. It fits in his arms.'],
+  CIND_g:['Eunbi','News anchor','UM',0,10,10,'When your rival plays a Rite: negate it.','She spots the same stranger in concert footage taken thirty years apart.'],
+  HOLL_g:['Ara','Sori’s mother','UM',0,0,20,'When your rival attacks: negate it.','She wore the jade ring that now swings from Sori’s belt.'],
+  PIKE_f:['Seul','Dance cover artist','ST',1,60,40,'Gains 10 ATK for each other unit you control.','She teaches a whole section of the stadium to sign the chorus.'],
+  COUR_f:['Bora','First-time concertgoer','ST',1,50,20,'When summoned: summon a 20/10 Plush Dubu token.','She is the first to notice that her plush Dubu has a heartbeat.'],
+  SCOUT_f:['Kiho','Concert vlogger','ST',1,60,20,'When this damages your rival with a direct attack: draw 1.','His phone catches the instant every mirror on stage cracks.'],
+  BROOD_f:['Miso','Fan chant leader','EN',1,20,30,'When Normal Summoned: summon two 10/10 Light Stick tokens. Banish this from your discard pile: summon one.','She cues the next beat with a flash of her jade light stick.'],
+  CAPT_f:['Dojin','First fan club member','ST',2,120,60,'Your other units gain 20 ATK.','He starts a slow clap that travels all the way up to the cheap seats.'],
+  LANCE_f:['Nari','Talk show host','ST',2,120,60,'Once per turn, give up a token: deal 50 damage to an opposing unit.','She gets the best answers in the moment before the cameras cut away.'],
+  CIND_f:['Pyo','Game show host','UM',0,10,10,'When your rival attacks: negate it. Your rival can’t attack again this turn.','His buzzer goes off by itself whenever a demon enters the studio.'],
+  NEED_f:['Taesu','Game show cohost','UM',0,0,10,'When your rival attacks directly: summon two 10/10 Light Stick tokens. The attack hits one of them.','He thinks Pyo is doing a bit and has been playing along for years.'],
+  PIKE_b:['Hana','Hula hoop champion','ST',1,20,30,'If you control another Sleepover unit, you can Special Summon this from your hand. Can attack directly past blockers. When it damages your rival: draw 1.','Eleven minutes and counting.'],
+  COUR_b:['Bom','Kitchen drummer','ST',1,20,30,'When summoned: add a Sleepover unit other than this from your deck to your hand. Can attack directly past blockers.','The neighbors have asked about the pots. Twice.'],
+  BROOD_b:['Sori','Living room star','EN',1,10,30,'When Normal Summoned: Special Summon a Rank 1 Sleepover unit from your deck.','She sang for a crowd of twelve. All of them were stuffed animals.'],
+  GATE_b:['Sori','Fort keeper','GU',1,0,50,'While this is in Guard, your rival can only attack it and you take no effect damage.','There is a password. She won’t say what it is.'],
+  CIND_b:['Hana','Hide and seek champion','UM',0,0,10,'When your rival attacks: switch the attacker to Guard this turn. If it has 100 or more ATK, draw 1.','You will never find her. Her feet are sticking out.'],
+  HOLL_b:['Bom','Having a day','UM',0,0,10,'When your rival attacks: deal 20 damage to the attacker for each Sleepover unit you control.','Somebody took the last seaweed snack.'],
+  PIKE_h:['Niko','Fry cook','EN',1,20,60,'When summoned: deal 20 effect damage to your rival for each Night Shift unit you control.','He salts everything. Everything.'],
+  COUR_h:['Yul','New hire','EN',1,10,50,'When Normal Summoned: add a Night Shift card from your deck to your hand.','His name tag still says “Trainee”. It has been two years.'],
+  BROOD_h:['Geon','Burger flipper','GU',1,10,80,'When summoned: summon two 0/20 Burger tokens.','He can flip twelve at once. Nobody asked him to.'],
+  NEED_h:['Roan','Cashier','EN',1,10,70,'Whenever your rival plays a Rite: deal 30 effect damage to them.','He says your total like it’s a love song.'],
+  LANCE_h:['Taeon','Grill master','GU',2,30,110,'Once per turn: deal 10 effect damage to your rival for each unit on the field.','The flames only behave for him.'],
+  CIND_h:['Yul','Drive-thru voice','UM',0,0,10,'When your rival summons a unit: deal effect damage to them equal to its ATK.','The speaker is broken. He sings the orders instead.'],
+  HOLL_h:['Niko','Fire hazard','UM',0,0,10,'When your rival attacks: deal damage to the attacker equal to its ATK. Banish this from your discard pile: deal 40 effect damage to your rival.','He was told not to touch the fryer. Twice.']};
+// Every white card is a Rite, in four kinds: Normal Rites are used once; Stage, Continuous and Equip Rites stay on the field.
+const RITES={
+  TORCH:['Flag Wavers','Summon three 30/10 Fan Flag tokens.'],CRY:['Sing It Back','Your units gain 30 ATK and switch to Strike this turn.'],
+  CROSS:['Royal Letter','Return an opposing Rank 1 or 2 unit to its owner’s hand.'],ASH:['Teacup Storm','If your rival controls more units than you: deal 40 damage to every opposing unit.'],
+  CONC:['The Winner Is','One of your units gains 80 ATK this turn.'],PASS:['Open the Fan','Special Summon a Rank 1 unit from your hand, then draw 1.'],
+  STITCH:['Silver Hoop','Give up one of your units (not a token): Special Summon a Rank 1 unit of a different type from your deck.'],
+  AGAIN:['One More Time','Once per match: Special Summon a unit from your discard pile.'],SMASH:['Crack the Mirror','Destroy an opposing Stage, Equip, or card in the Rite zone.'],
+  CHECK:['Soundcheck','Look at the top 3 cards of your deck. Add one to your hand and send the rest to your discard pile.'],
+  STEAL:['Stolen Voice','Take control of an opposing Rank 1 or 2 unit until the end of the turn. You can’t give it up for a summon.'],
+  ROOF:['Rainy Rooftop','The first time each turn you Special Summon a Skylark unit: draw 1.',1],HALL:['Hall of Mirrors','At the start of your turn, send the top card of your deck to your discard pile. If it’s an Umbral, add it to your hand instead.',1],
+  DOOR:['Backstage Door','Your Guardians can attack from Guard, using half their ATK.',1],SHOW:['Sold-Out Show','At the start of your turn, summon a 10/10 Light Stick token.',1],
+  RESO:['Resonance','When you Rift Summon a Skylark unit: deal 30 damage to every opposing unit.','cont'],WALLS:['Whispering Walls','The first time each turn one of your Nightglass Umbrals triggers: deal 30 damage to an opposing unit.','cont'],
+  CASES:['Road Cases','When one of your Guardians takes a hit for a teammate: deal 30 damage to the attacker.','cont'],CHANT:['Fan Chant','Your tokens gain 10 ATK and 10 HP.','cont'],
+  PIN:['Wing Pin','The unit gains 30 ATK. When you give it up for a Rift Summon: draw 1.','equip'],SHARD:['Mirror Shard','The unit gains 20 ATK. When it destroys a unit in battle, the extra damage hits its owner.','equip'],
+  NAP:['Nap Time','Opposing units with 100 or more ATK fall asleep: they stay in Guard until the end of your rival’s next turn. Draw 1.'],
+  PLAY:['Playdate','Special Summon two Rank 1 Sleepover units with different names from your discard pile.'],
+  CRIB:['Treehouse','Units with 100 or more ATK can’t attack Sleepover units in Strike or Balance. Your Sleepover units can attack directly past blockers.',1],
+  HANDS:['Holding Hands','While you control 3 or more Sleepover units, they each gain 20 ATK.','cont'],
+  BOOST:['Squeaky Hammer','The unit gains 20 ATK, or 50 if it’s a Sleepover unit.','equip'],
+  MEAL:['Midnight Combo','Summon a 0/20 Burger token and deal 40 effect damage to your rival.'],
+  PEPPER:['Ghost Pepper Burger','Once per match, if you control 3 or more Night Shift units: deal 100 effect damage to your rival.'],
+  DINER:['All-Night Diner','At the start of your turn: deal 20 effect damage to your rival for each Night Shift unit you control.',1],
+  SAUCE:['Secret Sauce','Whenever you deal effect damage to your rival: deal 10 more.','cont'],
+  HAT:['Paper Hat','The unit gains 40 HP. While you control 3 or more Night Shift cards, deal 30 effect damage to your rival at the start of your turn.','equip'],
+  VEST:['Crew Vest','The unit gains 40 HP, stays in Guard and counts as a Guardian.','equip'],TOWEL:['Concert Towel','The unit gains 30 ATK. When it’s destroyed: summon a 10/10 Light Stick token.','equip']};
+// Rift deck. id: name, kind, ATK, HP, text, cost, line. Costs: '^Name' (a Rift card of that character), a class, 'any' (not a token), 'unit' (anything), '@k' (any Skylark card), '~Name' (any card with that character)
+const CEL={
+  CHIM_k:['Sori','Leader of Skylark',150,120,'When Rift Summoned: you can discard a card to destroy an opposing unit.',['EN','ST'],'With a snap of her fan, she can pull a stolen voice out of a shadow.'],
+  MOON_k:['Hana, Full Moon','Powered-up Hana',140,110,'When Rift Summoned: return an opposing unit to its owner’s hand.',['~Hana','any'],'The hoop stopped spinning. The sky didn’t.'],
+  GREAT_k:['Dubu, Great Spirit','Powered-up Dubu',100,170,'Counts as a Guardian. When Rift Summoned: draw 1.',['~Dubu','any'],'He grew to fit all the voices he had to carry.'],
+  TRIO_k:['Skylark, Back to Back','Group: Sori, Hana and Bom',180,130,'Umbrals can’t trigger when this attacks. When destroyed: Special Summon a Skylark unit from your discard pile.',['@k','@k','unit'],'Three voices, one breath, no way through.'],
+  DIVS_k:['Sori, River Dragon','Divine Sori',250,200,'Once per turn: Special Summon a unit from your rival’s discard pile to your side.',['^Sori','~Sori','~Sori'],'The river remembers every voice it has ever carried.'],
+  DIVH_k:['Hana, Eclipse','Divine Hana',230,200,'Can attack each opposing unit once per turn, but can’t attack directly. Umbrals can’t trigger when this attacks.',['^Hana','~Hana','~Hana'],'For four minutes, the moon belonged to her.'],
+  DIVB_k:['Bom, Thunder Drum','Divine Bom',220,180,'When Rift Summoned: draw 2. Whenever you play a Rite: deal 40 damage to an opposing unit.',['^Bom','~Bom','~Bom'],'Every storm needs someone to count it in.'],
+  HARV_n:['Muyeol','Demon king and conductor',170,120,'When Rift Summoned: your rival discards a random card. Once per turn, when your rival plays a Rite, you can negate it.',['UM','UM'],'A flick of his baton turns a thousand stolen voices into a single choir.'],
+  GLASS_n:['Taeon, Broken Mirror','Powered-up Taeon',180,100,'When this destroys a unit in battle, the extra damage hits its owner.',['~Taeon','unit'],'Every shard sings a different year of his life.'],
+  THUN_n:['Biseul, Thunderhead','Powered-up Biseul',130,120,'When Rift Summoned: deal 40 damage to every opposing unit.',['~Biseul','any'],'She ran out of teacups.'],
+  FIVE_n:['Nightglass, Last Song','Group: all five members',200,140,'When Rift Summoned: set an Umbral from your discard pile.',['@n','@n','@n'],'They only play it once. You’ll wish they hadn’t.'],
+  TITAN_g:['Yeon','Mentor and former singer',150,140,'Counts as a Guardian. Once per turn: Special Summon a Rank 1 unit from your hand.',['GU','any'],'She taught Sori to fight with a fan and still wins every practice bout.'],
+  PUPP_g:['Jun, Human Wall','Powered-up Jun',120,190,'Counts as a Guardian. While this is in Guard, your rival can only attack it.',['~Jun','unit'],'Nobody gets past him. The puppy gets past everybody.'],
+  ARIA_g:['Ara, One Night Only','Powered-up Ara',140,110,'When Rift Summoned: return a card from your discard pile to your hand.',['~Ara','any'],'The whole street went quiet to hear if it was really her.'],
+  CREW_g:['Tour Crew, All Hands','Group: Yeon, Daeho, Mok and Jun',170,180,'Counts as a Guardian. It can take any number of hits for teammates each turn.',['GU','GU','unit'],'The show goes on because they say so.'],
+  SUN_f:['Siwan','Awards host',170,120,'When this destroys a unit in battle: draw 1.',['ST','TK','TK'],'He opens the winner’s envelope and hears someone whisper for help.'],
+  ROAR_f:['Dojin, Section Leader','Powered-up Dojin',140,100,'When Rift Summoned: your other units gain 30 ATK and switch to Strike this turn.',['~Dojin','TK'],'One shout from him and the back row is the front row.'],
+  RIDE_f:['Bora, Riding Big Dubu','Powered-up Bora',130,130,'When Rift Summoned: summon two 30/10 Fan Flag tokens.',['~Bora','unit'],'The heartbeat got louder. Then it got up.'],
+  FULL_f:['Front Row, Full House','Group: the loudest five fans',120,120,'Gains 20 ATK for each other unit you control.',['TK','TK','TK'],'You can’t hear the band. Nobody minds.'],
+  ZOOM_b:['Hana, Sugar Rush','Kid Hana after cake',20,60,'Can attack directly past blockers. Can attack 3 times each turn.',['~Hana','any'],'She found the birthday cake. All of it.'],
+  WAIL_b:['Bom, Maximum Volume','Kid Bom with a karaoke machine',20,80,'When Rift Summoned: deal 20 damage to every opposing unit for each Sleepover unit you control.',['~Bom','unit'],'Three districts lost power. Nobody blames her.'],
+  DREAM_b:['Sori, Bedtime Story','Kid Sori with a very long book',10,160,'Once per turn: an opposing unit falls asleep. It stays in Guard until the end of your rival’s next turn.',['~Sori','unit'],'One more chapter, she says. Nobody has ever made it.'],
+  PILE_b:['One Tall Adult, Definitely Real','Group: kid Sori, Hana and Bom',0,200,'Counts as a Guardian. While this is in Guard, your rival can only attack it.',['@b','@b','@b'],'One ticket, please. For one very normal adult.'],
+  CHEF_h:['Taeon, Head Chef','Powered-up Taeon',40,170,'Whenever your rival summons a unit (not a token): deal 40 effect damage to them.',['~Taeon','unit'],'Every order goes through him.'],
+  SKATE_h:['Roan, Roller Skate','Powered-up Roan',30,150,'When Rift Summoned: deal 20 effect damage to your rival for each card in their hand. The first time each turn you deal effect damage to your rival: draw 1.',['~Roan','any'],'Table nine gets a spin. Table ten gets an encore.'],
+  STACK_h:['Geon, Triple Stack','Powered-up Geon',0,240,'Counts as a Guardian. At the start of your turn: deal 60 effect damage to your rival.',['~Geon','TK'],'Three patties, zero fear, one very proud chef.'],
+  RUSH_h:['Night Shift, Rush Hour','Group: all five on the clock',40,190,'When Rift Summoned: deal 20 effect damage to your rival for each unit on the field.',['@h','@h','unit'],'Forty orders, five idols, one spatula.'],
+  AIR:['Live on Air','Group: the studio cast',130,120,'When Rift Summoned: destroy an opposing Stage, Equip, or card in the Rite zone.',['UM','any'],'And we’re back, with somebody who has been hiding from us.'],
+  BATH:['Bathhouse Party','Group: spirits and one regular',120,130,'When Rift Summoned: draw 2.',['EN','EN'],'Mansu was told this would be a quiet night.'],
+  RAPS:['Rap Battle','Duo: Bom and Niko',130,100,'Can attack twice each turn.',['ST','ST'],'She keeps the beat. He steals the last word. Repeat.']};
+const TOKENS={SPARK_f:['Plush Dubu',20],WISP_f:['Light Stick',10],FLARE_f:['Fan Flag',30],BURG_h:['Burger',0,20]};
+// Divine cards: what destroys them if it's true at the end of their player's turn. Printed on its own line.
+const WEAKX={DIVS_k:'you control no other unit',DIVH_k:'this is in Guard',DIVB_k:'your hand is empty'};
+const CARDS={};
+for(const id in RAW){const[n,role,c,r,a,h,x,line]=RAW[id];CARDS[id]={n,role,line,c,r,a,h,x}}
+for(const id in RITES){const[n,x,stage]=RITES[id];CARDS[id]={n,c:'RI',x,stage:stage===1,kind:stage===1?'stage':stage||'rite'}}
+for(const id in CEL){const[n,role,a,h,x,cost,line]=CEL[id];CARDS[id]={n,role,line,c:'CE',r:0,a,h,x,cost}}
+for(const id in TOKENS)CARDS[id]={n:TOKENS[id][0],c:'TK',r:0,a:TOKENS[id][1],h:TOKENS[id][2]||10,x:'A token. It can block, attack or be given up.'};
+// Every card has one title, with the character's name in it. The character is also listed as an archetype (WHO), so one character can have any number of different cards.
+const TITLE={SORI_k:'Lead Singer Sori',DIVS_k:'River Dragon Sori',DIVH_k:'Eclipse Hana',DIVB_k:'Thunder Drum Bom',PIKE_k:'Lead Dancer Hana',COUR_k:'Rapper and Drummer Bom',SCOUT_k:'Kingfisher Courier Piri',BROOD_k:'River Spirit Ryeon',LANCE_k:'Demon Pilot Garam',READ_k:'Raccoon Dog Spirit Dubu',CIND_k:'Water Spirit Mul',
+  PIKE_n:'Word Thief Niko',COUR_n:'Little Sister Dami',SCOUT_n:'Harmony Vocalist Yul',LANCE_n:'Nightglass Leader Taeon',ARCH_n:'Stampede Stopper Geon',CIND_n:'Storm Spirit Biseul',NEED_n:'Golden Rose Tenor Roan',HOLL_n:'Last Sound Keeper Nabi',
+  PIKE_g:'Guitarist Jia',COUR_g:'Bathhouse Regular Mansu',SENT_g:'Indigo Dyer Okhui',ARCH_g:'Voice Doctor Mok',KEEP_g:'Tour Manager Daeho',GATE_g:'Head of Security Jun',CIND_g:'News Anchor Eunbi',HOLL_g:'Sori’s Mother Ara',
+  PIKE_f:'Dance Cover Artist Seul',COUR_f:'First Concert Bora',SCOUT_f:'Concert Vlogger Kiho',BROOD_f:'Fan Chant Leader Miso',CAPT_f:'Number One Fan Dojin',LANCE_f:'Talk Show Host Nari',CIND_f:'Game Show Host Pyo',NEED_f:'Game Show Cohost Taesu',
+  PIKE_b:'Hula Hoop Champion Hana',COUR_b:'Pots and Pans Bom',BROOD_b:'Living Room Star Sori',GATE_b:'Pillow Fort General Sori',CIND_b:'Hide and Seek Hana',HOLL_b:'Big Tantrum Bom',
+  CHIM_k:'Skylark Leader Sori',MOON_k:'Full Moon Hana',GREAT_k:'Great Spirit Dubu',TRIO_k:'Skylark Back to Back',HARV_n:'Demon King Muyeol',GLASS_n:'Broken Mirror Taeon',THUN_n:'Thunderhead Biseul',FIVE_n:'Nightglass Last Song',
+  TITAN_g:'Sori’s Teacher Yeon',PUPP_g:'Human Wall Jun',ARIA_g:'One Night Only Ara',CREW_g:'Tour Crew All Hands',SUN_f:'Awards Host Siwan',ROAR_f:'Section Leader Dojin',RIDE_f:'Bora Rides Big Dubu',FULL_f:'Front Row Full House',
+  ZOOM_b:'Sugar Rush Hana',WAIL_b:'Maximum Volume Bom',DREAM_b:'Bedtime Story Sori',PILE_b:'One Tall Adult',
+  PIKE_h:'Fry Cook Niko',COUR_h:'New Hire Yul',BROOD_h:'Burger Flipper Geon',NEED_h:'Cashier Roan',LANCE_h:'Grill Master Taeon',CIND_h:'Drive-Thru Yul',HOLL_h:'Grease Fire Niko',CHEF_h:'Head Chef Taeon',SKATE_h:'Roller Skate Roan',STACK_h:'Triple Stack Geon',RUSH_h:'Night Shift Rush Hour'};
+for(const id in CARDS){const has=o=>Object.keys(o).filter(a=>o[a].split(' ').includes(id));CARDS[id].who=has(WHO);CARDS[id].t=[...has(LINEUP),...CARDS[id].who]}
+for(const id in CARDS){const c=CARDS[id],n=TITLE[id]||c.n;CARDS[id]={id,n,w:n,v:'',c:c.c,r:c.r,a:c.a,h:c.h,x:c.x,cost:c.cost,role:c.role,line:c.line,weak:WEAKX[id]&&`If ${WEAKX[id]} at the end of your turn, destroy this.`,kind:c.kind,stage:c.stage,who:c.who,t:c.t}}
+const DECKS={
+  combo:{n:'Skylark',plan:'Chain summons together, then swap your team for Rift cards.',l:'PIKE3 COUR3 SCOUT3 BROOD3 LANCE3 READ3 CIND3 PASS3 STITCH3 ROOF3 RESO3 PIN3 CROSS3 ASH3 CONC3 SMASH2 CHECK3 AGAIN1 HOLL_g3 HOLL_n3 CIND_f3',rifts:['CHIM_k','MOON_k','GREAT_k','TRIO_k','BATH','RAPS']},
+  umbral:{n:'Nightglass',plan:'Fill your discard pile, hide Umbrals and call the demon king.',l:'PIKE3 COUR3 SCOUT3 LANCE3 ARCH3 CIND3 NEED3 HOLL3 STEAL1 HALL3 WALLS3 SHARD3 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 COUR_g3 PASS3 CIND_g2 CIND_f2',rifts:['HARV_n','GLASS_n','THUN_n','FIVE_n','AIR','RAPS']},
+  guard:{n:'Tour Crew',plan:'Hold the line, hit back from Guard and replace whoever falls.',l:'PIKE3 COUR3 SENT3 ARCH3 KEEP3 GATE3 CIND3 HOLL3 DOOR2 VEST1 CASES2 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 PASS2 ARCH_n3 NEED_f3 HOLL_n3 CIND_n1 PIKE_n3',rifts:['TITAN_g','PUPP_g','ARIA_g','CREW_g','AIR','RAPS']},
+  swarm:{n:'Front Row',plan:'Fill the stage with fans and get everyone singing.',l:'PIKE3 COUR3 SCOUT3 BROOD3 CAPT3 LANCE2 CIND3 NEED3 TORCH3 CRY3 SHOW3 CHANT3 TOWEL3 CROSS3 ASH3 CONC2 SMASH3 CHECK3 AGAIN1 PASS3 NEED_n3 CIND_g1',rifts:['SUN_f','ROAR_f','RIDE_f','FULL_f','RAPS','AIR']},
+  baby:{n:'Sleepover',plan:'Put the big units to sleep, then sneak right past them.',l:'PIKE3 COUR3 BROOD3 GATE3 CIND3 HOLL3 NAP3 PLAY3 CRIB3 HANDS3 BOOST3 CROSS3 ASH3 SMASH3 CHECK2 AGAIN1 PASS3 CIND_g3 SENT_g3 NEED_f3 CIND_f3',rifts:['ZOOM_b','WAIL_b','DREAM_b','PILE_b','AIR','BATH']},
+  burn:{n:'Night Shift',plan:'Nobody here hits hard. Hide behind Burgers and wear your rival down with effect damage.',l:'PIKE3 COUR3 BROOD3 NEED3 LANCE3 CIND3 HOLL2 MEAL3 PEPPER1 DINER3 SAUCE3 HAT3 CROSS1 ASH3 SMASH3 CHECK3 AGAIN1 PASS3 ARCH_n2 HOLL_n3 CIND_g3 CIND_n2 CONC1 NEED_n2',rifts:['CHEF_h','SKATE_h','STACK_h','RUSH_h','BATH','AIR']}};
+// A ready-made deck to copy in the deck builder: Skylark and Sleepover together, built to call the divine cards. In tests it wins about half its games against the six starter decks.
+const DIVINE={list:'PIKE_k3 COUR_k3 SORI_k3 SCOUT_k3 PIKE_b3 COUR_b3 BROOD_b3 GATE_b3 CIND_b3 HOLL_b3 CRIB2 PLAY3 PASS3 ROOF3 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 STITCH3'.split(' ').flatMap(w=>Array(+w.slice(-1)).fill(w.slice(0,-1))),rifts:['TRIO_k','CHIM_k','MOON_k','DIVS_k','DIVH_k','DIVB_k']};
+const SHIELDS=3,SHIELD=100,MAXHP=(SHIELDS+1)*SHIELD,ZONES=5,MZONES=5;   // 5 spaces in the unit zone, 5 in the Rite zone behind it
+
+let E=null;                       // event list; null while the computer is thinking ahead
+const emit=e=>{if(E)E.push(e)};
+const half=x=>Math.ceil(Math.floor(x/2)/10)*10,cap=n=>n[0].toUpperCase()+n.slice(1);
+// Each unit keeps a link to its card (k), so the computer player doesn't have to look it up every time.
+const C=u=>u.k&&u.k.id===u.id?u.k:CARDS[u.id],isTk=u=>C(u).c==='TK',isR=u=>C(u).c==='CE',live=u=>!u.fd&&!u.neg;
+const WALLS={TITAN_g:1,PUPP_g:1,GREAT_k:1,CREW_g:1,PILE_b:1,STACK_h:1},isGu=u=>C(u).c==='GU'||!!WALLS[u.id]||u.eq==='VEST';
+// Every type has one position: Strikers in Strike, Enchanters and tokens in Balance, Guardians and Umbrals in Guard. A Rift card keeps the one picked when it arrives (hm).
+// Only effects move a unit, and it goes back at the end of the turn unless the effect lasts longer (till).
+const HOMEST={ST:0,EN:1,TK:1,GU:2,UM:2,CE:1},homeId=id=>HOMEST[CARDS[id].c],homeOf=u=>u.eq==='VEST'?2:u.hm??homeId(u.id);
+const setPos=(s,u,st,till)=>{u.st=st;u.till=till||s.t;emit({k:'turn',uid:u.uid,st})};
+// Every unit, player and game has the same fields in the same order, which keeps the computer player's copying fast. `used` is shared between copies, so mark() replaces it instead of changing it.
+const cu=u=>({uid:u.uid,id:u.id,p:u.p,own:u.own,st:u.st,fd:u.fd,atkd:u.atkd,cov:u.cov,sav:u.sav,arr:u.arr,neg:u.neg,enc:u.enc,ret:u.ret,eq:u.eq,eqo:u.eqo,dmg:u.dmg,hits:u.hits,tmp:u.tmp,till:u.till,nap:u.nap,hm:u.hm,ct:u.ct,k:u.k});
+const cus=a=>{const n=a.length,r=[];for(let i=0;i<n;i++)r.push(cu(a[i]));return r};
+const cq=q=>({d:q.d,n:q.n,face:q.face,hp:q.hp,nb:q.nb,hand:q.hand.slice(),deck:q.deck.slice(),grave:q.grave.slice(),f:cus(q.f),rifts:q.rifts.slice(),stage:q.stage,m:cus(q.m),ns:q.ns,set:q.set,rs:q.rs,bd:q.bd,used:q.used,done:q.done});
+const clone=s=>({p:[cq(s.p[0]),cq(s.p[1])],t:s.t,cur:s.cur,first:s.first,win:s.win,uid:s.uid,noatk:s.noatk,seed:s.seed});
+const mark=(q,k)=>{q.used={...q.used,[k]:1}};
+const rnd=(s,n)=>{s.seed=s.seed*48271%2147483647;return s.seed%n};
+function shuffle(s,a){for(let i=a.length-1;i>0;i--){const j=rnd(s,i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+const find=(s,id)=>{for(const q of s.p){for(const u of q.f)if(u.uid===id)return u;for(const u of q.m)if(u.uid===id)return u}return null};
+// The Rite zone holds hidden Umbrals (fd) and Continuous cards (ct).
+const hasC=(q,id)=>q.m.some(u=>u.ct&&u.id===id),countC=(q,id)=>{let n=0;for(const u of q.m)if(u.ct&&u.id===id)n++;return n},traps=q=>q.m.filter(u=>u.fd);
+const EQ={PIN:30,SHARD:20,TOWEL:30};
+// Crawlers can attack directly past blockers.
+const sleeps=id=>inA(id,'b')&&CARDS[id].a!=null,CRAWL={PIKE_b:1,COUR_b:1,ZOOM_b:1},crawls=u=>!!CRAWL[u.id]&&!u.neg,MULTI={RAPS:2,ZOOM_b:3};
+const nap=(s,u)=>{setPos(s,u,2,s.t+1);u.nap=s.t+1};
+function atkOf(s,u){let a=C(u).a+u.tmp;if(u.fd)return a;const q=s.p[u.p],id=u.id;if(u.eq)a+=u.eq==='BOOST'?(sleeps(id)?50:20):EQ[u.eq]||0;if(sleeps(id)){const n=countC(q,'HANDS');if(n&&q.f.filter(w=>!w.fd&&sleeps(w.id)).length>2)a+=20*n}if(isTk(u))a+=10*countC(q,'CHANT');
+  if(!u.neg){if(id==='PIKE_f')a+=10*(q.f.length-1);else if(id==='FULL_f')a+=20*(q.f.length-1);else if(id==='LANCE_n')a+=10*q.grave.filter(i=>CARDS[i].c==='UM').length;
+    else if(id==='PIKE_g'){if(q.f.some(w=>w!==u&&!w.fd&&w.st===2))a+=30}else if(id==='GATE_g'&&u.st===0)a+=60}
+  for(const w of q.f)if(w.id==='CAPT_f'&&w!==u&&live(w))a+=20;return a}
+const hpOf=(s,u)=>C(u).h+(u.eq==='VEST'||u.eq==='HAT'?40:0)+(isTk(u)?10*countC(s.p[u.p],'CHANT'):0);
+
+/* ---- choices: the engine asks, and whoever is playing answers ---- */
+let CH=null;
+class Ask{constructor(o){Object.assign(this,o)}}
+function choose(s,p,kind,opts,text,opt,info={}){if(!opts.length)return null;
+  if(opts.length===1&&!opt)return opts[0];
+  if(CH&&CH.i<CH.ans.length)return CH.ans[CH.i++];
+  if(CH&&CH.ask)throw new Ask({p,kind,opts,text,opt,info,cards:opts.map(i=>typeof i==='number'&&kind!=='stance'?find(s,i):null).filter(Boolean)});
+  return auto(s,p,kind,opts,info)}
+const uniq=a=>[...new Set(a)],pickCard=(s,p,kind,from,pred,text,opt)=>choose(s,p,kind,uniq(from.filter(i=>pred(CARDS[i],i))),text,opt);
+const take=(a,x)=>{const i=a.indexOf(x);if(i>=0)a.splice(i,1);return i>=0};
+
+function newGame(d0,d1,first,seed){
+  const s={p:[],t:1,cur:first,first,win:-1,uid:1,noatk:false,seed:seed||1+Math.floor(Math.random()*2e9)};
+  for(const d of[d0,d1])s.p.push({d,n:DECKS[d].n,face:DECKS[d].rifts[0]||DECKS[d].list[0],hp:MAXHP,nb:SHIELDS,hand:[],deck:shuffle(s,listOf(d)),grave:[],f:[],rifts:DECKS[d].rifts.slice(),stage:null,m:[],ns:0,set:0,rs:0,bd:0,used:{},done:{}});
+  for(let i=0;i<5;i++){draw(s,0);draw(s,1)}
+  return s}
+function listOf(k){if(DECKS[k].list)return DECKS[k].list.slice();return DECKS[k].l.split(' ').flatMap(w=>{const id=w.slice(0,-1);return Array(+w.slice(-1)).fill(CARDS[id]?id:id+'_'+TAG[k])})}
+function draw(s,p){const q=s.p[p];if(s.win>=0)return;if(!q.deck.length){s.win=1-p;emit({k:'deckout',p});return}const id=q.deck.pop();q.hand.push(id);emit({k:'draw',p,id})}
+function put(s,p,id,st,o){const q=s.p[p],back=o&&(o.fd||o.ct);if(back?q.m.length>=MZONES:q.f.length>=ZONES)return null;
+  if(st==null)st=homeId(id);
+  const u=cu({k:CARDS[id],uid:s.uid++,id,p,own:p,st,fd:false,atkd:false,cov:false,sav:false,arr:true,neg:false,enc:0,ret:false,eq:null,dmg:0,hits:null,tmp:0,...o});(back?q.m:q.f).push(u);emit({k:'enter',uid:u.uid,id,p,fd:u.fd,ct:u.ct,st});return u}
+// A hidden Umbral flips over and moves from the Rite zone into the unit zone. If there is no space it is used up instead.
+function reveal(s,u){const q=s.p[u.p];q.m=q.m.filter(x=>x!==u);u.fd=false;u.st=2;if(q.f.length<ZONES){q.f.push(u);emit({k:'flip',uid:u.uid,id:u.id,p:u.p});return true}q.grave.push(u.id);emit({k:'spent',uid:u.uid,id:u.id,p:u.p});return false}
+const token=(s,p,id,n,st)=>{const r=[];for(let i=0;i<n;i++)r.push(put(s,p,id,st));return r.filter(Boolean)};
+// Takes a unit off the field. to: 'grave', 'hand' or 'die' (destroyed, so "when destroyed" effects happen)
+function leave(s,u,to,battle){const q=s.p[u.p];if(!q.f.includes(u)&&!q.m.includes(u))return;q.f=q.f.filter(x=>x!==u);q.m=q.m.filter(x=>x!==u);emit({k:to==='hand'?'bounce':'die',uid:u.uid,id:u.id,p:u.p,own:u.own,why:to});const o=s.p[u.own],on=live(u);
+  if(isR(u)){if(to==='hand')o.rifts.push(u.id)}else if(!isTk(u))(to==='hand'?o.hand:o.grave).push(u.id);
+  const eq=u.eq;if(eq){u.eq=null;s.p[u.eqo].grave.push(eq);if(to==='die'&&eq==='TOWEL')token(s,u.eqo,'WISP_f',1)}
+  if(to==='die'&&on&&FX[u.id]?.die)FX[u.id].die(s,u.own,u,battle)}
+const kill=(s,u)=>leave(s,u,'die');
+function harm(s,u,n){u.dmg+=n;emit({k:'hit',uid:u.uid,n});if(u.dmg>=hpOf(s,u))kill(s,u)}
+function hurt(s,p,d,why){const q=s.p[p];if(d<=0||s.win>=0)return false;
+  if(q.bd){emit({k:'safe',p});return false}           // a broken shield protects you for the rest of the turn
+  const was=q.hp;q.hp=Math.max(0,q.hp-d);let broke=false;
+  if(q.nb&&q.hp<=q.nb*SHIELD){q.hp=q.nb*SHIELD;q.nb--;q.bd=1;broke=true} // the hit stops at the shield it breaks
+  emit({k:'hp',p,n:was-q.hp,broke,why,left:q.nb});if(!q.hp)s.win=1-p;else if(broke){if(q.nb===SHIELDS-1)emit({k:"open",p});else draw(s,p)}return true}
+// Night Shift cards hurt the rival directly. p is the player dealing the effect damage.
+const NIGHT=new Set(LINEUP['Night Shift'].split(' ').filter(i=>CARDS[i].a!=null)),crewed=(s,p)=>{let n=0;for(const u of s.p[p].f)if(!u.fd&&NIGHT.has(u.id))n++;return n},onField=s=>{let n=0;for(const q of s.p)for(const u of q.f)if(!u.fd)n++;return n};
+// Secret Sauce adds to all effect damage, and a Guardian in Guard halves it.
+function scorch(s,p,n,quiet){const o=s.p[1-p],q=s.p[p];if(n<=0||s.win>=0||quiet&&o.bd)return;
+  if(!o.bd){const g=o.f.find(u=>u.id==='GATE_b'&&u.st===2&&live(u));if(g){emit({k:'note',uid:g.uid,t:'Effect damage blocked'});return}}
+  if(!o.bd){const k=countC(q,'SAUCE');if(k){emit({k:'cont',p,id:'SAUCE'});n+=10*k}const m=o.f.find(u=>u.st===2&&live(u)&&isGu(u));if(m){emit({k:'note',uid:m.uid,t:'Effect damage halved'});n=half(n)}}
+  if(hurt(s,1-p,n,'Effect damage')&&s.win<0&&q.f.some(u=>u.id==='SKATE_h'&&live(u))&&once(s,p,'SKATE'))draw(s,p)}
+// Face-up units that deal effect damage when the rival does something.
+function sting(s,p,id,n,key){const u=s.p[p].f.find(w=>w.id===id&&live(w));if(!u||s.win>=0||s.p[1-p].bd||key&&!once(s,p,key))return;emit({k:'use',uid:u.uid,id,p});scorch(s,p,n,1)}
+// Thunder Drum Bom: 40 damage whenever her player plays a Rite
+function drum(s,p){for(const u of up(s,p).filter(w=>w.id==='DIVB_k'&&!w.neg)){if(s.win>=0)return;emit({k:'use',uid:u.uid,id:u.id,p});const t=rival(s,p,'Thunder Drum Bom: choose a unit to take 40 damage.',undefined,{n:40});if(t)harm(s,t,40)}}
+// Each divine card has a weak spot. If it's showing at the end of its player's turn, the card is destroyed. It isn't an effect, so silencing the card doesn't take it away.
+const WEAK={DIVS_k:(q,u)=>q.f.length<2,DIVH_k:(q,u)=>u.st===2,DIVB_k:q=>!q.hand.length};
+function fade(s){const q=s.p[s.cur];for(const u of q.f.slice())if(WEAK[u.id]&&!u.fd&&WEAK[u.id](q,u)){emit({k:'note',uid:u.uid,t:'Weak spot'});kill(s,u)}}
+const once=(s,p,k)=>s.p[p].used[k]?false:(mark(s.p[p],k),1);
+
+/* ---- what each card does ---- */
+// face-up cards of a crew that a player controls: units and tokens, Continuous Rites, Equips and the Stage
+const cardsOf=(s,p,k)=>{const q=s.p[p],eq=q=>q.f.filter(u=>u.eq&&u.eqo===p&&inA(u.eq,k)).length;return up(s,p).filter(u=>inA(u.id,k)).length+eq(q)+eq(s.p[1-p])+q.m.filter(u=>u.ct&&inA(u.id,k)).length+(q.stage&&inA(q.stage,k)?1:0)};
+const foes=(s,p)=>s.p[1-p].f,up=(s,p)=>s.p[p].f.filter(u=>!u.fd),ids=a=>a.map(u=>u.uid);
+const rival=(s,p,text,pred=()=>true,info)=>{const i=choose(s,p,'foe',ids(foes(s,p).filter(u=>!u.fd&&pred(u))),text,false,info);return i?find(s,i):null};
+function search(s,p,pred,text){const q=s.p[p],i=pickCard(s,p,'gain',q.deck,pred,text);if(i){take(q.deck,i);shuffle(s,q.deck);q.hand.push(i);emit({k:'search',p,id:i})}}
+function regain(s,p,pred,text){const q=s.p[p],i=pickCard(s,p,'gain',q.grave,pred,text);if(i){take(q.grave,i);q.hand.push(i);emit({k:'search',p,id:i,from:1})}}
+// Special Summons go through here so stages and traps can see them.
+function special(s,p,id,st,how){if(s.p[p].f.length>=ZONES)return null;emit({k:'ss',p,id});const u=put(s,p,id,st);arrive(s,p,u,'special');return u}
+// River Dragon Sori: a unit from the rival's discard pile joins her side. It still belongs to the rival, so it goes back to their hand or pile when it leaves.
+function drown(s,p){const q=s.p[p],o=s.p[1-p];if(q.f.length>=ZONES)return;const i=pickCard(s,p,'field',o.grave,isUnit,'River Dragon Sori: choose a unit from your rival’s discard pile');if(!i)return;take(o.grave,i);emit({k:'ss',p,id:i,from:1-p});const u=put(s,p,i,null,{own:1-p});arrive(s,p,u,'special')}
+function arrive(s,p,u,how){const q=s.p[p];if(how!=='normal'&&q.stage==='ROOF'&&inA(u.id,'k')&&once(s,p,'roof'))draw(s,p);
+  sting(s,1-p,'CHEF_h',40);
+  if(s.cur===p){respond(s,how==='rift'?'rift':'summon',{u:u.uid,text:`${s.p[p].n} ${how==='rift'?'Rift Summons':'summons'} ${C(u).n}.`});if(how==='rift')respond(s,'summon',{u:u.uid,text:`${s.p[p].n} Rift Summons ${C(u).n}.`})}
+  const f=FX[u.id];if(!f||u.neg||s.win>=0)return;
+  if(how==='normal'&&f.ns&&once(s,p,'ns'+u.id))f.ns(s,p,u);if(f.sum&&how!=='rift'&&once(s,p,'sum'+u.id))f.sum(s,p,u);if(how==='rift'&&f.rift)f.rift(s,p,u)}
+function revive(s,p,from,pred,text,st){const q=s.p[p];if(q.f.length>=ZONES)return null;const i=pickCard(s,p,'field',q[from],pred,text);if(!i)return null;take(q[from],i);if(from==='deck')shuffle(s,q.deck);return special(s,p,i,st)}
+const spill=(s,p)=>{const q=s.p[p];if(!q.hand.length)return;const i=q.hand.splice(rnd(s,q.hand.length),1)[0];q.grave.push(i);emit({k:'discard',p,id:i})};
+const isUnit=c=>c.c!=='RI'&&c.c!=='CE',has=(a,pred)=>a.some(i=>pred(CARDS[i],i));
+// What Crack the Mirror can break: everything in the Rite zone by number, then 'stage', and 'e:' + the number of an equipped unit.
+const hidden=(s,p)=>[...ids(s.p[1-p].m),...(s.p[1-p].stage?['stage']:[]),...foes(s,p).filter(u=>u.eq&&u.eqo!==p).map(u=>'e:'+u.uid)];
+function smash(s,p){const t=choose(s,p,'foe',hidden(s,p),'Choose what to destroy.');if(!t)return;const o=s.p[1-p];if(t==='stage'){emit({k:'stageoff',p:1-p,id:o.stage});o.grave.push(o.stage);o.stage=null}
+  else if(t[0]==='e'){const u=find(s,+t.slice(2));emit({k:'eqoff',uid:u.uid,id:u.eq});s.p[u.eqo].grave.push(u.eq);u.eq=null}
+  else{const u=find(s,t);u.neg=true;kill(s,u)}}
+const FX={
+  PIKE_k:{hand:(s,p)=>up(s,p).some(u=>inA(u.id,'k'))},LANCE_k:{hand:(s,p)=>foes(s,p).length>s.p[p].f.length&&cardsOf(s,p,'k')>0},
+  COUR_k:{ns:(s,p)=>search(s,p,(c,i)=>c.r===1&&inA(i,'k')&&i!=='COUR_k','Rapper and Drummer Bom: add a Skylark unit to your hand')},SCOUT_k:{ns:(s,p)=>search(s,p,c=>c.c==='RI','Kingfisher Courier Piri: add a Rite to your hand')},
+  BROOD_k:{ns:(s,p)=>revive(s,p,'grave',(c,i)=>c.r===1&&inA(i,'k'),'River Spirit Ryeon: bring back a Skylark unit')},READ_k:{mat:(s,p)=>draw(s,p)},
+  CIND_k:{trap:{on:['direct'],go:(s,p,u)=>u},die:(s,p)=>once(s,p,'CIND_k')&&draw(s,p)},
+  PIKE_n:{kill:(s,p)=>spill(s,1-p)},COUR_n:{die:(s,p)=>once(s,p,'COUR_n')&&search(s,p,c=>c.c==='UM','Little Sister Dami: add an Umbral to your hand')},
+  SCOUT_n:{sum:(s,p)=>{const q=s.p[p],i=pickCard(s,p,'dump',q.deck,(c,i)=>inA(i,'n'),'Harmony Vocalist Yul: send a card to your discard pile');if(i){take(q.deck,i);shuffle(s,q.deck);q.grave.push(i);emit({k:'mill',p,id:i})}}},
+  ARCH_n:{ig:{t:'Switch an opposing unit to Strike',ok:(s,p)=>foes(s,p).some(u=>!u.fd&&u.st>0),go:(s,p)=>{const u=rival(s,p,'Choose a unit to switch to Strike.',u=>u.st>0,{open:1});if(u)setPos(s,u,0)}}},
+  CIND_n:{trap:{on:['attack','direct'],go:(s,p)=>{for(const u of foes(s,p).slice())if(!u.fd&&u.st===0)harm(s,u,60)}}},
+  NEED_n:{trap:{on:['summon'],go:(s,p,u,x)=>{const t=find(s,x.u);if(t)harm(s,t,60)}},gy:{t:'Banish to deal 20 damage to an opposing unit',ok:(s,p)=>foes(s,p).some(u=>!u.fd),go:(s,p)=>{const t=rival(s,p,'Choose a unit to take 20 damage.',undefined,{n:20});if(t)harm(s,t,20)}}},
+  HOLL_n:{trap:{on:['rift'],go:(s,p,u,x)=>{const t=find(s,x.u);if(t){t.neg=true;t.atkd=true;setPos(s,t,2);emit({k:'note',uid:t.uid,t:'Silenced'})}}}},
+  COUR_g:{die:(s,p,u,battle)=>battle&&once(s,p,'COUR_g')&&revive(s,p,'deck',c=>c.c==='GU'&&c.r===1,'Bathhouse Regular Mansu: call in a Guardian')},
+  SENT_g:{gy:{t:'Banish to switch one of your units to Strike this turn',ok:(s,p)=>up(s,p).some(u=>u.st>0),go:(s,p)=>{const i=choose(s,p,'turn',ids(up(s,p).filter(u=>u.st>0)),'Choose a unit to switch to Strike.');if(i)setPos(s,find(s,i),0)}}},
+  GATE_g:{ig:{t:'Switch to Strike this turn',ok:(s,p)=>s.t>1&&up(s,p).some(u=>u.id==='GATE_g'&&!u.neg&&u.st>0&&!u.atkd),go:(s,p,u)=>setPos(s,u,0)}},
+  ARCH_g:{ns:(s,p)=>regain(s,p,(c,i)=>c.c!=='RI'&&inA(i,'g'),'Voice Doctor Mok: return a card to your hand')},KEEP_g:{ns:(s,p)=>search(s,p,(c,i)=>c.c!=='RI'&&inA(i,'g')&&i!=='KEEP_g','Tour Manager Daeho: add a Tour Crew unit to your hand')},
+  CIND_g:{trap:{on:['rite'],go:()=>'stop'}},HOLL_g:{trap:{on:['attack','direct'],go:()=>'stop'}},
+  COUR_f:{sum:(s,p)=>token(s,p,'SPARK_f',1)},SCOUT_f:{hit:(s,p)=>once(s,p,'SCOUT_f')&&draw(s,p)},
+  BROOD_f:{ns:(s,p)=>token(s,p,'WISP_f',2),gy:{t:'Banish to summon a Light Stick',ok:(s,p)=>s.p[p].f.length<ZONES,go:(s,p)=>token(s,p,'WISP_f',1)}},
+  LANCE_f:{ig:{t:'Give up a token to deal 50 damage',ok:(s,p)=>up(s,p).some(isTk)&&foes(s,p).some(u=>!u.fd),go:(s,p)=>{const i=choose(s,p,'give',ids(up(s,p).filter(isTk)),'Choose a token to give up.');leave(s,find(s,i),'grave');const t=rival(s,p,'Choose a unit to take 50 damage.',undefined,{n:50});if(t)harm(s,t,50)}}},
+  CIND_f:{trap:{on:['attack','direct'],go:s=>{s.noatk=true;return'stop'}}},NEED_f:{trap:{on:['direct'],go:(s,p,u)=>token(s,p,'WISP_f',2)[0]||u}},
+  // Sleepover
+  PIKE_b:{hand:(s,p)=>up(s,p).some(u=>inA(u.id,'b')),hit:(s,p)=>once(s,p,'PIKE_b')&&draw(s,p)},COUR_b:{sum:(s,p)=>search(s,p,(c,i)=>isUnit(c)&&inA(i,'b')&&i!=='COUR_b','Pots and Pans Bom: add a Sleepover unit to your hand')},
+  BROOD_b:{ns:(s,p)=>revive(s,p,'deck',(c,i)=>c.r===1&&inA(i,'b'),'Living Room Star Sori: call a Sleepover unit from your deck')},
+  CIND_b:{trap:{on:['attack','direct'],go:(s,p,u,x)=>{const t=find(s,x.x);if(t){setPos(s,t,2);t.nap=s.t;if(atkOf(s,t)>=100)draw(s,p)}}}},
+  HOLL_b:{trap:{on:['attack','direct'],go:(s,p,u,x)=>{const t=find(s,x.x);if(t)harm(s,t,20*up(s,p).filter(w=>sleeps(w.id)).length)}}},
+  DREAM_b:{ig:{t:'Put an opposing unit to sleep',ok:(s,p)=>foes(s,p).some(u=>!u.fd&&u.st<2),go:(s,p)=>{const u=rival(s,p,'Choose a unit to put to sleep.',u=>u.st<2,{nap:1});if(u)nap(s,u)}}},
+  WAIL_b:{rift:(s,p)=>{const n=20*up(s,p).filter(w=>sleeps(w.id)).length;for(const u of foes(s,p).slice())if(!u.fd)harm(s,u,n)}},
+  NAP:{ok:(s,p)=>foes(s,p).some(u=>!u.fd&&u.st<2&&atkOf(s,u)>=100),go:(s,p)=>{for(const u of foes(s,p))if(!u.fd&&atkOf(s,u)>=100)nap(s,u);draw(s,p)}},
+  PLAY:{ok:(s,p)=>s.p[p].f.length<ZONES&&has(s.p[p].grave,(c,i)=>c.r===1&&inA(i,'b')),go:(s,p)=>{let w='';for(let n=0;n<2;n++){const u=revive(s,p,'grave',(c,i)=>c.r===1&&inA(i,'b')&&c.w!==w,n?'Playdate: bring back one more':'Playdate: bring back a Sleepover unit');if(!u)return;w=CARDS[u.id].w}}},
+  // Night Shift
+  PIKE_h:{sum:(s,p)=>scorch(s,p,20*crewed(s,p))},COUR_h:{ns:(s,p)=>search(s,p,(c,i)=>c.c!=='CE'&&inA(i,'h')&&i!=='COUR_h','New Hire Yul: add a Night Shift card to your hand')},BROOD_h:{sum:(s,p)=>token(s,p,'BURG_h',2)},
+  LANCE_h:{ig:{t:'Deal 10 effect damage for each unit',ok:(s,p)=>!s.p[1-p].bd,go:(s,p)=>scorch(s,p,10*onField(s))}},
+  CIND_h:{trap:{on:['summon'],go:(s,p,u,x)=>{const t=find(s,x.u);if(t)scorch(s,p,atkOf(s,t))}}},HOLL_h:{trap:{on:['attack','direct'],go:(s,p,u,x)=>{const t=find(s,x.x);if(t)harm(s,t,atkOf(s,t))}},gy:{t:'Banish to deal 40 effect damage',ok:(s,p)=>!s.p[1-p].bd,go:(s,p)=>scorch(s,p,40)}},
+  SKATE_h:{rift:(s,p)=>scorch(s,p,20*s.p[1-p].hand.length)},RUSH_h:{rift:(s,p)=>scorch(s,p,20*onField(s))},
+  MEAL:{ok:(s,p)=>s.p[p].f.length<ZONES,go:(s,p)=>{token(s,p,'BURG_h',1);scorch(s,p,40)}},PEPPER:{ok:(s,p)=>crewed(s,p)>2&&!s.p[1-p].bd,go:(s,p)=>scorch(s,p,100)},
+  // Rift cards
+  CHIM_k:{rift:(s,p)=>{const q=s.p[p];if(!q.hand.length||!up(s,1-p).length)return;const c=choose(s,p,'pay',uniq(q.hand),'Skylark Leader Sori: discard a card to destroy a unit?',true);if(!c)return;take(q.hand,c);q.grave.push(c);emit({k:'discard',p,id:c});const t=rival(s,p,'Choose a unit to destroy.');if(t)kill(s,t)}},
+  MOON_k:{rift:(s,p)=>{const t=rival(s,p,'Choose a unit to send back.');if(t)leave(s,t,'hand')}},GREAT_k:{rift:(s,p)=>draw(s,p)},
+  TRIO_k:{die:(s,p)=>revive(s,p,'grave',(c,i)=>isUnit(c)&&inA(i,'k'),'Skylark Back to Back: bring back a teammate')},
+  SORI_k:{hand:(s,p)=>up(s,p).some(u=>isR(u)&&inA(u.id,'k'))},
+  DIVS_k:{ig:{t:'Special Summon a unit from your rival’s discard pile',ok:(s,p)=>s.p[p].f.length<ZONES&&has(s.p[1-p].grave,isUnit),go:(s,p)=>drown(s,p)}},DIVH_k:{},DIVB_k:{rift:(s,p)=>{draw(s,p);draw(s,p)}},
+  HARV_n:{rift:(s,p)=>spill(s,1-p),quick:{on:['rite'],go:()=>'stop'}},THUN_n:{rift:(s,p)=>{for(const u of foes(s,p).slice())if(!u.fd)harm(s,u,40)}},
+  FIVE_n:{rift:(s,p)=>{const q=s.p[p];if(q.m.length>=MZONES)return;const i=pickCard(s,p,'field',q.grave,c=>c.c==='UM','Nightglass Last Song: set an Umbral from your discard pile');if(i){take(q.grave,i);put(s,p,i,2,{fd:true})}}},
+  TITAN_g:{ig:{t:'Special Summon a Rank 1 unit from your hand',ok:(s,p)=>s.p[p].f.length<ZONES&&has(s.p[p].hand,c=>c.r===1),go:(s,p)=>revive(s,p,'hand',c=>c.r===1,'Sori’s Teacher Yeon: bring in a student')}},
+  ARIA_g:{rift:(s,p)=>regain(s,p,()=>true,'One Night Only Ara: return a card to your hand')},SUN_f:{kill:(s,p)=>draw(s,p)},
+  ROAR_f:{rift:(s,p,u)=>s.p[p].f.forEach(w=>{if(w!==u&&!w.fd){w.tmp+=30;emit({k:'buff',uid:w.uid,n:30});if(w.st)setPos(s,w,0)}})},RIDE_f:{rift:(s,p)=>token(s,p,'FLARE_f',2)},
+  AIR:{rift:(s,p)=>smash(s,p)},BATH:{rift:(s,p)=>{draw(s,p);draw(s,p)}},
+  // Rites
+  TORCH:{ok:(s,p)=>s.p[p].f.length<ZONES,go:(s,p)=>token(s,p,'FLARE_f',3)},
+  CRY:{ok:(s,p)=>up(s,p).length>0,go:(s,p)=>up(s,p).forEach(u=>{u.tmp+=30;emit({k:'buff',uid:u.uid,n:30});if(u.st)setPos(s,u,0)})},ASH:{ok:(s,p)=>up(s,1-p).length>0&&foes(s,p).length>s.p[p].f.length,go:(s,p)=>{for(const u of foes(s,p).slice())if(!u.fd)harm(s,u,40)}},
+  CROSS:{ok:(s,p)=>foes(s,p).some(u=>!u.fd&&C(u).r),go:(s,p)=>{const t=rival(s,p,'Choose a unit to send back to their hand.',u=>C(u).r);if(t)leave(s,t,'hand')}},
+  CONC:{ok:(s,p)=>up(s,p).length>0,go:(s,p)=>{const i=choose(s,p,'buff',ids(up(s,p)),'Choose who gains 80 ATK this turn.');if(i){find(s,i).tmp+=80;emit({k:'buff',uid:i,n:80})}}},
+  PASS:{ok:(s,p)=>s.p[p].f.length<ZONES&&has(s.p[p].hand,c=>c.r===1),go:(s,p)=>{revive(s,p,'hand',c=>c.r===1,'Open the Fan: summon from your hand');draw(s,p)}},
+  STITCH:{ok:(s,p)=>s.p[p].f.some(u=>!isTk(u)&&!u.ret&&has(s.p[p].deck,c=>c.r===1&&c.c!==C(u).c)),go:(s,p)=>{const q=s.p[p],i=choose(s,p,'give',ids(q.f.filter(u=>!isTk(u)&&!u.ret&&has(q.deck,c=>c.r===1&&c.c!==C(u).c))),'Silver Hoop: choose a unit to give up.');if(!i)return;const u=find(s,i),k=C(u).c;leave(s,u,'grave');revive(s,p,'deck',c=>c.r===1&&c.c!==k,'Silver Hoop: summon from your deck')}},
+  AGAIN:{ok:(s,p)=>s.p[p].f.length<ZONES&&has(s.p[p].grave,isUnit),go:(s,p)=>revive(s,p,'grave',isUnit,'One More Time: bring back a unit')},
+  SMASH:{ok:(s,p)=>hidden(s,p).length>0,go:smash},
+  CHECK:{ok:(s,p)=>s.p[p].deck.length>3,go:(s,p)=>{const q=s.p[p],t=q.deck.splice(-3),i=choose(s,p,'gain',uniq(t),'Soundcheck: keep one, discard the rest');take(t,i);q.hand.push(i);q.grave.push(...t);emit({k:'search',p,id:i,top:1})}},
+  STEAL:{ok:(s,p)=>s.p[p].f.length<ZONES&&foes(s,p).some(u=>!u.fd&&C(u).r),go:(s,p)=>{const u=rival(s,p,'Choose a unit to borrow this turn.',u=>C(u).r,{steal:1});if(!u)return;s.p[1-p].f=foes(s,p).filter(w=>w!==u);u.p=p;u.ret=true;u.atkd=u.arr=false;u.enc=0;s.p[p].f.push(u);emit({k:'steal',uid:u.uid,p})}},
+  ROOF:{},HALL:{},DOOR:{},SHOW:{},CRIB:{},HANDS:{},BOOST:{},RESO:{},WALLS:{},CASES:{},CHANT:{},PIN:{},SHARD:{},VEST:{},TOWEL:{},DINER:{},SAUCE:{},HAT:{}};
+const bare=(s,p)=>up(s,p).filter(u=>!u.eq);
+const MATCH={AGAIN:1,PEPPER:1};               // once per match cards, remembered in done
+// You can play any number of copies of a Rite in a turn, unless its text starts with "Once per turn". Copies of a Continuous card add up.
+const ONCE=new Set(Object.keys(RITES).filter(i=>RITES[i][1].startsWith('Once per turn')));
+const playable=(s,p,id)=>{const q=s.p[p],c=CARDS[id];return!(ONCE.has(id)&&q.used[id])&&!q.done?.[id]&&(c.kind==='stage'?q.stage!==id:c.kind==='cont'?q.m.length<MZONES:c.kind==='equip'?bare(s,p).length>0:FX[id].ok(s,p))};
+const pierces=u=>u.id==='GLASS_n'&&!u.neg||u.eq==='SHARD',wall=u=>live(u)&&u.st===2&&['GATE_g','PUPP_g','GATE_b','PILE_b'].includes(u.id);
+
+/* ---- responses: traps and quick effects of the player whose turn it isn't ---- */
+let SEE=-1;                        // while thinking ahead: the player doing the thinking, who can't see hidden cards
+const trapsFor=(s,p,ev)=>[...s.p[p].m,...s.p[p].f].filter(u=>u.ct?false:u.fd?!u.arr&&FX[u.id]?.trap?.on.includes(ev)&&(SEE<0||SEE===p||CH&&CH.i<CH.ans.length):live(u)&&FX[u.id]?.quick?.on.includes(ev)&&!s.p[p].used['q'+u.id]);
+function respond(s,ev,x){const p=1-s.cur;if(s.win>=0)return;const T=trapsFor(s,p,ev);if(!T.length)return;const i=choose(s,p,'trap',ids(T),x.text,true,x);if(!i)return;const u=find(s,i),f=FX[u.id];
+  emit({k:'trap',uid:i,id:u.id,p});if(u.fd){const on=reveal(s,u);for(let n=inA(u.id,'n')&&hasC(s.p[p],'WALLS')&&once(s,p,'walls')?countC(s.p[p],'WALLS'):0;n>0&&s.win<0&&foes(s,p).some(w=>!w.fd);n--){emit({k:'cont',p,id:'WALLS'});const t=rival(s,p,'Whispering Walls: choose a unit to take 30 damage.',undefined,{n:30});if(t)harm(s,t,30)}const z=f.trap.go(s,p,u,x);return z===u&&!on?'stop':z}mark(s.p[p],'q'+u.id);return f.quick.go(s,p,u,x)}
+
+/* ---- battle ---- */
+const blocks=q=>q.f.some(u=>!u.fd&&u.st>0);
+// x is the attacker, t the target (null for a direct attack)
+const crawl2=(s,u)=>crawls(u)||sleeps(u.id)&&s.p[u.p].stage==='CRIB';
+const crib=s=>s.p.some(q=>q.stage==='CRIB');
+function legalTarget(s,t,x){if(x&&x.id==='DIVH_k'&&!x.neg&&(!t||x.hits&&x.hits.includes(t.uid)))return false;const o=s.p[1-s.cur];if(!t&&x&&crawl2(s,x))return!o.bd;if(t&&x&&crib(s)&&!t.fd&&t.st<2&&sleeps(t.id)&&atkOf(s,x)>=100)return false;if(o.f.some(wall))return!!t&&wall(t);return t?true:!o.bd&&!blocks(o)}
+// With Backstage Door out, Guardians attack from Guard with half their HP.
+const door=(s,u)=>s.p[u.p].stage==='DOOR'&&u.st===2&&isGu(u)&&!u.fd;
+const canAttack=(s,u)=>s.t>1&&!s.noatk&&!u.fd&&!u.atkd&&(u.id!=='DIVH_k'||u.neg||s.p[1-u.p].f.some(t=>!u.hits||!u.hits.includes(t.uid)))&&(u.st<2||door(s,u)&&s.t>(u.nap||0));
+const hitOf=(s,u)=>door(s,u)||u.st===1?half(atkOf(s,u)):atkOf(s,u);
+const canBoost=(s,u)=>canAttack(s,u)&&C(u).c==='EN'&&u.st===1&&!u.neg;
+const coversFor=(s,t)=>s.p[t.p].f.filter(u=>u!==t&&live(u)&&u.st===2&&isGu(u)&&(!u.cov||u.id==='CREW_g'));
+function boost(s,x,t){const a=find(s,x),b=find(s,t);b.tmp+=40;a.atkd=true;emit({k:'buff',uid:t,n:40,from:x})}
+function attack(s,xi,ti){fight(s,xi,ti);sweep(s)}
+function fight(s,xi,ti){const a=s.cur,d=1-a,x=find(s,xi);let y=ti?find(s,ti):null;if(MULTI[x.id]&&!x.neg&&(x.enc=(x.enc||0)+1)<MULTI[x.id]);else if(x.id==='DIVH_k'&&!x.neg&&y)x.hits=[...(x.hits||[]),ti];else x.atkd=true;
+  if(y&&!wall(y)){const c=choose(s,d,'cover',ids(coversFor(s,y)),'',true,{x:xi,y:ti});if(c){y=find(s,c);y.cov=true;emit({k:'cover',uid:c});if(hasC(s.p[d],'CASES')){emit({k:'cont',p:d,id:'CASES'});harm(s,x,30*countC(s.p[d],'CASES'));if(!find(s,xi))return}}}
+  if(x.neg||x.id!=='TRIO_k'&&x.id!=='DIVH_k'){const r=respond(s,y?'attack':'direct',{x:xi,y:y?.uid,text:''});if(r==='stop'||s.win>=0)return;if(r&&r.uid)y=r}
+  if(!find(s,xi)||x.st===2&&!(door(s,x)&&s.t>(x.nap||0))||y&&!find(s,y.uid))return;battle(s,x,y)}
+// Strikers in Strike can attack again after they destroy a unit, once a turn.
+const again=u=>C(u).c==='ST'&&u.st===0&&!u.neg;
+function battle(s,x,y){const a=x.p,d=1-a;emit({k:'clash',uid:x.uid,to:y?y.uid:null,p:a});if(y&&y.fd){y.fd=false;y.st=2;emit({k:'flip',uid:y.uid})}
+  const atk=hitOf(s,x);
+  if(!y){if(hurt(s,d,atk)&&s.win<0&&live(x)&&FX[x.id]?.hit)FX[x.id].hit(s,a,x);return}
+  const dm=y.st===2?half(atk):atk;const back=y.st===2?atkOf(s,y):0; // only Guard hits back
+  y.dmg+=dm;emit({k:'hit',uid:y.uid,n:dm});let dead=y.dmg>=hpOf(s,y);const ex=y.dmg-hpOf(s,y),tough=u=>u.id==='SENT_g'&&!u.neg&&!u.sav&&(u.sav=true);
+  if(dead&&tough(y)){dead=false;y.dmg=hpOf(s,y)-10;emit({k:'note',uid:y.uid,t:'Holds on'})}
+  if(back){x.dmg+=back;emit({k:'hit',uid:x.uid,n:back})}
+  let xd=x.dmg>=hpOf(s,x);if(xd&&tough(x)){xd=false;x.dmg=hpOf(s,x)-10}
+  if(again(x)&&dead&&!xd&&once(s,a,'again'+x.uid)){x.atkd=false;emit({k:'note',uid:x.uid,t:'Attacks again'})}
+  if(xd)leave(s,x,'die',true);if(dead){if(pierces(x))hurt(s,d,ex,'Extra');leave(s,y,'die',true);if(!xd&&live(x)&&s.win<0&&FX[x.id]?.kill)FX[x.id].kill(s,a,x)}}
+
+/* ---- everything a player can do in a main phase ---- */
+const pays=(u,c)=>{const k=C(u);return c==='unit'||(c==='any'?k.c!=='TK':c[0]==='^'?k.c==='CE'&&inA(u.id,c.slice(1)):c[0]==='~'?k.c!=='TK'&&inA(u.id,c.slice(1)):c[0]==='@'?k.c!=='TK'&&inA(u.id,c[1]):c==='GU'?isGu(u):k.c===c)};
+const riftOpen=(s,p)=>s.p[p].nb<SHIELDS;  // your Rift opens when your own first shield breaks
+function actions(s,m1){const me=s.cur,v=[],q=s.p[me],seen={},room=q.f.length<ZONES;
+  for(const id of q.hand){if(seen[id])continue;seen[id]=1;const c=CARDS[id];
+    if(c.r&&!q.ns){if(c.r===1){if(room)v.push({k:'summon',id})}else q.f.forEach(u=>u.ret||v.push({k:'summon',id,trib:u.uid}))}
+    if(room&&FX[id]?.hand&&!q.used['h'+id]&&FX[id].hand(s,me))v.push({k:'hss',id});
+    if(c.c==='UM'&&q.set<2&&q.m.length<MZONES)v.push({k:'set',id});
+    if(c.c==='RI'&&playable(s,me,id))v.push({k:'rite',id})}
+  if(!q.rs&&riftOpen(s,me))for(const id of q.rifts){let sets=[[]];for(const n of CARDS[id].cost){const o=[...q.f,...traps(q)].filter(u=>!u.ret&&pays(u,n)).map(u=>u.uid);sets=sets.flatMap(z=>o.filter(u=>!z.includes(u)).map(u=>[...z,u]))}
+    const done={};for(const z of sets){const k=z.slice().sort((a,b)=>a-b)+'';if(done[k]||!room&&!z.some(i=>q.f.some(u=>u.uid===i)))continue;done[k]=1;for(let st=0;st<3;st++)v.push({k:'rift',id,mats:z,st})}}
+  for(const u of q.f){if(live(u)&&FX[u.id]?.ig&&!q.used['i'+u.id]&&FX[u.id].ig.ok(s,me))v.push({k:'ig',uid:u.uid,id:u.id})}
+  if(room)for(const u of traps(q))if(!u.arr)v.push({k:'flip',uid:u.uid});
+  for(const id of uniq(q.grave))if(FX[id]?.gy&&!q.used['g'+id]&&FX[id].gy.ok(s,me))v.push({k:'gy',id});
+  return v}
+// A hurt unit that loses its Stage bonus can drop to 0 HP.
+function sweep(s){for(const q of s.p)for(const u of q.f.slice())if(!u.fd&&u.dmg>=hpOf(s,u))kill(s,u)}
+function apply(s,x){act(s,x);sweep(s)}
+function act(s,x){const me=s.cur,q=s.p[me];
+  if(x.k==='summon'){take(q.hand,x.id);q.ns=1;if(x.trib)leave(s,find(s,x.trib),'grave');const u=put(s,me,x.id,x.st);if(u)arrive(s,me,u,'normal')}
+  else if(x.k==='hss'){take(q.hand,x.id);mark(q,'h'+x.id);special(s,me,x.id,x.st)}
+  else if(x.k==='set'){take(q.hand,x.id);q.set++;put(s,me,x.id,2,{fd:true})}
+  else if(x.k==='flip'){const u=find(s,x.uid);reveal(s,u)}
+  else if(x.k==='ig'){mark(q,'i'+x.id);emit({k:'use',uid:x.uid,id:x.id,p:me});FX[x.id].ig.go(s,me,find(s,x.uid))}
+  else if(x.k==='gy'){mark(q,'g'+x.id);take(q.grave,x.id);emit({k:'banish',p:me,id:x.id});FX[x.id].gy.go(s,me)}
+  else if(x.k==='rite'){const c=CARDS[x.id];take(q.hand,x.id);mark(q,x.id);if(MATCH[x.id])q.done={...q.done,[x.id]:1};emit({k:'rite',p:me,id:x.id});sting(s,1-me,'NEED_h',30);drum(s,me);if(s.win>=0){q.grave.push(x.id);return}
+    if(respond(s,'rite',{id:x.id,text:`${q.n} plays ${c.n}: ${c.x}`})==='stop'){q.grave.push(x.id);emit({k:'negated',p:me,id:x.id});return}
+    if(c.stage){if(q.stage)q.grave.push(q.stage);q.stage=x.id;emit({k:'stage',p:me,id:x.id})}
+    else if(c.kind==='cont')put(s,me,x.id,0,{ct:true})
+    else if(c.kind==='equip'){const i=choose(s,me,'equip',ids(bare(s,me)),`${c.n}: choose a unit to equip.`,false,{id:x.id});if(!i){q.grave.push(x.id);return}const u=find(s,i);u.eq=x.id;u.eqo=me;if(x.id==='VEST'&&u.st!==2)setPos(s,u,2);emit({k:'equip',uid:i,id:x.id,p:me})}
+    else{FX[x.id].go(s,me);q.grave.push(x.id)}}
+  else if(x.k==='rift'){const ms=x.mats.map(i=>find(s,i)).filter(Boolean),names=(emit({k:'rift',id:x.id,p:me,mats:x.mats}),ms.filter(live)).map(u=>u.id),pin=ms.some(u=>u.eq==='PIN');ms.forEach(u=>leave(s,u,'grave'));q.rs=1;take(q.rifts,x.id);
+    const u=put(s,me,x.id,x.st,{hm:x.st});names.forEach(i=>FX[i]?.mat&&once(s,me,'m'+i)&&FX[i].mat(s,me));if(pin)draw(s,me);arrive(s,me,u,'rift');
+    if(hasC(q,'RESO')&&inA(x.id,'k')&&s.win<0){emit({k:'cont',p:me,id:'RESO'});for(const w of foes(s,me).slice())if(!w.fd)harm(s,w,30*countC(q,'RESO'))}}}
+function startTurn(s){const me=s.cur,q=s.p[me];Object.assign(q,{ns:0,set:0,rs:0});s.noatk=false;s.p.forEach((z,i)=>{z.used={};z.bd=0;z.f.forEach(u=>{u.cov=u.sav=false;if(i!==me)u.arr=false});if(i!==me)z.m.forEach(u=>{u.arr=false})});
+  q.f.forEach(u=>{u.atkd=u.arr=false;u.enc=0;u.hits=null});q.m.forEach(u=>{u.arr=false});for(let i=s.t>1?2:1;i>0;i--)draw(s,me);if(s.win>=0)return;
+  if(q.stage==='SHOW')token(s,me,'WISP_f',1);if(q.stage==='DINER')scorch(s,me,20*crewed(s,me),1);sting(s,me,'STACK_h',60);const ns=cardsOf(s,me,'h');for(const u of q.f.slice())if(u.eq==='HAT'&&u.eqo===me&&ns>2)scorch(s,me,30,1);if(s.win>=0)return;
+  if(q.stage==='HALL'&&q.deck.length>1){const i=q.deck.pop(),um=CARDS[i].c==='UM';(um?q.hand:q.grave).push(i);emit({k:um?'search':'mill',p:me,id:i,top:1})}}
+function endTurn(s){fade(s);for(const q of s.p)for(const u of q.f.slice()){u.dmg=0;u.tmp=0;if(!u.fd&&s.t>=(u.till||0)){const h=homeOf(u);if(u.st!==h){u.st=h;emit({k:'turn',uid:u.uid,st:h})}}if(u.ret){q.f=q.f.filter(w=>w!==u);const o=s.p[u.own];u.p=u.own;u.ret=false;if(o.f.length<ZONES)o.f.push(u);else{o.grave.push(u.id);if(u.eq)s.p[u.eqo].grave.push(u.eq)}}}s.t++;s.cur=1-s.cur}
+
+/* ---- computer player: tries every move, imagines its attacks, keeps the best ---- */
+const WORTH=new Map(Object.keys(CARDS).map(id=>{const c=CARDS[id];return[id,c.c==='RI'?32:c.c==='UM'?30:c.r===2?36:.3*c.a+.2*c.h+(FX[id]?.ns||FX[id]?.hand?8:0)]})),worth=id=>WORTH.get(id),FROMGY=new Set(Object.keys(FX).filter(i=>FX[i].gy));
+const uval=(s,u)=>.5*(atkOf(s,u)-u.tmp)+.4*hpOf(s,u)+(isTk(u)?5:15);
+const HW=1.8,STYLE={hp:100/SHIELD,hand:27,fd:45,thr:.5};
+function score(s,me,battle){if(s.win>=0)return s.win===me?1e6:-1e6;let v=0;
+  for(let i=0;i<2;i++){const q=s.p[i];let y=HW*STYLE.hp*q.hp;if(!q.nb)y-=40;
+    if(i===me){let n=0;for(const c of q.hand)y+=n++<7?STYLE.hand-8+.5*worth(c):6}else y+=34*Math.min(q.hand.length,7)+6*Math.max(0,q.hand.length-7);
+    if(q.deck.length<4)y-=30*(4-q.deck.length);if(q.stage)y+=38;for(const u of q.m)y+=u.fd?STYLE.fd:36;for(const g of q.grave)if(FROMGY.has(g))y+=6;
+    for(const u of q.f){if(u.fd){y+=STYLE.fd;continue}if(u.ret){y+=(i===me?-1:1)*uval(s,u);continue}y+=uval(s,u)+(u.eq?22:0);
+      if(battle&&i!==me)y-=.25*u.dmg;if(battle&&i===me&&!u.atkd&&u.st<2)y+=.4*u.tmp}
+    v+=i===me?y:-y}
+  const q=s.p[me],o=s.p[1-me];let th=0,b=0;
+  for(const u of o.f)if(!u.fd){const a=C(u).a;th+=Math.min(a,100)}
+  for(const u of q.f)if(!u.fd){if(u.st>0)b++;if(u.st===2)v+=.12*hpOf(s,u)-.25*C(u).a}
+  return v-STYLE.thr*HW*STYLE.hp*th*(q.nb?1:1.6)/(1+b)}
+const best=(a,f)=>{let b=null,bv=-1e18;for(const x of a){const v=f(x);if(v>bv){bv=v;b=x}}return b};
+// Quick answers while thinking ahead.
+function auto(s,p,kind,opts,x){const U=i=>find(s,i);
+  if(kind==='trap'){const u=U(opts[0]);return u&&!u.fd?opts[0]:null}
+  if(kind==='cover'){let b=null,bv=-1e18;const kc=CH,ke=E;CH=null;E=null;for(const o of[null,...opts]){const z=clone(s),w=find(z,o||x.y);if(o)w.cov=true;battle(z,find(z,x.x),w);const v=score(z,p,false);if(v>bv){bv=v;b=o}}CH=kc;E=ke;return b}
+  if(kind==='foe')return best(opts,i=>{if(i==='stage')return 40;if(i[0]==='e')return 30+.2*atkOf(s,U(+i.slice(2)));const u=U(i);if(u.fd)return 45;if(u.ct)return 42;const v=uval(s,u);return x.n?(u.dmg+x.n>=hpOf(s,u)?200+v:v*.2):x.open?hpOf(s,u)*.2+(s.p[1-p].f.filter(w=>!w.fd&&w.st>0).length===1?100:0)+v:v});
+  if(kind==='buff'||kind==='turn')return best(opts,i=>{const u=U(i);return atkOf(s,u)*(canAttack(s,u)?1:.2)+(u.st===0?20:0)});
+  if(kind==='equip')return best(opts,i=>{const u=U(i);return x.id==='VEST'?hpOf(s,u)*.5+(u.st>0?20:0)-(isGu(u)?25:0):atkOf(s,u)*(canAttack(s,u)?1:.4)+(isTk(u)?-15:0)+(u.st===2?-30:0)});
+  if(kind==='give')return best(opts,i=>-uval(s,U(i)));
+  if(kind==='pay')return best(opts,i=>-worth(i));
+  if(kind==='stance')return x.tok?1:opts.includes(2)?2:opts[0];
+  if(kind==='dump')return best(opts,i=>(FX[i]?.gy?40:0)+(CARDS[i].c==='UM'?20:0)+CARDS[i].h*.1);
+  const q=s.p[p];return best(opts,i=>worth(i)-(q.hand.includes(i)?9:0)+(kind==='field'?CARDS[i].a*.5:0))}
+function imagine(s){for(let k=0;k<14&&s.win<0;k++){const b=pickAttack(s);if(!b)break;if(b.emp)boost(s,b.x,b.emp);else{const t=b.t&&find(s,b.t);if(t&&t.fd)t.id='NEED_n';attack(s,b.x,b.t||null)}}}
+// How good is this position for me, once the attacks and the rival's reply are played out?
+function judge(z,me,m1){if(z.win>=0)return score(z,me,false);if(z.cur!==me)return score(z,me,false);if(m1&&z.t>1)imagine(z);if(z.win>=0)return score(z,me,false);const b=score(z,me,false);endTurn(z);z.noatk=false;z.p.forEach(q=>{q.bd=0;q.f.forEach(u=>{u.cov=u.sav=false})});z.p[z.cur].f.forEach(u=>{u.atkd=u.arr=false;u.enc=0;u.hits=null});imagine(z);return z.win>=0?score(z,me,false):b*.4+score(z,me,false)*.6}
+const think=(p,f)=>{const k=[CH,E,SEE];CH=null;E=null;SEE=p;try{return f()}finally{[CH,E,SEE]=k}};
+function prune(s,v){const by={};for(const a of v)if(a.mats)(by[a.id+a.st]=by[a.id+a.st]||[]).push(a);const ok=new Set(),cost=a=>a.mats.reduce((n,i)=>{const u=find(s,i);return n+uval(s,u)-(u.atkd?12:0)-(FX[u.id]?.mat?15:0)},0);
+  for(const k in by)by[k].sort((a,b)=>cost(a)-cost(b)).slice(0,2).forEach(a=>ok.add(a));return v.filter(a=>!a.mats||ok.has(a))}
+function pickAction(s,m1,noise=0){const me=s.cur;return think(me,()=>{const n=()=>noise?(Math.random()-.5)*noise:0;let bv=judge(clone(s),me,m1)+.5,b=null;
+  for(const a of prune(s,actions(s,m1))){const z=clone(s);z.seed=1+Math.floor(Math.random()*2e9);apply(z,a);const v=judge(z,me,m1)+n()+(a.k==='rite'&&CARDS[a.id].stage?4:0);if(v>bv){bv=v;b=a}}return b})}
+// Best next attack, or null. Face-down cards are treated as unknown.
+function pickAttack(s,noise=0){const me=s.cur;return think(me,()=>{const base=score(s,me,true);let bv=base+1,b=null;
+  const fight=(u,t,bo)=>{const z=clone(s);if(bo)boost(z,bo,u.uid);const w=t&&find(z,t.uid);if(w&&w.fd)w.id='NEED_n';attack(z,u.uid,t?t.uid:null);return score(z,me,true)-(t&&t.fd?5:0)};
+  for(const u of s.p[me].f){if(!canAttack(s,u))continue;
+    for(const t of[null,...s.p[1-me].f]){if(!legalTarget(s,t,u))continue;const v=fight(u,t)+(noise?(Math.random()-.5)*noise:0);if(v>bv){bv=v;b={x:u.uid,t:t&&t.uid}}}
+    if(canBoost(s,u))for(const t of s.p[me].f)if(t!==u&&canAttack(s,t)){const T=[null,...s.p[1-me].f].filter(w=>legalTarget(s,w,t));let a=-1e18,c=-1e18;for(const w of T){a=Math.max(a,fight(t,w,u.uid));c=Math.max(c,fight(t,w))}const v=base+a-c;if(v>bv){bv=v;b={x:u.uid,emp:t.uid}}}}
+  return b})}
+// What an attack would do from public information only: hidden cards stay unknown.
+function preview(s,xi,ti){const t=ti&&find(s,ti);if(t&&t.fd)return{unknown:true};const z=clone(s),k=[CH,E];CH=null;E=[];battle(z,find(z,xi),ti?find(z,ti):null);const ev=E;[CH,E]=k;
+  const sum=i=>ev.filter(e=>e.k==='hit'&&e.uid===i).reduce((n,e)=>n+e.n,0),hp=ev.find(e=>e.k==='hp'&&e.p===1-s.cur);return{dmg:sum(ti),kill:!!ti&&!find(z,ti),back:sum(xi),lost:!find(z,xi),foe:hp?hp.n:0,shield:!!hp?.broke,wins:z.win===s.cur}}
+
+/* ---- playing something for real: work it out on a copy, stopping at every choice ---- */
+function work(s,fn,ans){const z=clone(s),k=[CH,E];CH={ans,i:0,ask:true};E=[];try{fn(z);return{z,ev:E}}catch(e){if(!(e instanceof Ask))throw e;return{ask:e}}finally{[CH,E]=k}}
+function solve(s,fn,ans,ask){let bv=-1e18,b=null;const p=ask.p,o=ask.opts.length>14?ask.opts.slice(0,14):ask.opts;const first=think(p,()=>auto(s,p,ask.kind==='trap'?'none':ask.kind,ask.kind==='trap'||ask.kind==='cover'?[]:o.filter(i=>typeof i==='string'||typeof i==='number'&&(ask.kind==='stance'||find(s,i))),ask.info||{}));
+  for(const x of[...(ask.opt?[null]:[]),...o]){const v=think(p,()=>{const z=clone(s);CH={ans:[...ans,x],i:0,ask:false};fn(z);CH=null;return judge(z,p,true)})-(ask.kind==='trap'&&x!=null?12:0)+(x!=null&&x===first?3:0);if(v>bv){bv=v;b=x}}return b}
+// Both sides played by the computer. Returns the new state.
+function run(s,fn){const ans=[];for(let n=0;n<40;n++){const r=work(s,fn,ans);if(!r.ask)return r.z;ans.push(solve(s,fn,ans,r.ask))}throw Error('too many choices')}
+// Printed on the cards: rarity (1 Demo Tape to 4 Breakout Single) and the full art versions (5 Midnight Encore, 6 Lost Master).
+const RARITY={"PIKE_k":2,"COUR_k":1,"SCOUT_k":1,"BROOD_k":2,"LANCE_k":3,"READ_k":1,"CIND_k":1,"SORI_k":2,"PIKE_n":2,"COUR_n":1,"SCOUT_n":1,"LANCE_n":3,"ARCH_n":2,"CIND_n":2,"NEED_n":1,"HOLL_n":2,"PIKE_g":2,"COUR_g":1,"SENT_g":1,"ARCH_g":2,"KEEP_g":1,"GATE_g":3,"CIND_g":1,"HOLL_g":2,"PIKE_f":2,"COUR_f":1,"SCOUT_f":1,"BROOD_f":2,"CAPT_f":3,"LANCE_f":3,"CIND_f":2,"NEED_f":1,"PIKE_b":2,"COUR_b":1,"BROOD_b":2,"GATE_b":1,"CIND_b":2,"HOLL_b":1,"PIKE_h":2,"COUR_h":1,"BROOD_h":1,"NEED_h":1,"LANCE_h":3,"CIND_h":2,"HOLL_h":2,"TORCH":1,"CRY":1,"CROSS":1,"ASH":1,"CONC":1,"PASS":1,"STITCH":1,"AGAIN":1,"SMASH":1,"CHECK":1,"STEAL":2,"ROOF":2,"HALL":2,"DOOR":2,"SHOW":2,"RESO":2,"WALLS":2,"CASES":2,"CHANT":2,"PIN":1,"SHARD":2,"NAP":1,"PLAY":1,"CRIB":2,"HANDS":2,"BOOST":1,"MEAL":1,"PEPPER":2,"DINER":2,"SAUCE":1,"HAT":1,"VEST":1,"TOWEL":1,"CHIM_k":4,"MOON_k":4,"GREAT_k":4,"TRIO_k":4,"DIVS_k":6,"DIVH_k":6,"DIVB_k":6,"HARV_n":4,"GLASS_n":4,"THUN_n":4,"FIVE_n":4,"TITAN_g":4,"PUPP_g":4,"ARIA_g":4,"CREW_g":4,"SUN_f":4,"ROAR_f":4,"RIDE_f":4,"FULL_f":4,"ZOOM_b":4,"WAIL_b":4,"DREAM_b":4,"PILE_b":4,"CHEF_h":4,"SKATE_h":4,"STACK_h":4,"RUSH_h":4,"AIR":4,"BATH":4,"RAPS":4,"SPARK_f":1,"WISP_f":1,"FLARE_f":1,"BURG_h":1},FULLART=[["PIKE_k",5,"hana5"],["PIKE_k",6,"hana6"],["GATE_g",5,"jun5"],["BROOD_k",5,"ryeon5"],["HOLL_n",5,"nabi5"],["STEAL",5,"voice5"],["CHIM_k",5,"CHIM_k5"],["CHIM_k",6,"CHIM_k6"],["MOON_k",5,"MOON_k5"],["HARV_n",5,"HARV_n5"],["HARV_n",6,"HARV_n6"],["GLASS_n",5,"GLASS_n5"],["TITAN_g",5,"TITAN_g5"],["TITAN_g",6,"TITAN_g6"],["ARIA_g",5,"ARIA_g5"],["SUN_f",5,"SUN_f5"],["SUN_f",6,"SUN_f6"],["ROAR_f",5,"ROAR_f5"],["ZOOM_b",5,"ZOOM_b5"],["ZOOM_b",6,"ZOOM_b6"],["DREAM_b",5,"DREAM_b5"],["CHEF_h",5,"CHEF_h5"],["CHEF_h",6,"CHEF_h6"],["SKATE_h",5,"SKATE_h5"],["DIVS_k",6,"DIVS_ka"],["DIVH_k",6,"DIVH_ka"],["DIVB_k",6,"DIVB_ka"]];
+if(typeof module!=='undefined')module.exports={DIVINE,WEAK,fade,ONCE,crewed,onField,scorch,sleeps,crawls,homeOf,homeId,playable,bare,hasC,traps,ZONES,MZONES,CARDS,DECKS,FX,CEL,RITES,SHIELD,newGame,startTurn,endTurn,pickAction,pickAttack,attack,boost,apply,actions,worth,listOf,run,work,solve,score,find,atkOf,hpOf,uval,clone,preview,C,isGu,canAttack,legalTarget};

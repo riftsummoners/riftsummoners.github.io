@@ -1,0 +1,649 @@
+// Rift Summoners: screen, touch controls, animations and computer turns. The rules live in engine.js.
+{
+const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,fast?ms*.3:ms));
+let fast=false;           // the player pressed Speed up during the rival's turn
+const anim=Element.prototype.animate;Element.prototype.animate=function(k,o){const a=anim.call(this,k,o);if(fast)a.playbackRate=3;return a};
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const KIND={ST:'Striker',GU:'Guardian',EN:'Enchanter',UM:'Umbral',RI:'Rite',CE:'Rift card',TK:'Token'},MK={rite:'Normal Rite',stage:'Stage Rite',cont:'Continuous Rite',equip:'Equip Rite'},kindOf=c=>c.c==='RI'?MK[c.kind]:KIND[c.c];
+const STN=['Strike','Balance','Guard'],STX=['Full power, but can’t block','Half power, blocks direct attacks','Can’t attack. Blocks, takes half damage and hits back'],HOME={ST:0,EN:1,GU:2};
+const RARE=['','Demo Tape','First Spin','Double Track','Breakout Single','Midnight Encore','Lost Master'];
+const IMG=id=>`art/s/${id}.webp`,BIG=id=>`art/c/${id}.webp`,BACK='art/m/back.webp';
+const pic=id=>`<img src="art/${id}.jpg" alt="" draggable="false">`,small=id=>`<img class="sc" src="${IMG(id)}" alt="" draggable="false">`,ico=s=>`<svg class="i" aria-hidden="true"><use href="#s${s}"/></svg>`,posIcon=s=>`<i class="ps s${s}" aria-hidden="true"></i>`;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('stolen-chorus-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('stolen-chorus-'+k,JSON.stringify(v))}catch{}}};
+const SAVE=8;
+let G=null,PG=null,ph='main1',busy=false,sel=null,pick=null,lvl='easy',log=[],note='',run=0,sound=store.get('sound',true);
+const me=()=>G.p[0],foe=()=>G.p[1],esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const find=id=>{for(const q of G.p)for(const u of[...q.f,...q.m])if(u.uid===id)return u;return null};
+const mine=()=>!!G&&G.cur===0&&!busy&&G.win<0;
+
+/* ---- the board: every card is one element that moves, turns and flips ---- */
+const zone=$('zone'),E={};           // E[uid] = card element
+let pos=[[null,null,null],[null,null,null]],mag=[Array(5).fill(null),Array(5).fill(null)],stg=[null,null],hold=false; // which card sits in which space
+const L={};
+function measure(){const W=zone.clientWidth,H=zone.clientHeight,g=H>430?8:5,mid=H>430?46:38,hm=Math.max(38,Math.min(88,H*.125)),chip=18,B=(H-2*hm-mid-4*g)/2;Object.assign(L,{W,H,g,hm,mid,chip,B,Sm:B-chip,y:[H-hm-g-B,hm+g],ym:[H-hm,0]});$('mid').style.cssText=`top:${hm+2*g+B}px;height:${mid}px`}
+function spot(p,i,back){if(back){const s=L.hm,w=Math.min(s/1.4+14,(L.W-20)/7),k=p?6-(i+1):i+1;return{x:L.W/2+(k-3)*w-s/2,y:L.ym[p],s}}
+  const n=pos[p].length,gap=L.W>600?14:9,cw=(L.W-24-(n-1)*gap)/n,s=Math.min(L.Sm,cw),st=Math.min(cw,s*1.3)+gap;return{x:L.W/2+(i-(n-1)/2)*st-s/2,y:L.y[p]+(p?0:0)+(L.Sm-s)/2,s}}
+const side=(p,k)=>{const s=L.hm,w=Math.min(s/1.4+14,(L.W-20)/7),c=k==='stage'?0:6;return{x:L.W/2+((p?6-c:c)-3)*w-s/2,y:L.ym[p],s}};
+const put_=(e,q)=>{e.style.width=e.style.height=q.s+'px';e.style.transform=`translate(${q.x}px,${q.y}px)`;e.style.setProperty('--s',q.s+'px')};
+function seat(p,uid){const a=pos[p];if(a.includes(uid))return;for(const i of[1,0,2,3,4])if(i<a.length&&a[i]===null){a[i]=uid;return}a.push(uid)}
+function tidy(p){const a=pos[p],n=a.filter(x=>x!==null).length,wide=L.W>620&&L.Sm*5.4<L.W;const want=wide?5:Math.max(3,n);if(a.length>want){const l=a.filter(x=>x!==null);while(l.length<want)l.length%2?l.push(null):l.unshift(null);pos[p]=l}else while(a.length<want)a.length%2?a.push(null):a.unshift(null)}
+function layout(){measure();placeVenue();for(const p of[0,1]){tidy(p);pos[p].forEach((u,i)=>u!==null&&E[u]&&put_(E[u],spot(p,i)));mag[p].forEach((u,i)=>u!==null&&E[u]&&put_(E[u],spot(p,i,true)))}
+  let h='';for(const p of[0,1]){pos[p].forEach((u,i)=>{const q=spot(p,i);h+=slot(q,'')});mag[p].forEach((u,i)=>h+=slot(spot(p,i,true),'mz'))}$('slots').innerHTML=h;for(const p of[0,1]){put_($('stage'+p),side(p,'stage'));put_($('pile'+p),side(p,'pile'))}}
+const slot=(q,c)=>`<i class="slot ${c}" style="width:${q.s}px;height:${q.s}px;transform:translate(${q.x}px,${q.y}px);--s:${q.s}px"></i>`;
+function make(d){let e=E[d.uid];if(e)return e;e=E[d.uid]=document.createElement('button');e.className='u';e.innerHTML='<span class="rot"><span class="flip"><img class="fc" alt="" draggable="false"><i class="bk"></i></span></span><span class="ah"></span>';e.onclick=()=>tapUnit(d.uid);zone.append(e);dress(e,d);return e}
+function dress(e,d){Object.assign(e.d=e.d||{},d);d=e.d;const im=e.querySelector('.fc'),bk=e.querySelector('.bk'),pk=d.fd&&!d.p?d.id:'';if(bk.dataset.i!==pk){bk.dataset.i=pk;bk.innerHTML=pk?pic(pk):''}if(im.dataset.i!==d.id&&(!d.fd||!d.p)){im.src=IMG(skin(d.id,d.p));im.dataset.i=d.id;e.querySelector('.fo')?.remove();if(shiny(d.id,d.p))im.insertAdjacentHTML('afterend','<i class="fo"></i>')}
+  const eq=e.querySelector('.eqc');if(d.eq&&!eq){const x=document.createElement('img');x.className='eqc';x.src=IMG(d.eq);x.alt='';e.querySelector('.rot').prepend(x)}else if(!d.eq&&eq)eq.remove();
+  e.querySelector('.ah').innerHTML=d.fd||d.ct||d.a==null?'':`<b class="${d.a>d.a0?'up':d.a<d.a0?'down':''}">${d.a}</b><b class="${d.h<d.h0?'down':d.h>d.h0?'up':''}">${Math.max(0,d.h)}</b>`}
+const facts=u=>{const c=CARDS[u.id];return{uid:u.uid,id:u.id,p:u.p,st:u.st,fd:u.fd,ct:!!u.ct,eq:u.eq,a:c.a!=null?atkOf(G,u):null,h:c.a!=null?hpOf(G,u)-u.dmg:null,a0:c.a,h0:c.h}};
+const state=(e,x='')=>{const d=e.d;e.className=`u ${CARDS[d.id].c} ${d.fd||d.ct?'back s0':'s'+(d.up?0:d.st)}${d.fd?' fd':''}${d.fd&&!d.p?' own':''} ${x}`};
+function drop(uid){E[uid]?.remove();delete E[uid];for(const p of[0,1]){pos[p]=pos[p].map(x=>x===uid?null:x);mag[p]=mag[p].map(x=>x===uid?null:x)}}
+function clearBoard(){for(const k in E){E[k].remove();delete E[k]}pos=[[null,null,null],[null,null,null]];mag=[Array(5).fill(null),Array(5).fill(null)];stg=[null,null];$('fx').innerHTML=''}
+function setStage(p,id){stg[p]=id;const e=$('stage'+p);e.innerHTML=id?`<img src="${IMG(skin(id,p))}" alt="" draggable="false">`:'<i>Stage</i>';e.setAttribute('aria-label',id?`${p?'Rival’s':'Your'} Stage: ${CARDS[id].n}`:'No Stage');$('bg'+p).style.backgroundImage=id?`url(art/${id}.jpg)`:'none'}
+function drawPile(p){const g=G.p[p].grave,e=$('pile'+p);e.innerHTML=g.length?`<img src="${IMG(g[g.length-1])}" alt="" draggable="false"><b>${g.length}</b>`:'<i>Discard</i>'}
+
+function who(p,hp){const q=G.p[p];hp=hp??q.hp;const nb=q.nb,segs=[0,1,2,3].map(i=>`<i class="${i?'sh':'last'}${i>nb?' gone':''}"><b style="width:${Math.max(0,Math.min(100,hp-i*100))}%"></b>${i===3?cls('CE'):i?ico('card'):''}</i>`).join('');
+  return `<span class="av">${pic(q.face)}</span><div><div class="nm"><span>${esc(q.n)}</span><span>${p?`${q.hand.length} in hand, `:''}${q.deck.length} in deck</span></div><div class="hp">${segs}</div></div><output aria-label="HP">${hp}</output>`}
+function hintText(){if(pick)return pick.text;if(G.win>=0)return '';if(G.cur===1)return note||'Your rival is thinking.';if(note&&busy)return note;
+  if(ph==='battle'){if(sel){const x=find(sel);return (foe().bd?'Their HP is safe this turn. Pick a unit':foe().f.some(wall)?'You can only attack the unit guarding them':blocks(foe())?`Choose what ${C(x).n} attacks`:'Tap your rival’s HP to attack directly, or pick a unit')+(canBoost(G,x)&&me().f.some(u=>u!==x&&canAttack(G,u))?', or a teammate to boost.':'.')}
+    return me().f.some(u=>canAttack(G,u))?'Tap a lit unit to attack.':'No attacks left.'}
+  const a=actions(G,ph==='main1');
+  if(a.some(x=>x.k==='rift'))return 'You can Rift Summon. Tap Rift.';if(a.some(x=>['summon','hss','set','rite'].includes(x.k)))return 'Tap a raised card to play it.';
+  if(a.some(x=>x.k==='ig'))return 'A glowing unit has an effect ready.';if(a.some(x=>x.k==='gy'))return 'Your discard pile has an effect ready.';
+  if(ph==='main2'&&!me().hand.length)return 'Attacks done. End your turn.';return ph==='main1'&&G.t>1&&me().f.some(u=>u.st<2)?'Go to battle when you’re ready.':'Nothing left to play. End your turn.'}
+let callT=0,callAt=0;
+function hint(){clearTimeout(callT);callT=0;if(G)$('hint').innerHTML=`${hintText()}<small>Turn ${G.t}, ${G.cur?'rival’s turn':ph==='battle'?'your battle':'your turn'}</small>`}
+// Big words go in the strip between the two sides, where no card ever sits.
+function call(t,c){const h=$('hint');clearTimeout(callT);callAt=performance.now();h.innerHTML=`<b class="cl${t.length>24?' ln':''}" style="color:${c||'#fff'}">${t}</b>`;if(!calm)h.firstChild.animate([{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1.1)',offset:.6},{opacity:1,transform:'none'}],{duration:260,easing:ease});callT=setTimeout(hint,1700)}
+function render(){if(!G)return;if(!$('p1').firstChild){$('p1').innerHTML=who(1);$('p0').innerHTML=who(0);bar();$('hint').innerHTML='&nbsp;'}measure();
+  const x=sel&&find(sel),keys=pick?.keys,acts=mine()&&ph!=='battle'?actions(G,ph==='main1'):[],igs=new Set(acts.filter(a=>a.k==='ig').map(a=>a.uid)),live_=new Set();
+  if(!hold){for(const p of[0,1]){const q=G.p[p];for(const u of[...q.f,...q.m])live_.add(u.uid)}
+    for(const k in E)if(!live_.has(+k))drop(+k);
+    for(const p of[0,1]){const q=G.p[p];pos[p]=pos[p].map(i=>q.f.some(u=>u.uid===i)?i:null);mag[p]=mag[p].map(i=>q.m.some(u=>u.uid===i)?i:null);
+      for(const u of q.f){const e=make(facts(u));dress(e,{...facts(u),up:false});seat(p,u.uid)}for(const u of q.m){const e=make(facts(u));dress(e,{...facts(u),up:false});if(!mag[p].includes(u.uid)){const i=[2,1,3,0,4].find(i=>mag[p][i]===null);mag[p][i]=u.uid}}
+      if(stg[p]!==q.stage||!$('stage'+p).firstChild)setStage(p,q.stage);drawPile(p)}}
+  layout();
+  for(const p of[0,1])for(const u of[...G.p[p].f,...G.p[p].m]){const e=E[u.uid];if(!e)continue;const own=p===0,front=G.p[p].f.includes(u);
+    const t=keys?keys.has('u'+u.uid):x&&front&&(own?u!==x&&canBoost(G,x)&&canAttack(G,u):legalTarget(G,u,x)),pv=t&&x&&!keys&&!own?preview(G,x.uid,u.uid):null,ready=own&&front&&!keys&&G.cur===0&&ph==='battle'&&!busy&&canAttack(G,u);
+    state(e,`${u.atkd&&G.cur===p&&front?'spent ':''}${ready&&!x?'ready ':''}${sel===u.uid?'sel ':''}${t?'target ':(keys||x)&&sel!==u.uid?'dim ':''}${igs.has(u.uid)?'fxr ':''}`);
+    e.querySelector('.pv')?.remove();if(pv){const s=document.createElement('span');s.className='pv';s.innerHTML=pv.unknown?'?':`<b>${pv.kill?'KO':'−'+pv.dmg}</b>${pv.lost?'<i>You lose it</i>':pv.back?`<i>Takes ${pv.back}</i>`:''}`;e.append(s)}
+    e.setAttribute('aria-label',u.fd?(own?`Your hidden ${C(u).n}`:'Hidden card'):`${C(u).n}, ${u.ct?'Continuous':`${atkOf(G,u)} attack, ${hpOf(G,u)-u.dmg} HP, ${STN[u.st]}`}`)}
+  $('p0').className='who';$('stage1').classList.toggle('target',!!keys?.has('stage1'));$('pile0').classList.toggle('on',acts.some(a=>a.k==='gy'));
+  const direct=sel&&!pick&&legalTarget(G,null,find(sel));$('p1').innerHTML=who(1);$('p1').className='who'+(direct?' target':'');$('p1').setAttribute('aria-label',direct?'Attack your rival directly':`Rival, ${foe().hp} HP`);
+  const riftOn=acts.some(a=>a.k==='rift');$('p0').innerHTML=who(0)+`<button id="rift" class="${riftOn?'on':riftOpen(G,0)&&me().rifts.length?'':'used'}">Rift<b>${me().rifts.length}</b></button>`;$('rift').onclick=()=>!pick&&!busy&&openRift();
+  const can=new Set(acts.filter(a=>['summon','hss','set','rite'].includes(a.k)).map(a=>a.id)),n=me().hand.length,H=$('hand'),hw=H.clientHeight/1.4-8,stp=Math.min(hw+6,(H.clientWidth-hw-8)/Math.max(1,n-1)),was=H._ids||[];
+  H.innerHTML=me().hand.map((id,i)=>`<button class="hc${can.has(id)?' can':''}" data-h="${id}" aria-label="${CARDS[id].n}, ${kindOf(CARDS[id])}" style="width:${hw}px;left:${H.clientWidth/2+(i-(n-1)/2)*stp-hw/2}px"><img src="${IMG(skin(id,0))}" alt="" draggable="false">${shiny(id,0)?'<i class="fo"></i>':''}</button>`).join('');
+  const seen=was.slice();H.querySelectorAll('button').forEach(b=>{b.onclick=()=>!pick&&openHand(b.dataset.h);const k=seen.indexOf(b.dataset.h);if(k>=0)seen.splice(k,1);else if(!calm&&H._ids)b.animate([{transform:'translateY(70px)',opacity:0},{transform:'none',opacity:1}],{duration:280,easing:'cubic-bezier(.2,1.3,.5,1)'})});H._ids=me().hand.slice();
+  if(!callT||pick||mine()&&performance.now()-callAt>700)hint();
+  bar()}
+function bar(){const b=$('bar'),B=(t,f,go,any)=>{const e=document.createElement('button');e.className='btn'+(go?' go':'');e.textContent=t;e.onclick=()=>{if(shut||(busy&&!pick&&!any))return;play('tap');f()};e.disabled=!f||busy&&!pick&&!any;b.append(e)};b.innerHTML='';
+  if(pick){if(pick.cancel)B('Cancel',()=>pick.done(null));else B('Choose a lit card',null);return}
+  if(G.win>=0){B('Game over',null);return}
+  if(G.cur){B(fast?'Speeding through':'Speed up their turn',fast?null:()=>{fast=true;document.getAnimations().forEach(a=>{try{if(a.effect.getComputedTiming().iterations!==Infinity)a.playbackRate=3}catch{}});bar()},false,true);return}
+  // While your cards are still moving the same buttons stay put, switched off.
+  if(ph==='main1'){B('End turn',endEarly,G.t===1);if(G.t>1)B('Go to battle',()=>{ph='battle';sel=null;note='';save();render()},true)}
+  else if(ph==='battle'){if(sel){B('Cancel',()=>{sel=null;render()});if(legalTarget(G,null,find(sel))){const v=preview(G,sel,null);B(`Attack directly: ${v.wins?'you win':v.shield?'break a shield':v.foe}`,()=>doAttack(find(sel),null),true)}}else B('Stop attacking',()=>{sel=null;ph='main2';save();render()})}
+  else B('End turn',finishTurn,true)}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>G&&!hold&&render(),120)});
+
+/* ---- effects ---- */
+const fx=$('fx'),rect=e=>{const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}},inZone=q=>{const r=zone.getBoundingClientRect();return{x:r.left+q.x+q.s/2,y:r.top+q.y+q.s/2,w:q.s/1.4,h:q.s}};
+const mid=()=>({x:innerWidth/2,y:innerHeight*.45,w:Math.min(innerWidth*.74,innerHeight*.56/1.4,400)}),ease='cubic-bezier(.2,.8,.3,1)';
+const done=a=>a.finished.catch(()=>{});
+let ghost=null;                    // the big card in the middle of the screen
+function spawn(id,from,back,p){const g=document.createElement('div');g.className='gh';g.innerHTML=`<span class="flip${back?' down':''}"><img src="${BIG(skin(id,p))}" alt=""><i class="bk"></i></span>`;const w=mid().w;g.style.width=w+'px';g.w=w;fx.append(g);g.at=at(g,from);g.style.transform=g.at;return g}
+const at=(g,r,s=1,rot=0)=>`translate(${r.x}px,${r.y}px) translate(-50%,-50%) scale(${(r.w/g.w*s).toFixed(4)}) rotate(${rot}deg)`;
+async function fly(g,r,ms,s=1,e=ease,rot=0){const to=at(g,r,s,rot);if(!calm)await done(g.animate([{transform:g.at},{transform:to}],{duration:ms,easing:e}));g.style.transform=g.at=to}
+function rings(r,c,n=1,big=1){if(calm)return;for(let i=0;i<n;i++){const d=document.createElement('i');d.className='ring';d.style.cssText=`left:${r.x}px;top:${r.y}px;border-color:${c}`;fx.append(d);d.animate([{transform:'translate(-50%,-50%) scale(.2)',opacity:1},{transform:`translate(-50%,-50%) scale(${big})`,opacity:0}],{duration:520,delay:i*110,easing:'ease-out',fill:'both'}).onfinish=()=>d.remove()}}
+function sparks(r,c,n=12,far=90){if(calm)return;for(let i=0;i<n;i++){const d=document.createElement('i'),a=Math.random()*6.283,l=far*(.4+Math.random()*.8);d.className='sp';d.style.cssText=`left:${r.x}px;top:${r.y}px;background:${c}`;fx.append(d);d.animate([{transform:`rotate(${a}rad) scaleX(1)`,opacity:1},{transform:`rotate(${a}rad) translateX(${l}px) scaleX(.2)`,opacity:0}],{duration:360+Math.random()*260,easing:'cubic-bezier(.1,.7,.4,1)'}).onfinish=()=>d.remove()}}
+function shards(e,ms=520){if(!e)return;const r=e.getBoundingClientRect(),src=e.querySelector('.fc,img')?.src;if(calm||!src)return;const rot=e.d&&!e.d.up&&!e.d.fd?[0,45,90][e.d.st]||0:0,w=r.height?Math.min(r.width,r.height)/1.4:60,cx=r.left+r.width/2,cy=r.top+r.height/2;
+  for(const[p,dx,dy,t]of[['0 0,60% 0,45% 38%,0 52%',-46,-34,-38],['60% 0,100% 0,100% 44%,45% 38%',50,-40,34],['0 52%,45% 38%,52% 70%,30% 100%,0 100%',-52,44,28],['45% 38%,100% 44%,100% 100%,30% 100%,52% 70%',48,52,-30]]){const d=document.createElement('img');d.className='shd';d.src=src;d.style.cssText=`left:${cx}px;top:${cy}px;width:${w}px;clip-path:polygon(${p})`;fx.append(d);d.animate([{transform:`translate(-50%,-50%) rotate(${rot}deg)`,opacity:1,filter:'brightness(2.4)'},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) rotate(${rot+t}deg) scale(.8)`,opacity:0,filter:'brightness(.7)'}],{duration:ms,easing:'cubic-bezier(.2,.6,.4,1)',fill:'both'}).onfinish=()=>d.remove()}}
+function shake(e,n=6){if(e&&!calm)e.animate([{translate:'0 0'},{translate:`${-n}px 2px`},{translate:`${n}px -2px`},{translate:`${-n/2}px 0`},{translate:'0 0'}],{duration:260})}
+function floatAt(e,t,c){if(!/^\D{0,12}\d+$/.test(t))return call(t,c);if(!e)return;const r=e.x!=null&&!e.getBoundingClientRect?e:rect(e),f=document.createElement('div');f.className='fl'+(String(t).length>5?' tx':'');f.textContent=t;if(c)f.style.color=c;f.style.left=r.x+'px';f.style.top=r.y+'px';document.body.append(f);const w=f.offsetWidth/2+8;f.style.left=Math.max(w,Math.min(innerWidth-w,r.x))+'px';
+  f.animate([{opacity:0,transform:'scale(.5)'},{opacity:1,transform:'scale(1.15)',offset:.2},{opacity:1,transform:'translateY(-14px)',offset:.7},{opacity:0,transform:'translateY(-34px)'}],{duration:1000}).onfinish=()=>f.remove()}
+const HUE={ST:'#ff5a5a',GU:'#ffcf3f',EN:'#ff6fb5',UM:'#3fdbe8',RI:'#4fe0b0',CE:'#e9d2ff',TK:'#b99bff'};
+const title=(t,s='')=>{const d=$('ttl');d.innerHTML=t?`<h2>${t}</h2>${s?`<p>${s}</p>`:''}`:'';if(t&&!calm)d.animate([{opacity:0,transform:'translate(-50%,14px) scale(.94)'},{opacity:1,transform:'translate(-50%,0) scale(1)'}],{duration:220,easing:ease})};
+const dim=on=>$('shade').classList.toggle('on',on);
+// A card comes to the middle of the screen, full size, and turns face-up if it was hidden.
+async function reveal(id,from,o={}){const c=HUE[CARDS[id].c];ghost?.remove();const g=ghost=spawn(id,from,o.back,o.p);dim(true);title(o.t||'',o.s);const m=mid();
+  await Promise.all([fly(g,m,o.ms||380),(async()=>{if(o.back){await wait(120);g.querySelector('.flip').classList.remove('down');play('flip')}})()]);
+  if(calm)g.querySelector('.flip').classList.remove('down');rings(m,c,o.n||2,1);sparks(m,c,o.sp||16,170);if(!calm)g.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],{duration:380});await wait(o.hold||750);title('');return g}
+async function burn(to){const g=ghost;ghost=null;dim(false);title('');if(!g)return;if(to)await fly(g,to,260,.5,'ease-in');else if(!calm){sparks(g.at?mid():mid(),'#fff',14,150);await done(g.animate([{opacity:1,filter:'brightness(1)'},{opacity:0,filter:'brightness(3)',transform:g.at+' scale(1.12)'}],{duration:240}))}g.remove()}
+const barOf=p=>rect($('p'+p)),handSpot=(p,id)=>{if(p)return{...barOf(1),w:46};const b=id&&[...$('hand').children].find(x=>x.dataset.h===id);if(b){const r=rect(b);b.style.visibility='hidden';return r}const r=rect($('hand'));return{...r,w:60}},pileSpot=p=>{const r=rect($('pile'+p));return{...r,w:r.h/1.4}};
+const cameFrom=(p,id)=>{const q=PG?.p[p];return !q||q.hand.includes(id)?handSpot(p,id):q.grave.includes(id)?pileSpot(p):{...barOf(p),w:46}};
+// Summoning: the card lands standing up, then turns into its position and locks.
+async function summon(e,from,o={}){const d=e.d,c=HUE[CARDS[d.id].c];d.up=true;state(e);e.style.opacity=0;layout();void e.offsetWidth;const i=pos[d.p].indexOf(d.uid),q=inZone(spot(d.p,i));
+  const g=ghost||spawn(d.id,from,false,d.p);ghost=null;dim(false);if(!calm){if(o.quick)await fly(g,q,260);else{await fly(g,{...q,y:q.y-26},o.ms||360,1.75);await fly(g,q,150,1,'cubic-bezier(.7,0,1,.6)')}}
+  e.style.opacity='';g.remove();play('slam');rings(q,c,o.big?3:1,o.big?1.1:.6);sparks(q,c,o.big?26:12,o.big?170:90);if(o.big)shake(zone,8);else shake(e,3);await wait(calm?0:o.quick?60:190);
+  d.up=false;state(e);if(d.st&&!calm)await wait(210);lock(e);await wait(calm?0:o.quick?80:200)}
+function lock(e){play('lock');if(calm)return;const f=e.querySelector('.flip');f.animate([{filter:'brightness(1)'},{filter:'brightness(1.9)'},{filter:'brightness(1)'}],{duration:320});const r=e.querySelector('.rot'),k=document.createElement('i');k.className='lk';r.append(k);k.animate([{opacity:0,inset:'-16%'},{opacity:1,inset:'-3%',offset:.45},{opacity:0,inset:'-3%'}],{duration:440}).onfinish=()=>k.remove()}
+async function turnTo(e,st){if(!e)return;e.d.st=st;e.d.up=false;state(e);if(!calm)await wait(230);lock(e);await wait(calm?0:140)}
+const CRACK='M50 -6L44 14L56 27L42 42L58 55L45 70L55 84L49 106';
+async function riftShow(e){const boss=STAR[e.id]&&stars&&!fast;if(!boss)setTimeout(()=>play('rift'),calm?0:330);dim(true);const m=mid(),ms=(e.mats||[]).map(i=>E[i]).filter(Boolean);if(!boss)title(e.p?'Your rival opens the Rift':'Rift Summon');
+  if(!calm)await Promise.all(ms.map(async x=>{const r=rect(x);x.style.zIndex=30;await done(x.animate([{filter:'brightness(1)'},{filter:'brightness(3)'}],{duration:200}));await done(x.animate([{translate:'0 0',scale:1,opacity:1,filter:'brightness(3)'},{translate:`${m.x-r.x}px ${m.y-r.y}px`,scale:.1,opacity:.6,filter:'brightness(4)'}],{duration:340,easing:'ease-in',fill:'forwards'}))}));
+  ms.forEach(x=>{x.style.opacity=0;x.gone=true});
+  if(boss&&await entrance(e.id,e.p)){const g=ghost=spawn(e.id,m,false,e.p);g.classList.add('prl');await wait(420);return}
+  if(boss)play('rift');
+  const k=document.createElement('div');k.className='crk';k.innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${CRACK}" class="a"/><path d="${CRACK}" class="b"/></svg>`;fx.append(k);
+  if(!calm)await done(k.animate([{transform:'scaleX(.05)',opacity:0},{transform:'scaleX(1)',opacity:1},{transform:'scaleX(3.4)',opacity:1}],{duration:430,easing:'ease-in'}));
+  shake($('board'),9);sparks(m,'#fff',34,260);sparks(m,'#e9d2ff',24,200);rings(m,'#fff',3,1.5);const g=ghost=spawn(e.id,m,false,e.p);g.classList.add('prl');cheer(e.p,.8,'cheer');if(!calm)g.animate([{opacity:0,filter:'brightness(5)'},{opacity:1,filter:'brightness(1)'}],{duration:420});done(k.animate([{opacity:1},{opacity:0}],{duration:380})).then(()=>k.remove());await wait(1250);title('')}
+async function banner(html,ms){const b=$('ban');b.innerHTML=html;b.hidden=false;if(!calm)b.animate([{opacity:0},{opacity:1}],{duration:160});await wait(ms);b.hidden=true}
+// A small card pops up, then goes where it belongs: your hand or a discard pile.
+async function peek(p,id,to,t,c){const g=spawn(id,{...barOf(p),w:40},false,p);g.insertAdjacentHTML('beforeend',`<b class="tag" style="color:${c}">${t}</b>`);const m={x:innerWidth/2,y:p?innerHeight*.3:innerHeight*.58,w:Math.min(150,innerWidth*.36)};await fly(g,m,260);await wait(p?620:480);await fly(g,to,260,.6,'ease-in');g.remove()}
+
+const say=t=>{log.push(`Turn ${G.t}: ${t}`);if(log.length>60)log.shift()},col={good:'#8de8cf',gold:'#ffd25e',bad:'#ffb3a6'},whoN=(p,t,s)=>`${p?'Rival':'You'} ${p?s:t}`;
+const enterMag=(p,uid)=>{const i=[2,1,3,0,4].find(i=>mag[p][i]===null);if(i!=null)mag[p][i]=uid};
+/* ---- playing out what happened, one event at a time ---- */
+async function show(ev,r){hold=true;let ss=false,rift=false;const hp=[PG.p[0].hp,PG.p[1].hp];
+  for(const e of ev){if(r!==run)break;const P=e.p!=null?$('p'+e.p):null,n=e.id&&CARDS[e.id]?.n,x=e.uid&&E[e.uid],K=e.id&&CARDS[e.id];
+    if(ghost&&ghost.once&&e.k!=='trap'&&e.k!=='negated'&&e.k!=='flip'&&e.k!=='spent'&&e.k!=='cont')await burn();
+    if(e.k==='rite'){play('magic');const neg=ev.some(z=>z.k==='negated'&&z.id===e.id);await reveal(e.id,handSpot(e.p,e.id),{p:e.p,t:e.p?`Your rival plays ${{rite:'a Rite',stage:'a Stage Rite',cont:'a Continuous Rite',equip:'an Equip Rite'}[K.kind]}`:'',hold:e.p?1250:720});if(K.kind==='rite'||neg){if(neg)ghost.once=true;else await burn()}else dim(false)}
+    else if(e.k==='stage'){say(`Stage: ${n}`);const q=side(e.p,'stage'),g=ghost;if(g){ghost=null;await fly(g,inZone(q),300);g.remove()}dim(false);setStage(e.p,e.id);rings(inZone(q),HUE.RI,1,.6);play('slam');call(`Stage: ${n}`,HUE.RI);await wait(160)}
+    else if(e.k==='equip'){const g=ghost;ghost=null;dim(false);if(g&&x){const q=rect(x);await fly(g,{...q,w:L.hm/1.4},320,1,'cubic-bezier(.6,0,.9,.5)');g.remove()}else g?.remove();if(x){dress(x,{eq:e.id});play('lock');rings(rect(x),HUE.RI,2,.7);sparks(rect(x),HUE.RI,16,90);lock(x)}say(`${n} is equipped`);await wait(260)}
+    else if(e.k==='negated'){say(`${n} is negated`);const g=ghost;ghost=null;if(g){dim(true);await fly(g,mid(),160);g.classList.add('no');play('shatter');title('Negated');await wait(620);title('');dim(false);if(!calm)await done(g.animate([{opacity:1},{opacity:0,transform:g.at+' scale(.7) rotate(9deg)'}],{duration:260}));g.remove()}else{floatAt(P,`${n}: negated`,col.bad);await wait(600)}}
+    else if(e.k==='trap'){const keep=ghost;ghost=null;if(keep)await fly(keep,{x:innerWidth*.2,y:innerHeight*.26,w:90},200);const back=x&&x.d.fd,q=x?rect(x):barOf(e.p);if(x)x.style.opacity=0;if(!back)play('flip');say(`${n} triggers`);await reveal(e.id,{...q,w:Math.min(q.w,q.h)/1.4},{back,p:e.p,t:`${e.p?'Your rival’s':'Your'} ${K.c==='UM'?'Umbral':'answer'}!`,hold:e.p?1300:950,n:3});if(!back){const g=ghost;ghost=null;dim(false);await fly(g,q,240,.5);g.remove();if(x)x.style.opacity=''}if(keep){keep.once=true;if(back){keep._u=ghost;ghost._k=keep}else ghost=keep}}
+    else if(e.k==='flip'){if(x){const p=x.d.p,o=ghost,keep=o?._k;mag[p]=mag[p].map(i=>i===e.uid?null:i);dress(x,{fd:false,st:2});const s=find(e.uid);if(s)dress(x,{...facts(s),st:2});seat(p,e.uid);x.style.opacity='';if(!ghost){const a=rect(x);ghost=spawn(e.id,{...a,w:a.h/1.4},true,e.p);const f=ghost.querySelector('.flip');void f.offsetWidth;f.classList.remove('down');play('flip')}await summon(x,null,{ms:380});if(keep)ghost=keep}}
+    else if(e.k==='spent'){const keep=ghost?._k;if(x)drop(e.uid);await burn(pileSpot(e.p));if(keep)ghost=keep}
+    else if(e.k==='ss'){ss=true;say(`${whoN(e.p,'Special Summon','Special Summons')} ${n}`)}
+    else if(e.k==='rift'){rift=true;say(`${whoN(e.p,'open','opens')} the Rift: ${n}`);await riftShow(e)}
+    else if(e.k==='enter'){const u=find(e.uid),d=u?{...facts(u),st:e.st,fd:e.fd,p:e.p}:{uid:e.uid,id:e.id,p:e.p,st:e.st,fd:!!e.fd,ct:!!e.ct,a:K.a,h:K.h,a0:K.a,h0:K.h};const y=make(d);dress(y,{...d,eq:null});
+      if(e.fd||e.ct){enterMag(e.p,e.uid);state(y);y.style.opacity=0;layout();const q=inZone(spot(e.p,mag[e.p].indexOf(e.uid),true));let g=ghost;ghost=null;dim(false);if(!g){g=spawn(e.p&&e.fd?'WISP_f':e.id,cameFrom(e.p,e.p&&e.fd?null:e.id),e.fd,e.p)}await fly(g,q,e.fd?320:300);g.remove();y.style.opacity='';play('slam');rings(q,e.ct?HUE.RI:'#a79bff',1,.45);if(e.ct)say(`${n} stays in play`);await wait(170)}
+      else{seat(e.p,e.uid);layout();const tk=K.c==='TK';if(ss){call('Special Summon',col.gold);play('play')}await summon(y,ghost?null:tk?{...barOf(e.p),w:40}:cameFrom(e.p,e.id),{quick:tk,big:rift,ms:e.p?460:340});ss=rift=false}}
+    else if(e.k==='turn')await turnTo(x,e.st);
+    else if(e.k==='use'){say(`${n} uses its effect`);if(x){play('magic');rings(rect(x),HUE[K.c],2,.8);if(!calm)x.animate([{scale:1},{scale:1.14},{scale:1}],{duration:380});await wait(380)}}
+    else if(e.k==='cont'){const hot=e.id==='SAUCE';for(const y of mag[e.p].map(i=>E[i]).filter(z=>z&&z.d.ct&&z.d.id===e.id)){if(!hot)play('magic');floatAt(y,hot?'+10':n,hot?col.gold:col.good);rings(rect(y),HUE.RI,2,.6);if(!calm)y.animate([{scale:1},{scale:1.35},{scale:1}],{duration:420})}await wait(hot?140:360)}
+    else if(e.k==='clash'){if(x){const t=e.to?E[e.to]:$('p'+(1-e.p)),a=rect(x),b=rect(t),c=HUE[CARDS[x.d.id].c];if(!calm&&t){x.style.zIndex=20;const dx=(b.x-a.x)*.8,dy=(b.y-a.y)*.8;await done(x.animate([{translate:'0 0',scale:1},{translate:`${-dx*.12}px ${-dy*.12}px`,scale:1.16}],{duration:200,easing:'ease-out',fill:'forwards'}));await done(x.animate([{translate:`${-dx*.12}px ${-dy*.12}px`,scale:1.16},{translate:`${dx}px ${dy}px`,scale:1.1}],{duration:130,easing:'ease-in',fill:'forwards'}));sparks({x:b.x,y:b.y},c,18,110);rings({x:b.x,y:b.y},'#fff',1,.6);shake(zone,5);
+        done(x.animate([{translate:`${dx}px ${dy}px`,scale:1.1},{translate:'0 0',scale:1}],{duration:260,easing:'ease-out'})).then(()=>x.style.zIndex='');x.getAnimations().forEach(a=>a.effect.getTiming().fill==='forwards'&&a.playState==='finished'&&a.cancel())}}}
+    else if(e.k==='hit'){play(e.n>=100?'big':'hit',e.n>=100?.7:1);if(x){x.d.h-=e.n;dress(x,{});shake(x,7);floatAt(x,e.n);if(!calm)x.querySelector('.flip').animate([{filter:'brightness(1)'},{filter:'brightness(1.8) saturate(1.6)'},{filter:'brightness(1)'}],{duration:260})}await wait(230)}
+    else if(e.k==='die'){if(x){if(x.gone||x.d.fd&&e.why==='grave')drop(e.uid);else if(e.why==='die'){play('shatter',.75);heat=Math.max(heat,.35);hotP=1-e.p;shards(x);x.style.opacity=0;await wait(260);drop(e.uid);layout()}else{if(!calm)await done(x.animate([{opacity:1,filter:'brightness(1)'},{opacity:0,filter:'brightness(3)',scale:.7}],{duration:260}));sparks(rect(x),'#fff',10,70);drop(e.uid);layout()}drawPile(e.own??e.p)}}
+    else if(e.k==='bounce'){if(x){const t=barOf(e.own??e.p),a=rect(x);if(!calm)await done(x.animate([{translate:'0 0',scale:1,opacity:1},{translate:`${t.x-a.x}px ${t.y-a.y}px`,scale:.4,opacity:.4}],{duration:380,easing:'ease-in'}));drop(e.uid);layout()}}
+    else if(e.k==='stageoff'){play('shatter');shards($('stage'+e.p));setStage(e.p,null);floatAt($('stage'+e.p),`${n} breaks`,col.bad);await wait(520)}
+    else if(e.k==='eqoff'){play('shatter');if(x){dress(x,{eq:null});floatAt(x,`${n} breaks`,col.bad);shake(x)}await wait(480)}
+    else if(e.k==='steal'){if(x){const q=1-e.p;pos[q]=pos[q].map(i=>i===e.uid?null:i);x.d.p=e.p;seat(e.p,e.uid);floatAt(x,'Borrowed',col.good);play('magic');layout();await wait(520)}}
+    else if(e.k==='cover'){if(x){floatAt(x,'Steps in',col.good);rings(rect(x),HUE.GU,2,.8);if(!calm)x.animate([{scale:1},{scale:1.18},{scale:1}],{duration:360})}await wait(420)}
+    else if(e.k==='note'){floatAt(x,e.t,col.good);await wait(350)}
+    else if(e.k==='buff'){if(x){x.d.a+=e.n||0;dress(x,{});play('lock');floatAt(x,e.n?'+'+e.n:'Boost',col.gold);sparks(rect(x),'#ffd25e',10,60)}await wait(200)}
+    else if(e.k==='draw'){if(!calm){play('draw');const g=spawn('WISP_f',{...barOf(e.p),w:26},true);const t=e.p?{...barOf(1),w:30}:{...rect($('hand')),w:60};fly(g,t,240).then(()=>g.remove());await wait(130)}}
+    else if(e.k==='search'){say(`${whoN(e.p,'add','adds')} ${n} to ${e.p?'their':'your'} hand`);play('play');await peek(e.p,e.id,e.p?{...barOf(1),w:40}:{...rect($('hand')),w:70},'Added to hand',col.good)}
+    else if(e.k==='mill'||e.k==='discard'){say(`${n} goes to ${e.p?'the rival’s':'your'} discard pile`);await peek(e.p,e.id,pileSpot(e.p),'Discarded',e.k==='mill'?col.good:col.bad)}
+    else if(e.k==='banish'){say(`${whoN(e.p,'banish','banishes')} ${n}`);play('magic');const o=pileSpot(e.p);await reveal(e.id,o,{hold:520,t:''});await burn()}
+    else if(e.k==='safe'){floatAt(P,'Shielded this turn',col.good);await wait(350)}
+    else if(e.k==='hp'){hp[e.p]-=e.n;play(e.broke?'big':'hurt');if(e.broke){play('shatter');hush(.3,1.4)}P.innerHTML=who(e.p,hp[e.p])+(e.p?'':$('rift')?.outerHTML||'');shake(P,8);const b=rect(P),hot_=e.why==='Effect damage';if(hot_)play('burn',.9);sparks(b,hot_?'#ffb02e':'#ff8f7a',hot_?20:14,hot_?160:120);if(hot_)bitsFrom('ember',['#ff5a2e','#ffb02e','#ff6fa8'],16,{x:b.x,y:b.y,v:260,up:240,life:1.1});floatAt(P,(e.why?e.why+' ':'')+'−'+e.n);if(e.broke){shake($('board'),10);rings(b,'#ffd25e',3,1.3);sparks(b,'#ffd25e',30,220);flash(e.p?HOUSE[house[0]][0]:'#ff4f6a',.38,420);bitsFrom(BIT[house[1-e.p]],HOUSE[house[1-e.p]],30,{x:b.x,y:b.y,v:560,life:1.7});cheer(1-e.p,1,'roar');call(e.left===2?`${e.p?'Rival’s':'Your'} shield breaks`:`${e.p?'Rival’s':'Your'} shield breaks: draw 1`,e.p?col.gold:col.bad)}say(`${whoN(e.p,'lose','loses')} ${e.n} HP`);await wait(e.broke?820:460)}
+    else if(e.k==='open'){play('open');hush(.2,1.6);say(`${e.p?'Rival’s':'Your'} Rift opens`);await banner(`<svg class="bigcrk" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${CRACK}" class="a"/><path d="${CRACK}" class="b"/></svg><h2>${e.p?'Your rival’s':'Your'} Rift<br>cracks open</h2><p>${e.p?'They':'You'} can now Rift Summon once per turn.</p>`,1500)}
+    else if(e.k==='deckout')say(e.p?'Rival’s deck ran out':'Your deck ran out')}
+  if(ghost)await burn();dim(false);title('');hold=false;fx.querySelectorAll('.gh').forEach(g=>g.remove());for(const k in E)E[k].style.opacity=''}
+
+/* ---- sound: one sheet of effects and a looping song. Every note was written for this game. ---- */
+const SHEET={"tap":[0.1,0.16],"no":[0.34,0.25],"draw":[0.67,0.3],"play":[1.05,0.55],"slam":[1.68,0.55],"lock":[2.31,0.45],"magic":[2.84,1.1],"hit":[4.02,0.45],"big":[4.55,1.5],"hurt":[6.13,0.6],"shatter":[6.81,1.2],"flip":[8.09,1.2],"rift":[9.37,2.3],"open":[11.75,2.6],"turn":[14.43,0.9],"foe":[15.41,0.9],"cheer":[16.39,1.8],"roar":[18.27,3.2],"ooh":[21.55,1.3],"win":[22.93,4.6],"lose":[27.61,3.4],"star_CHIM_k":[31.09,3.0],"star_HARV_n":[34.17,3.2],"star_TITAN_g":[37.45,3.0],"star_SUN_f":[40.53,3.2],"star_ZOOM_b":[43.81,3.0],"star_CHEF_h":[46.89,3.1],"star_DIVS_k":[50.07,3.8],"star_DIVH_k":[53.95,3.9],"star_DIVB_k":[57.93,3.7],"burn":[61.71,1.0],"shake":[62.79,0.5],"tear":[63.37,1.1],"r1":[64.55,0.8],"r2":[65.43,0.9],"r3":[66.41,1.2],"r4":[67.69,1.7],"r5":[69.47,2.4],"r6":[71.95,3.4],"gift":[75.43,1.3]};
+// beat: how fast the crowd sways. len: the loop in seconds (each file runs a little longer, so the loop has no seam).
+const SONGS={neon:{n:'Neon Blade',s:'Fast and heroic',beat:128,len:112.5},ghost:{n:'Ghost Parade',s:'Heavy and haunted',beat:71,len:81.12676},ocean:{n:'Light Stick Ocean',s:'Bright and funky',beat:120,len:96},diner:{n:'Order Up',s:'Greasy and swinging',beat:116,len:82.75862},roof:{n:'Rooftop Rain',s:'Slow and rainy',beat:96,len:80}},THEME={k:'neon',n:'ghost',g:'neon',f:'ocean',b:'ocean',h:'diner'};
+let turnOf=0,ac,fxOut,songOut,duckOut,sheet_,sheetAt=0,want='',now_='',src=null,songAt=0,musicOn=store.get('music',true),songPick=store.get('song','auto');
+const raw={},grab=f=>raw[f]=raw[f]||fetch(`snd/${f}.mp3`).then(r=>{if(!r.ok)throw Error(f);return r.arrayBuffer()}).catch(()=>{delete raw[f];return null});
+const decode=async f=>{const b=await grab(f);delete raw[f];return b&&ac?await ac.decodeAudioData(b.slice(0)):null};
+function wake(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();fxOut=ac.createGain();songOut=ac.createGain();duckOut=ac.createGain();fxOut.gain.value=.9;songOut.gain.value=.42;songOut.connect(duckOut).connect(ac.destination);fxOut.connect(ac.destination);
+    decode('sfx').then(b=>{if(!b)return;const d=b.getChannelData(0);let i=0;while(i<d.length&&Math.abs(d[i])<.4)i++;sheetAt=i/b.sampleRate;sheet_=b}).catch(()=>{})}
+  if(ac.state!=='running'&&!document.hidden)ac.resume();if(want!==now_)music(want)}catch{}}
+for(const e of['pointerdown','pointerup','click','keydown'])addEventListener(e,wake,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+function play(k,vol=1,rate=1){if(!sound||!sheet_||!SHEET[k]||ac.state!=='running')return;try{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=sheet_;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(fxOut);s.start(0,sheetAt+SHEET[k][0],SHEET[k][1])}catch{}}
+// Only the newest request may start a song, so quick changes never leave two playing.
+async function music(k){want=k;if(!ac)return;const go=musicOn?k:'';if(go===now_)return;now_=go;const me_=++turnOf,t=ac.currentTime,o=src;src=null;np(go?'wait':'');if(o){o.g.gain.cancelScheduledValues(t);o.g.gain.setValueAtTime(o.g.gain.value,t);o.g.gain.linearRampToValueAtTime(0,t+.7);o.s.stop(t+.75)}if(!go)return;
+  try{const b=await decode(go);if(me_!==turnOf)return;if(!b){now_='';np('fail');return}const s=ac.createBufferSource(),g=ac.createGain(),a=.15;s.buffer=b;s.loop=true;s.loopStart=a;s.loopEnd=a+SONGS[go].len;s.connect(g).connect(songOut);const n=ac.currentTime+.05;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(1,n+.25);s.start(n,a);songAt=n;src={s,g};np('on')}catch{if(me_===turnOf){now_='';np('fail')}}}
+// The line in the settings that says what you're hearing.
+let npAt='';function npText(){return !musicOn?'Music is off':npAt==='on'&&SONGS[now_]?`Now playing: ${SONGS[now_].n}`:npAt==='fail'?'The song couldn’t load. Check your connection, then pick it again.':'Loading the song…'}
+function np(k){npAt=k;const e=$('np');if(e)e.textContent=npText()}
+// Turn the song down for a moment so a big sound has room.
+function hush(to,secs){if(!ac)return;const g=duckOut.gain,t=ac.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(to,t+.12);g.setValueAtTime(to,t+Math.max(.15,secs));g.linearRampToValueAtTime(1,t+secs+1.1)}
+const beatNow=()=>src&&SONGS[now_]&&ac.state==='running'?(ac.currentTime-songAt)*SONGS[now_].beat/60:performance.now()/1000*1.7;
+const matchSong=()=>songPick==='auto'?THEME[house[0]]:songPick;
+grab('sfx');grab('roof');
+
+/* ---- the venue: each crew's own stage, its lights, and the crowd in front of it ---- */
+const HOUSE={k:['#7de8d2','#ff7a66','#eafffb'],n:['#b98cff','#ff5fa8','#ffd25e'],g:['#ffb45a','#ff8a4a','#e6d08a'],f:['#ffd25e','#ff4f6a','#7f9dff'],b:['#8fa8ff','#ffd76a','#ff9a76'],h:['#ff6fa8','#ff4538','#ffe2ae']},SIDE={combo:'k',umbral:'n',guard:'g',swarm:'f',baby:'b',burn:'h'};
+const crewOf=k=>{if(SIDE[k])return SIDE[k];const c={};for(const i of[...DECKS[k]?.list||[],...DECKS[k]?.rifts||[]]){const t=tagOf(i);if(t)c[t]=(c[t]||0)+1}return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'k'};
+let house=['k','n'];
+function setHouse(){G.p.forEach((q,p)=>{for(const i of q.rifts)if(STAR[i])new Image().src=`art/star/${big(i,p)}.webp`});
+  house=[crewOf(me().d),crewOf(foe().d)];for(const p of[0,1]){$('v'+p).style.backgroundImage=`url(art/bg/${house[p]}.webp)`;document.querySelectorAll('.bm.p'+p).forEach((b,i)=>b.style.setProperty('--b',HOUSE[house[p]][i%2]))}}
+const cv=$('crowd'),cx=cv.getContext('2d');let fans=[],heat=0,hotP=0,crowdOn=0,cw=0,chh=0,cy0=0;
+const orb=c=>{const o=document.createElement('canvas');o.width=o.height=48;const x=o.getContext('2d'),g=x.createRadialGradient(24,24,1,24,24,24);g.addColorStop(0,'#fff');g.addColorStop(.18,c);g.addColorStop(.45,c+'66');g.addColorStop(1,c+'00');x.fillStyle=g;x.fillRect(0,0,48,48);return o},orbs={};
+// Put the two stages either side of the middle strip, and the crowd along the bottom of the screen.
+function placeVenue(){const g=$('game'),r=g.getBoundingClientRect(),z=zone.getBoundingClientRect(),m=z.top-r.top+L.hm+2*L.g+L.B+L.mid/2,h=$('hand').getBoundingClientRect(),y0=h.top-r.top-26;g.style.setProperty('--m',m+'px');g.style.setProperty('--y',y0+'px');
+  const w=r.width,H=r.height-y0;if(w===cw&&H===chh&&fans.length)return;cw=w;chh=H;const d=Math.min(2,devicePixelRatio||1);cv.width=w*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);fans=[];
+  const rows=w>900?5:4;for(let k=0;k<rows;k++){const s=.45+k*.2,st=w>900?26*s+8:20*s+6;for(let x=-10+(k%2)*st/2;x<w+10;x+=st)fans.push({x:x+(Math.random()-.5)*st*.5,y:14+(H-4)*Math.pow((k+1)/rows,1.15)*.86+Math.random()*7,s,ph:Math.random()*6.28,c:Math.random()<.62?0:Math.random()<.75?1:2,lit:Math.random()<.72})}}
+function drawCrowd(){cx.clearRect(0,0,cw,chh);const b=beatNow(),pal=HOUSE[house[heat>.12?hotP:0]],up=Math.min(1,heat);for(const f of fans){const hop=up*Math.abs(Math.sin(b*3.1416+f.ph*.4))*13*f.s,y=f.y-hop,r=8.5*f.s;
+    cx.fillStyle='#0a0720';cx.beginPath();cx.arc(f.x,y,r,0,6.3);cx.fill();cx.fillRect(f.x-r*1.5,y+r*.8,r*3,40);
+    if(!f.lit&&up<.35)continue;const a=Math.sin(b*1.5708+f.x*.012)*.42+Math.sin(f.ph)*.16,l=(17+up*9)*f.s,x1=f.x+r*.9,y1=y+1,x2=x1+Math.sin(a)*l,y2=y1-Math.cos(a)*l,c=pal[f.c];cx.globalAlpha=.5+.5*up;cx.strokeStyle=c;cx.lineWidth=3.2*f.s;cx.lineCap='round';cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();
+    cx.globalCompositeOperation='lighter';cx.globalAlpha=(.34+.6*up);const o=orbs[c]=orbs[c]||orb(c),z=(24+up*18)*f.s;cx.drawImage(o,x2-z/2,y2-z/2,z,z);cx.globalCompositeOperation='source-over';cx.globalAlpha=1}}
+let tick_=0;function crowdLoop(){if(!crowdOn)return;requestAnimationFrame(crowdLoop);if(++tick_%2||document.hidden)return;heat*=.982;drawCrowd()}
+function crowd(on){if(!on){crowdOn=0;return}if(calm){drawCrowd();return}if(!crowdOn){crowdOn=1;crowdLoop()}}
+// Something big happened for one side: their colours light up the crowd and the beams swing.
+let beamT;function cheer(p,n,snd=''){hotP=p;heat=Math.max(heat,n);if(snd)play(snd,.55+.45*n);if(calm){heat=0;return}document.querySelectorAll('.bm').forEach((b,i)=>{b.style.setProperty('--b',HOUSE[house[p]][i%2]);b.classList.add('hot')});clearTimeout(beamT);beamT=setTimeout(()=>{document.querySelectorAll('.bm').forEach(b=>b.classList.remove('hot'));for(const q of[0,1])document.querySelectorAll('.bm.p'+q).forEach((b,i)=>b.style.setProperty('--b',HOUSE[house[q]][i%2]))},700+900*n)}
+function flash(c,a=.7,ms=420){if(calm)return;const d=document.createElement('div');d.className='flash';d.style.background=c;document.body.append(d);d.animate([{opacity:a},{opacity:0}],{duration:ms,easing:'ease-out',fill:'both'}).onfinish=()=>d.remove()}
+
+/* ---- flying bits: feathers, mirror pieces, sparks, confetti, paper stars and fries ---- */
+const pc=$('pop'),px=pc.getContext('2d');let bits=[],popOn=false;
+const BIT={k:'feather',n:'shard',g:'spark',f:'paper',b:'star',h:'fry'};
+function sizePop(){const d=Math.min(2,devicePixelRatio||1),w=innerWidth,h=innerHeight;if(pc.width!==Math.round(w*d)||pc.height!==Math.round(h*d)){pc.width=Math.round(w*d);pc.height=Math.round(h*d)}px.setTransform(d,0,0,d,0,0)}
+// kind, colours, how many; from a point (burst) or from the top of the screen (rain)
+function bitsFrom(kind,cols,n,o={}){if(calm)return;sizePop();const W=innerWidth,H=innerHeight;for(let i=0;i<n;i++){const a=o.x==null?0:Math.random()*6.283,v=(o.v||620)*(.35+Math.random()*.8);bits.push({k:kind,c:cols[Math.floor(Math.random()*cols.length)],x:o.x??Math.random()*W,y:o.x==null?-20-Math.random()*H*.6:o.y,vx:o.x==null?(Math.random()-.5)*60:Math.cos(a)*v,vy:o.x==null?120+Math.random()*160:Math.sin(a)*v-(o.up||120),r:Math.random()*6.28,vr:(Math.random()-.5)*7,s:(o.s||1)*(.6+Math.random()*.8),t:0,life:(o.life||2.4)*(.7+Math.random()*.6),fl:Math.random()*6.28})}
+  if(!popOn){popOn=true;let l=performance.now();const f=t=>{const dt=Math.min(.04,(t-l)/1000);l=t;px.clearRect(0,0,innerWidth,innerHeight);bits=bits.filter(b=>(b.t+=dt)<b.life&&b.y<innerHeight+40);for(const b of bits)drawBit(b,dt);if(bits.length)requestAnimationFrame(f);else{popOn=false;px.clearRect(0,0,innerWidth,innerHeight)}};requestAnimationFrame(f)}}
+function drawBit(b,dt){const light=b.k==='feather'||b.k==='paper'||b.k==='star';b.vx*=1-dt*(light?1.9:1.1);b.vy=b.vy*(1-dt*(light?1.7:.6))+dt*(b.k==='ember'?-300:b.k==='spark'?520:light?230:640);b.x+=b.vx*dt+(light?Math.sin(b.t*3+b.fl)*26*dt:0);b.y+=b.vy*dt;b.r+=b.vr*dt*(light?.55:1);
+  px.save();px.globalAlpha=Math.min(1,(b.life-b.t)*2.2);px.translate(b.x,b.y);px.scale(b.s,b.s);
+  if(b.k==='ember'){const q=1-b.t/b.life;px.globalCompositeOperation='lighter';px.fillStyle=b.c;px.beginPath();px.arc(0,0,3+8*q,0,6.3);px.fill();px.fillStyle='#fff6c8';px.beginPath();px.arc(0,0,1+3.4*q,0,6.3);px.fill()}
+  else if(b.k==='spark'){px.rotate(Math.atan2(b.vy,b.vx));px.fillStyle=b.c;px.fillRect(-11,-1.4,22,2.8);px.fillStyle='#fff';px.fillRect(4,-1,7,2)}
+  else if(b.k==='drop'){const q=Math.min(1.7,1+Math.hypot(b.vx,b.vy)/900);px.rotate(Math.atan2(b.vy,b.vx));px.scale(q,1/Math.sqrt(q));px.fillStyle=b.c;px.beginPath();px.moveTo(-15,0);px.quadraticCurveTo(-6,-7,1,-7.5);px.arc(1,0,7.5,-1.571,1.571);px.quadraticCurveTo(-6,7,-15,0);px.fill();px.fillStyle='#0003';px.beginPath();px.ellipse(1.5,3.4,5,2.4,0,0,6.3);px.fill();px.fillStyle='#ffffffe6';px.beginPath();px.ellipse(1.5,-3.4,3.6,1.7,-.2,0,6.3);px.fill()}
+  else{px.rotate(b.r);if(b.k==='paper'){px.scale(1,Math.cos(b.t*7+b.fl));px.fillStyle=b.c;px.fillRect(-6,-4,12,8)}
+    else if(b.k==='star'){px.fillStyle=b.c;px.beginPath();for(let i=0;i<10;i++){const r=i%2?4.2:9.5,a=i*.6283-1.5708;px.lineTo(Math.cos(a)*r,Math.sin(a)*r)}px.closePath();px.fill()}
+    else if(b.k==='fry'){px.fillStyle='#c97a12';px.fillRect(-4,-14,8,28);px.fillStyle=b.fl>3?'#ffd45c':'#ffc23e';px.fillRect(-4,-14,5.4,27);px.fillStyle='#fff3bf';px.fillRect(-3,-13,1.6,24)}
+    else if(b.k==='shard'){px.scale(1,.35+.65*Math.abs(Math.cos(b.t*4+b.fl)));px.fillStyle=b.c;px.beginPath();px.moveTo(-9,7);px.lineTo(1,-13);px.lineTo(8,9);px.closePath();px.fill();px.fillStyle='#ffffffb0';px.beginPath();px.moveTo(-9,7);px.lineTo(1,-13);px.lineTo(0,3);px.closePath();px.fill()}
+    else{px.fillStyle=b.c;px.beginPath();px.moveTo(-17,5);px.quadraticCurveTo(-6,-11,17,-5);px.quadraticCurveTo(5,8,-17,5);px.fill();px.strokeStyle='#0002';px.lineWidth=1;px.beginPath();px.moveTo(-20,7);px.quadraticCurveTo(0,0,14,-4);px.stroke()}}
+  px.restore()}
+
+/* ---- star entrances: each crew's boss arrives in their own way ---- */
+// a: when the picture is fully open, b: when the name lands (both timed to that boss's own sound), end: total length, all in ms
+const STAR={CHIM_k:{c:'k',a:260,b:920,end:2700},HARV_n:{c:'n',a:500,b:1300,end:3000},TITAN_g:{c:'g',a:300,b:900,end:2700},SUN_f:{c:'f',a:520,b:1430,end:3000},ZOOM_b:{c:'b',a:320,b:1220,end:2800},CHEF_h:{c:'h',a:340,b:1080,end:2900},
+  // the divine cards: their own opening shape (o), colors and flying slime
+  DIVS_k:{c:'k',o:'river',a:620,b:1400,end:3500,pal:['#74f2d6','#a06bff','#ff9af0'],bit:'drop'},DIVH_k:{c:'k',o:'eclipse',a:900,b:1560,end:3600,pal:['#eef0ff','#8f9dff','#ffc9f4'],bit:'drop'},DIVB_k:{c:'k',o:'thunder',a:360,b:1240,end:3400,pal:['#ffc23c','#ff5fae','#ff8a3a'],bit:'drop'}};
+let stars=store.get('stars',true);
+const fanCut=d=>{const p=['50% 112%'];for(let i=0;i<=8;i++){const a=(-d+2*d*i/8)*Math.PI/180;p.push(`${(50+230*Math.sin(a)).toFixed(1)}% ${(112-170*Math.cos(a)).toFixed(1)}%`)}return `polygon(${p.join(',')})`};
+const OPENS={k:[0,12,30,52,74,90].map((d,i)=>({clipPath:fanCut(d),offset:[0,.3,.52,.72,.88,1][i]})),g:[{clipPath:'inset(100% 0 0 0)'},{clipPath:'inset(62% 0 0 0)',offset:.45},{clipPath:'inset(66% 0 0 0)',offset:.6},{clipPath:'inset(0 0 0 0)'}],f:[{clipPath:'circle(0% at 50% 28%)'},{clipPath:'circle(17% at 38% 30%)',offset:.35},{clipPath:'circle(19% at 60% 27%)',offset:.62},{clipPath:'circle(17% at 50% 28%)',offset:.78},{clipPath:'circle(150% at 50% 28%)'}],h:[[0,0],[4,.34],[7,.5],[60,1]].map(([d,offset])=>({clipPath:`polygon(${-d}% ${100-d}%,${d}% ${100+d}%,${100+d}% ${d}%,${100-d}% ${-d}%)`,offset})),b:[{clipPath:'circle(0% at 50% 34%)'},{clipPath:'circle(52% at 50% 34%)',offset:.55},{clipPath:'circle(38% at 50% 34%)',offset:.72},{clipPath:'circle(150% at 50% 34%)'}]};
+const drip=(y,h)=>{const L=[[5,.5,4],[15,.95,5],[25,.3,4],[35,.7,5.5],[49,1,6],[61,.4,4.5],[71,.85,5],[82,.35,4],[92,.75,5]],p=['0% -5%'];for(let i=0;i<=110;i++){const x=i/110*100;let d=.05*Math.sin(x*.37);for(const[c,k,w]of L){const u=(x-c)/w;if(u*u<1)d=Math.max(d,k*(1-u*u)**.38)}p.push(`${x.toFixed(1)}% ${(y+h*d).toFixed(1)}%`)}p.push('100% -5%');return `polygon(${p.join(',')})`},
+  splat=(r,k)=>{const p=[];for(let i=0;i<72;i++){const a=i/72*6.2832,l=1+k*(.62*Math.max(0,Math.cos(a*9))**3+.2*Math.sin(a*4+1));p.push(`${(48+r*l*Math.cos(a)*1.5).toFixed(1)}% ${(40+r*l*Math.sin(a)).toFixed(1)}%`)}return `polygon(${p.join(',')})`};
+OPENS.river=[{clipPath:drip(-6,0)},{clipPath:drip(4,30),offset:.3},{clipPath:drip(22,46),offset:.62},{clipPath:drip(112,40)}];
+OPENS.eclipse=[{clipPath:'circle(0% at 50% 24%)'},{clipPath:'circle(23% at 50% 24%)',offset:.3},{clipPath:'circle(20% at 50% 24%)',offset:.72},{clipPath:'circle(150% at 50% 24%)'}];
+OPENS.thunder=[{clipPath:splat(0,0)},{clipPath:splat(17,1.15),offset:.3},{clipPath:splat(14,.7),offset:.5},{clipPath:splat(120,.3)}];
+const SLICE=['0 0,34% 0,20% 100%,0 100%','34% 0,52% 0,44% 100%,20% 100%','52% 0,70% 0,63% 100%,44% 100%','70% 0,88% 0,84% 100%,63% 100%','88% 0,100% 0,100% 100%,84% 100%'];
+const big=(id,p)=>{const k=skin(id,p);return k.endsWith('_ka')?k:id};   // which picture the entrance shows
+async function entrance(id,p){const S=STAR[id],o=$('boss'),c=CARDS[id],pal=S.pal||HOUSE[S.c],bit=S.bit||BIT[S.c],u=`art/star/${big(id,p)}.webp`,im=new Image();im.src=u;await Promise.race([im.decode().catch(()=>{}),wait(1500)]);if(!G||!im.naturalWidth)return false;
+  const full=S.c==='n'&&!calm;o.style.setProperty('--a',pal[0]);o.style.setProperty('--b',pal[1]);
+  o.innerHTML=`<div class="sbg" style="background-image:url(${u})"></div><div class="sart">${full?SLICE.map((s,i)=>`<img src="${u}" alt="" style="clip-path:polygon(${s})">`).join(''):`<img src="${u}" alt="">`}</div><div class="sdk"></div><div class="snm"><small>${p?'Your rival’s Rift opens':'Your Rift opens'}</small><h2>${c.n.split(' ').map(w=>`<span>${w}</span>`).join(' ')}</h2></div><em>Tap to skip</em>`;
+  o.hidden=false;const r=run,all=[],A=(e,k,t)=>{const a=e.animate(k,{fill:'both',...t});all.push(a);return a},art=o.querySelector('.sart'),nm=o.querySelector('.snm'),imgs=[...art.children];
+  let skip;const tapped=new Promise(z=>skip=z);o.onclick=()=>skip(true);const nap=ms=>Promise.race([wait(ms),tapped]);
+  play('star_'+id);hush(.12,S.end/1000);
+  if(calm){await nap(1700);o.hidden=true;o.innerHTML='';return true}
+  A(o.querySelector('.sbg'),[{opacity:0},{opacity:1}],{duration:S.a});
+  if(full)imgs.forEach((e,i)=>A(e,[{transform:`translateY(${i%2?-115:115}%) rotate(${i%2?5:-5}deg)`},{transform:'translateY(0) rotate(0)'}],{duration:S.a-i*18,delay:i*18,easing:'cubic-bezier(.6,0,.2,1)'}));else A(art,OPENS[S.o||S.c],{duration:S.a,easing:'ease-out'});
+  A(art,[{scale:1.2},{scale:1.1}],{duration:S.b,easing:'cubic-bezier(.1,.7,.3,1)'});A(nm,[{opacity:0},{opacity:0}],{duration:S.b});
+  if(!await nap(S.a)){flash(pal[0],.42,340);bitsFrom(bit,pal,26,{x:innerWidth/2,y:innerHeight*.45,v:760,life:2});
+    if(!await nap(S.b-S.a)){flash('#fff',.38,280);A(art,[{scale:1.16,translate:'0 0'},{scale:1,translate:'0 0'}],{duration:260,easing:'cubic-bezier(.1,.9,.2,1)'});shake(o,9);
+      A(nm,[{opacity:0,transform:'translateX(-16%) scale(1.25)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.1,.9,.2,1)'});nm.querySelectorAll('span').forEach((s,i)=>A(s,[{transform:'translateY(60%)',opacity:0},{transform:'none',opacity:1}],{duration:260,delay:i*60,easing:'cubic-bezier(.1,1.3,.4,1)'}));
+      bitsFrom(bit,pal,60,{x:innerWidth/2,y:innerHeight*.62,v:900,up:420,life:2.6});cheer(p,1);A(art,[{scale:1},{scale:1.045}],{duration:S.end-S.b,delay:260});await nap(S.end-S.b)}}
+  if(r===run){flash('#fff',.6,420)}all.forEach(a=>a.cancel());o.hidden=true;o.innerHTML='';return true}
+
+/* ---- sheets ---- */
+let shut=null;
+function sheet(html,wire,dismiss=true){$('sheet').innerHTML=html;$('sheet').hidden=$('veil').hidden=false;$('sheet').scrollTop=0;
+  return new Promise(res=>{shut=v=>{shut=null;$('sheet').hidden=$('veil').hidden=true;res(v)};
+    $('veil').onclick=()=>dismiss&&shut?.(null);$('sheet').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{play('tap');shut?.(b.dataset.v)});wire?.()})}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&shut&&!$('sheet').querySelector('[data-must]'))shut(null)});
+const cls=c=>`<i class="ty" aria-hidden="true" style="--m:url(art/m/${c}.webp)"></i>`;
+const CREW={k:'Skylark',n:'Nightglass',g:'Tour Crew',f:'Front Row',b:'Sleepover',h:'Night Shift'},ONE={ST:'a Striker',EN:'an Enchanter',GU:'a Guardian',UM:'an Umbral',TK:'a token',any:'another unit (no tokens)',unit:'any other unit'},MANY={ST:'Strikers',EN:'Enchanters',GU:'Guardians',UM:'Umbrals',TK:'tokens'};
+// What a Rift card costs, in words: "Hana + any other unit", "2 Umbrals", "3 tokens".
+const costOf=c=>[...new Set(c)].map(k=>{const n=c.filter(x=>x===k).length;return k[0]==='^'?`a ${k.slice(1)} Rift card`:k[0]==='~'?n>1?`${n} other ${k.slice(1)} units`:`${/^[AEIOU]/.test(k[1])?'an':'a'} ${k.slice(1)} unit`:k[0]==='@'?`${n} ${CREW[k[1]]} units`:n>1?`${n} ${MANY[k]}`:ONE[k]}).join(' + ');
+const POWER={ST:'In Strike: attacks once more if it destroys a unit.',GU:'In Guard: once per turn, takes a hit for a teammate. Effect damage to you is halved.',EN:'In Balance: give a teammate 40 ATK instead of attacking.'},powerOf=id=>(POWER[isGu({id})?'GU':CARDS[id].c]||'').replace(CARDS[id].x.includes('you take no effect damage')?' Effect damage to you is halved.':CARDS[id].x.includes('any number of hits')?'once per turn, takes a hit for a teammate. E':'¦',CARDS[id].x.includes('any number of hits')?'e':'');
+const says=id=>{const c=CARDS[id];return `${c.n}. ${kindOf(c)}. ${c.t.length?`Archetypes: ${c.t.join(', ')}. `:''}${c.a!=null?`${c.a} attack, ${c.h} HP. `:''}${c.cost?`Rift cost: ${costOf(c.cost)}. `:''}${c.x} ${c.weak?`Weak spot: ${c.weak} `:''}${powerOf(id)}`};
+const rare=(R,t='')=>`<p class="rl"><img src="art/m/r${R}.webp" alt="" draggable="false">${RARE[R]}${t}</p>`;
+// The real card, as big as the screen allows, plus anything that has changed on the board.
+const cardView=(id,u,own=!!u&&u.p===0)=>{const c=CARDS[id],a=u&&c.a!=null?atkOf(G,u):0,h=u&&c.a!=null?hpOf(G,u)-u.dmg:0;
+  return `<img class="big" src="${BIG(skin(id,own?0:1))}" alt="${esc(says(id))}" draggable="false">${u&&!u.fd&&!u.ct?`<div class="now"><span>${posIcon(u.st)}${STN[u.st]}</span><span>ATK <b class="${a>c.a?'up':a<c.a?'down':''}">${a}</b></span><span>HP <b class="${h<c.h?'down':h>c.h?'up':''}">${h}</b></span></div>${u.neg?'<p>Its effects are switched off.</p>':''}${c.weak&&u.p===G.cur&&WEAK[id](G.p[u.p],u)?`<p class="wk">Its weak spot is showing: it’s destroyed when ${u.p?'your rival’s':'your'} turn ends.</p>`:''}${u.eq?`<div class="eqn">${small(u.eq)}<p><b>${CARDS[u.eq].n}</b><br>${CARDS[u.eq].x}</p></div>`:''}`:''}`};
+const opt=(v,t,s,i,cls='')=>`<button class="opt ${cls}" data-v="${v}">${i??''}<span>${t}${s?`<small>${s}</small>`:''}</span></button>`;
+const closeBtn='<button class="opt sub" data-v="">Close</button>';
+const home=id=>id&&(isGu({id})?2:HOME[CARDS[id].c]);
+// Where a card stands when it arrives. Everything but Rift cards has one position for good.
+const STANDS=['It stands straight, in Strike.','It stands on the diagonal, in Balance.','It lies sideways, in Guard.'],TYPES={ST:'Strikers',EN:'Enchanters',GU:'Guardians',UM:'Umbrals',TK:'Tokens'};
+const stays=u=>{const h=homeOf(u);if(u.st!==h)return `An effect moved it to ${STN[u.st]}. It goes back to ${STN[h]} at the end of ${(u.till||0)>G.t?(G.cur?'your':'your rival’s')+' next turn':'this turn'}.`;return C(u).c==='CE'?'Rift cards keep the position they arrive in. Only card effects can move them.':u.eq==='VEST'?'Crew Vest keeps it in Guard.':`${TYPES[C(u).c]} always ${h===2?'stay':'stand'} in ${STN[h]}. Only card effects can move them.`};
+const stOpts=(a,id)=>`<div class="stn">${a.map(s=>`<button class="${home(id)===s?'go':''}" data-v="${s}">${posIcon(s)}<b>${STN[s]}</b><small>${STX[s]}</small>${home(id)===s?'<em>Its power works here</em>':''}</button>`).join('')}</div>`;
+const tile=(id,o={})=>`<button class="tl${o.off?' off':''}${o.on?' on':''}" data-v="${o.v??id}">${o.src?`<img class="sc" src="${o.src}" alt="" draggable="false">`:small(id)}<b>${CARDS[id].w}</b>${o.s?`<small>${o.s}</small>`:''}</button>`;
+const chooseCard=(ids,head,must,full,no='Close')=>sheet(`<h2>${head}</h2><div class="tiles${full?' wide':''}"${must?' data-must':''}>${ids.map(id=>tile(id,{s:full?CARDS[id].x:''})).join('')}</div>${must?'':`<button class="opt sub" data-v="">${no}</button>`}`,null,!must);
+const grid=(ids,o=()=>({}))=>`<div class="tiles">${ids.map(i=>tile(i,o(i))).join('')}</div>`;
+// Choose something on the board. Options: a card's number, 'stage' (their Stage), or 'e:' + a number (the Equip on that unit).
+function pickOn(opts,text,cancel=true){const keys=new Map(opts.map(o=>[o==='stage'?'stage1':'u'+(typeof o==='string'?o.slice(2):o),o]));return new Promise(r=>{pick={keys,text,cancel,done:v=>{pick=null;r(v);render()}};render()})}
+function why(id){const c=CARDS[id],q=me();if(G.cur)return 'Wait for your turn.';if(ph==='battle')return 'You can play cards before or after your attacks.';
+  if(c.c==='UM')return q.m.length>=MZONES?'Your Rite zone is full.':'You’ve already set two Umbrals this turn.';
+  if(c.r&&q.ns)return FX[id].hand?'You’ve already Normal Summoned this turn, and its own Special Summon isn’t ready.':'You’ve already Normal Summoned this turn.';if(c.r===2&&!q.f.length)return 'Rank 2 units need a tribute: one of your units.';if(c.r&&q.f.length>=ZONES)return 'Your unit zone is full.';
+  if(q.done?.[id])return 'You can only play this once per match.';
+  if(q.used[id]&&ONCE.has(id))return 'You can only play this once per turn.';if(c.stage)return 'You already have this Stage out.';
+  if(c.kind==='cont')return 'Your Rite zone is full.';if(c.kind==='equip')return 'You need a unit that has no Equip yet.';
+  return {CROSS:'Your rival has no Rank 1 or 2 unit to return.',ASH:'Your rival needs to control more units than you.',CONC:'You need a face-up unit.',CRY:'You need a face-up unit.',PASS:'You need a free space and a Rank 1 unit in hand.',STITCH:'You need a unit to give up, and a match in your deck.',AGAIN:'You need a free space and a unit in your discard pile.',SMASH:'Your rival has nothing in the Rite zone, no Stage and no Equips.',CHECK:'Your deck is too small.',STEAL:'Your rival has no Rank 1 or 2 unit to borrow.',TORCH:'Your unit zone is full.',NAP:'Your rival has no unit awake with 100 or more ATK.',PLAY:'You need a free space and a Rank 1 Sleepover unit in your discard pile.',MEAL:'Your unit zone is full.',PEPPER:crewed(G,0)<3?'You need 3 or more Night Shift units.':'Your rival is shielded for the rest of this turn.'}[id]||'You can’t play this right now.'}
+const PLAYS={rite:'Play it',stage:'Play this Stage',cont:'Play it. It stays out',equip:'Equip a unit'};
+async function openHand(id){if(shut||(busy&&G.cur===0))return;const c=CARDS[id],as=mine()&&ph!=='battle'?actions(G,ph==='main1').filter(a=>a.id===id&&['summon','hss','set','rite'].includes(a.k)):[];const has=k=>as.some(a=>a.k===k);
+  if(!as.length){await sheet(cardView(id,null,true)+`<div class="opts"><p>${why(id)}</p>${closeBtn}</div>`);return}
+  if(has('set')||has('rite')){const v=await sheet(cardView(id,null,true)+`<div class="opts">${has('set')?opt('go','Set face-down','It hides in your Rite zone. It can trigger from your rival’s next turn.','','go'):opt('go',PLAYS[c.kind],'','','go')}${closeBtn}</div>`);if(v)await doAct({k:has('set')?'set':'rite',id});return}
+  let k=has('summon')?'summon':'hss';if(has('summon')&&has('hss')){k=await sheet(cardView(id,null,true)+`<div class="opts">${opt('hss','Special Summon','Uses its effect. You keep your Normal Summon.','','go')}${opt('summon','Normal Summon',c.r===2?'Costs one of your units as a tribute.':'Once per turn.')}${closeBtn}</div>`);if(!k)return}
+  const st=homeId(id);if(!(has('summon')&&has('hss'))){const v=await sheet(cardView(id,null,true)+`<div class="opts">${opt('go',k==='hss'?'Special Summon':'Normal Summon',(k==='summon'&&c.r===2?'It costs one of your units as a tribute. ':'')+STANDS[st],posIcon(st),'go')}${closeBtn}</div>`);if(!v)return}
+  const a={k,id};if(k==='summon'&&c.r===2){a.trib=await pickOn(me().f.map(u=>u.uid),`Choose a unit to give up for ${c.n}.`);if(!a.trib)return}
+  await doAct(a)}
+async function openRift(){if(shut||busy)return;const q=me(),as=mine()&&ph!=='battle'?actions(G,ph==='main1').filter(a=>a.k==='rift'):[],ok=new Set(as.map(a=>a.id));
+  const top=!q.rifts.length?'You’ve used every card in your Rift deck.':!riftOpen(G,0)?'Your Rift is still closed. It opens when your first shield breaks.':q.rs?'You’ve already Rift Summoned this turn.':ok.size?'Lit cards are ready. You can Rift Summon once per turn.':'Nothing is ready yet. Tap a card to see what it costs.';
+  let id,v;for(;;){id=await sheet(`<h2>Your Rift deck</h2><p>${top}</p>${grid(q.rifts,i=>({src:IMG(skin(i,0)),off:!ok.has(i),on:ok.has(i),s:costOf(CARDS[i].cost)}))}${closeBtn}`);if(!id)return;
+    v=await sheet(cardView(id,null,true)+`<div class="opts">${ok.has(id)?'<p><b>Rift Summon in which position?</b> It keeps the one you pick.</p>'+stOpts([0,1,2],id):''}<button class="opt sub" data-v="">Back</button></div>`);if(v)break}
+  let left=as.filter(a=>a.id===id&&a.st===+v);const mats=[],n=left[0].mats.length;
+  while(mats.length<n){if(left.length===1){mats.push(...left[0].mats.filter(m=>!mats.includes(m)));break}
+    const ids=[...new Set(left.flatMap(a=>a.mats))].filter(m=>!mats.includes(m)),u=await pickOn(ids,`Give up ${costOf(CARDS[id].cost)}. Choose ${mats.length+1} of ${n}.`);if(!u)return;mats.push(u);left=left.filter(a=>a.mats.includes(u))}
+  await doAct({k:'rift',id,mats:left.find(a=>mats.every(m=>a.mats.includes(m))).mats,st:+v})}
+async function tapUnit(id){if(pick){const k='u'+id;if(pick.keys.has(k)){play('tap');pick.done(pick.keys.get(k))}return}
+  if(shut||busy)return;const u=find(id);if(!u)return;const own=u.p===0,front=G.p[u.p].f.includes(u);
+  if(mine()&&ph==='battle'&&front){
+    if(sel){const x=find(sel);if(id===sel){sel=null;return render()}
+      if(!own&&legalTarget(G,u,x))return doAttack(x,u);
+      if(!own)return;
+      if(canBoost(G,x)&&canAttack(G,u)){const v=await sheet(`<h2>${C(x).n}</h2><div class="opts">${opt('b',`Give ${C(u).n} +40 ATK this turn`,'Uses this unit’s attack.','','go')}${opt('s',`Attack with ${C(u).n} instead`)}${closeBtn}</div>`);if(v==='b'){const x=sel;sel=null;say(`${C(find(x)).n} boosts ${C(u).n}`);return step(z=>boost(z,x,id)).then(render)};if(v==='s'){sel=id;render()}return}
+      if(canAttack(G,u)){sel=id;return render()}}
+    else if(own&&canAttack(G,u)){play('tap');sel=id;return render()}}
+  if(u.fd&&!own){await sheet(`<h2>Hidden card</h2><p>This is an Umbral. It could flip up and answer what you do.</p><div class="opts">${closeBtn}</div>`);return}
+  if(u.ct){await sheet(cardView(u.id)+`<div class="opts"><p>This card stays out until something breaks it.</p>${closeBtn}</div>`);return}
+  const as=own&&mine()&&ph!=='battle'?actions(G,ph==='main1').filter(a=>a.uid===id):[];
+  let body=as.map(a=>a.k==='ig'?opt('ig',FX[u.id].ig.t,'Once per turn','','go'):opt('f','Flip it face-up','It moves to your unit zone in Guard, without using its effect.')).join('');
+  if(u.fd&&!as.length)body+='<p>It can trigger from your rival’s next turn.</p>';
+  if(front&&!u.fd)body+=`<p>${stays(u)}</p>`;
+  const v=await sheet(cardView(u.id,u)+`<div class="opts">${body}${closeBtn}</div>`);if(!v||!as.length)return;
+  await doAct(v==='ig'?{k:'ig',uid:id,id:u.id}:{k:'flip',uid:id})}
+
+// The engine stops at every choice. You answer yours here; the computer works out its own. An undefined answer means you backed out.
+async function answer(a,first){while(shut)await wait(120);if(!G)return;const i=a.info||{},T=a.cards,free=first&&G.cur===0&&!['trap','cover'].includes(a.kind);
+  const line=()=>{const x=find(i.x),y=i.y&&find(i.y);if(!x)return a.text;const v=preview(G,x.uid,y?.uid||null);return `${C(x).n} attacks ${y?C(y).n:'you directly'} for ${y?v.dmg:v.foe} damage${v.kill?', enough to destroy it':v.shield?', enough to break a shield':v.wins?', enough to win':''}.`};
+  if(a.kind==='trap'||a.kind==='cover'){const t=a.kind==='trap';
+    const v=await sheet(`<h2>${t?'Respond?':'Step in?'}</h2><p>${t&&!i.x?a.text:line()}</p><div class="opts" data-must>${T.map(u=>opt(u.uid,t?C(u).n:`${C(u).n} takes the hit`,t?C(u).x:'',small(u.id),'card')).join('')}<button class="opt sub" data-v="">${t?'Don’t respond':'Let it happen'}</button></div>`,null,false);return v?+v:null}
+  if(a.kind==='stance'){const v=await sheet(`<h2>${a.text}</h2><div class="opts"${free?'':' data-must'}>${stOpts(a.opts)}${free?closeBtn:''}</div>`,null,free);return v?+v:undefined}
+  if(a.opts.every(o=>typeof o==='number'?find(o):o==='stage'||/^e:/.test(o)))return await pickOn(a.opts,a.text,free)||undefined;
+  // Some choices include a unit that arrived a moment ago and isn't drawn on the board yet, so those are picked from a list.
+  if(a.opts.some(o=>typeof o==='number'||o==='stage'||/^e:/.test(o))){
+    const row=o=>{if(o==='stage'){const id=G.p[1-a.p].stage;return opt(o,id?CARDS[id].n:'Their Stage','Stage',id?small(id):'','card')}
+      const e=typeof o==='string',n=e?+o.slice(2):o,u=T.find(u=>u.uid===n)||find(n);if(!u)return opt(o,'A card on the board');
+      if(e)return opt(o,CARDS[u.eq].n,`On ${C(u).n}`,small(u.eq),'card');
+      if(u.fd&&u.p!==a.p)return opt(o,'Hidden card');
+      return opt(o,C(u).n,(u.p===a.p?'Yours':'Your rival’s')+(C(u).a!=null?`, ${atkOf(G,u)} ATK, ${hpOf(G,u)-u.dmg} HP`:''),small(u.id),'card')};
+    const v=await sheet(`<h2>${a.text}</h2><div class="opts"${a.opt||free?'':' data-must'}>${a.opts.map(row).join('')}${a.opt?'<button class="opt sub" data-v="">Don’t</button>':free?closeBtn:''}</div>`,null,!!a.opt||free);
+    return v?(/^\d+$/.test(v)?+v:v):free&&!a.opt?undefined:null}
+  const v=await chooseCard(a.opts,a.text,!a.opt,true,'Don’t');return v||null}
+async function step(fn){const r=run,ans=[];busy=true;let w;
+  for(;;){w=work(G,fn,ans);if(!w.ask)break;const a=w.ask;let v;if(a.p===0){v=await answer(a,!ans.length);if(r!==run||!G)return false}else v=lvl==='easy'&&a.kind==='trap'&&Math.random()<.4?null:solve(G,fn,ans,a);
+    if(v===undefined){log.pop();busy=G.cur===1;note='';render();return false}ans.push(v)}
+  PG=G;G=w.z;try{await show(w.ev,r)}catch(e){console.error(e);hold=false}if(r!==run)return false;busy=G.cur===1;render();
+  if(G.win>=0){await finish();return false}if(G.cur===0)save();return true}
+function tell(a){const n=G.cur?'Rival':'You',v=(t,s)=>G.cur?s:t,c=a.id&&CARDS[a.id].n;return a.k==='summon'?`${n} ${v('summon','summons')} ${c}`:a.k==='set'?`${n} ${v('set','sets')} a hidden card`:a.k==='rite'?`${n} ${v('play','plays')} ${c}`:a.k==='rift'?`${n} ${v('open','opens')} the Rift`:a.k==='flip'?`${n} ${v('flip','flips')} a card face-up`:a.k==='hss'?`${n} ${v('Special Summon','Special Summons')} ${c}`:a.k==='ig'||a.k==='gy'?`${n} ${v('use','uses')} ${c}’s effect`:`${n} ${v('turn','turns')} ${C(find(a.uid)).n} to ${STN[a.st]}`}
+async function doAct(a){note=tell(a);say(note);busy=true;render();return step(z=>apply(z,a))}
+async function doAttack(x,t){const xi=x.uid,ti=t?t.uid:null;sel=null;busy=true;note=t?`${C(x).n} attacks ${C(t).n}`:`${C(x).n} attacks directly`;say(`Your ${C(x).n} attacks ${t?C(t).n:'directly'}`);render();
+  if(!await step(z=>attack(z,xi,ti)))return;
+  if(!me().f.some(u=>canAttack(G,u))){ph='main2';save()}render()}
+
+/* ---- turns ---- */
+// Divine cards whose weak spot is showing. They are destroyed when the turn ends, so you get a warning first.
+const frail=p=>G.p[p].f.filter(u=>WEAK[u.id]&&!u.fd&&WEAK[u.id](G.p[p],u)),FIX={DIVS_k:'She needs another unit beside her.',DIVH_k:'She can’t be in Guard.',DIVB_k:'You need a card in your hand.'};
+async function fades(){return!frail(G.cur).length||await step(z=>fade(z))}
+async function endEarly(){if(me().f.some(u=>canAttack(G,u))){const v=await sheet(`<h2>End without attacking?</h2><p>You still have units that can attack this turn.</p><div class="opts">${opt('b','Go to battle','','','go')}${opt('e','End turn anyway')}</div>`);if(v==='b'){ph='battle';save();return render()}if(v!=='e'||!G)return}
+  const w=frail(0)[0];if(w){const v=await sheet(`<h2>${C(w).n} will be destroyed</h2><p>Her weak spot is showing. ${FIX[w.id]}</p><div class="opts">${opt('b','Go back','','','go')}${opt('e','End turn anyway')}</div>`);if(v!=='e'||!G)return}finishTurn()}
+async function finishTurn(){const r=run;busy=true;sel=null;const q=me();while(q.hand.length>7){const id=await chooseCard(q.hand,`Hand limit is 7. Discard ${q.hand.length-7}.`,true);if(r!==run)return;q.hand.splice(q.hand.indexOf(id),1);q.grave.push(id)}
+  note='';if(!await fades()||r!==run)return;G=clone(G);endTurn(G);render();rival()}
+const turnCard=async(t,p)=>{const d=$('turn');hint();bar();d.innerHTML=`<span>${t}</span>`;d.className=p?'foe':'';d.hidden=false;play(p?'foe':'turn');if(!calm)await done(d.animate([{transform:'translateX(-100%)'},{transform:'none',offset:.25},{transform:'none',offset:.75},{transform:'translateX(100%)'}],{duration:900,easing:'ease-in-out'}));else await wait(500);d.hidden=true};
+async function beginMine(){fast=false;ph='main1';note='';busy=true;const r=run;await turnCard('Your turn',0);if(r!==run)return;if(!await step(z=>startTurn(z)))return;if(r!==run)return;busy=false;render();save()}
+async function rival(){const r=run,ok=()=>r===run&&G.win<0,noise=lvl==='easy'?600:0;busy=true;await wait(200);if(!ok())return;await turnCard('Rival’s turn',1);if(!ok())return;
+  if(!await step(z=>startTurn(z)))return;
+  for(const m of[true,false]){for(let k=0;k<26&&ok();k++){const a=pickAction(G,m,noise);if(!a)break;await wait(260);if(!ok())return;if(!await doAct(a))return;await wait(320)}
+    if(!ok())return;
+    if(m&&G.t>1)for(let k=0;k<14&&ok();k++){const b=pickAttack(G,noise);if(!b)break;const x=find(b.x);
+      if(b.emp){note=`${C(x).n} boosts ${C(find(b.emp)).n}`;say(note);if(!await step(z=>boost(z,b.x,b.emp)))return;await wait(300);continue}
+      const t=b.t?find(b.t):null;note=`${C(x).n} attacks ${t?C(t).n:'you directly'}`;say(note);render();E[b.x]?.classList.add('sel');if(t)E[b.t]?.classList.add('target');else $('p0').classList.add('target');await wait(620);if(!ok())return;
+      if(!await step(z=>attack(z,b.x,b.t||null)))return;await wait(300)}
+    if(!ok())return}
+  const q=foe();while(q.hand.length>7){const id=q.hand.slice().sort((a,b)=>worth(a)-worth(b))[0];q.hand.splice(q.hand.indexOf(id),1);q.grave.push(id)}
+  note='';if(!await fades()||!ok())return;G=clone(G);endTurn(G);await beginMine()}
+async function finish(){if(!G)return;store.set('save',null);const r=run,w=G.win===0,rec=store.get('rec',{w:0,l:0});rec[w?'w':'l']++;store.set('rec',rec);fast=false;play(w?'win':'lose');hush(.08,w?4:3);const gift=earned(w);render();if(w){const m=mid(),k=house[0];call('You win the night',col.gold);sparks(m,'#ffd25e',40,300);rings(m,'#ffd25e',3,1.6);cheer(0,1);bitsFrom('paper',[...HOUSE[k],'#fff'],90,{life:4.5});bitsFrom(BIT[k],HOUSE[k],40,{x:innerWidth/2,y:innerHeight*.6,v:900,up:420,life:3})}else call('Your rival takes the night',col.bad);await wait(w?1500:1000);if(r!==run)return;if(tale!=null)return chapterEnd(w,gift,r);
+  const v=await sheet(`<h2>${w?'You win the night':'Your rival takes it'}</h2><p>${w?`${esc(me().n)} beat ${esc(foe().n)} with ${me().hp} HP left, in ${G.t} turns.`:`${esc(foe().n)} had ${foe().hp} HP left after ${G.t} turns.`} You’ve won ${rec.w} and lost ${rec.l}.</p>${gift}<div class="opts" data-must>${bag.pk?opt('packs',bag.pk>1?`Open your ${bag.pk} packs`:'Open your pack','','','go'):''}${opt('again','Play again','Same crews','',bag.pk?'':'go')}<button class="opt sub" data-v="menu">Change crews</button></div>`,null,false);
+  if(r!==run)return;const a=me().d,b=foe().d;if(v==='packs'){menu();return openPacks()}v==='again'&&full(DECKS[a])&&full(DECKS[b])?begin(a,b):menu()}
+function open_(){clearBoard();fx.innerHTML='';ghost=null;hold=false;dim(false);title('');$('ban').hidden=$('turn').hidden=true;$('hand')._ids=null;screen('game');fast=false;setHouse();music(matchSong());crowd(true)}
+async function begin(a,b,ch=null){tale=ch;run++;pick=sel=null;log=[];note='';const f=Math.random()<.5?0:1;G=newGame(a,b,f);if(ch!=null)Object.assign(G.p[1],{n:STORY[ch].foe,face:STORY[ch].face});ph='main1';busy=true;open_();render();
+  const r=run;await banner(`<div class="vs">${G.p.map((q,p)=>`<img src="${BIG(skin(q.face,p))}" alt="">`).join('<b>vs</b>')}</div><h2>${esc(me().n)} vs ${esc(foe().n)}</h2><p>${f?'Your rival goes first.':'You go first. No attacks on turn 1.'}</p>`,1900);if(r!==run)return;f?rival():beginMine()}
+function save(){if(G&&G.cur===0&&G.win<0)store.set('save',{v:SAVE,G:JSON.parse(JSON.stringify(G,(q,v)=>q==='k'?undefined:v)),ph,lvl,log,tale})}
+function load(s){run++;({G,ph,lvl,log}=s);tale=s.tale??null;busy=false;pick=sel=null;note='';open_();render()}
+function menu(){run++;pick=sel=null;shut?.(null);G=null;fast=false;crowd(false);music('roof');clearBoard();dim(false);title('');$('ban').hidden=$('turn').hidden=true;screen('menu');$('resume').hidden=store.get('save',null)?.v!==SAVE;const r=store.get('rec',{w:0,l:0});$('rec').textContent=r.w+r.l?`Your record: ${r.w} won, ${r.l} lost`:''}
+
+const RULES=`<h2>How to play</h2><div class="rules">
+<div><h3>Goal</h3><p>Break your rival’s three shields, then take their last 100 HP.</p></div>
+<div><h3>Shields</h3><p>Each shield is 100 HP. When one breaks, its owner can’t lose any more HP that turn. The <b>first</b> opens your Rift. The <b>second</b> and <b>third</b> each draw you a card. Your last 100 HP has no protection, so one big turn can finish it.</p></div>
+<div><h3>Your turn</h3><p>Draw 2 cards. Play cards, battle, then play more cards. Each turn you get one Normal Summon and can set up to two Umbrals. Two-star units cost one of your units. Special Summons have no limit. You can also play as many Rites as you like, even several copies of the same one, unless a card says “Once per turn”. Summon effects and “when destroyed” effects work once per turn per card name. Damage on units clears at the end of every turn. If you can’t draw, you lose.</p></div>
+<div><h3>The board</h3><p>The front row is your <b>unit zone</b>, with five spaces. The row behind it is your <b>Rite zone</b>, also with five. Hidden Umbrals and Continuous Rites live there. Nothing in the Rite zone can be attacked.</p></div>
+<div><h3>Positions</h3><div>${posIcon(0)}<p><b>Strike, standing straight.</b> Attacks at full power but can’t block direct attacks.</p></div><div>${posIcon(1)}<p><b>Balance, diagonal.</b> Attacks at half power and blocks direct attacks.</p></div><div>${posIcon(2)}<p><b>Guard, sideways.</b> Can’t attack. It blocks direct attacks, takes half damage and hits back with its full ATK, even if it’s destroyed. It’s the only position that hits back.</p></div><p>A unit’s type decides its position: <b>Strikers</b> stand in Strike, <b>Enchanters</b> and tokens in Balance, <b>Guardians</b> and Umbrals in Guard. You pick a position for a <b>Rift card</b> when you summon it, and it keeps that one. Only card effects can switch a unit, and it goes back at the end of the turn unless the card says otherwise. Halved numbers round up to the next 10.</p></div>
+<div><h3>Attacking</h3><p>Attacking never costs you HP, though a unit in Guard can destroy your attacker when it hits back. Destroying a unit doesn’t hurt your rival either. To take their HP, attack them directly or deal effect damage. You can attack directly if none of their units is in Balance or Guard. Some units can sneak past blockers.</p></div>
+<div><h3>Effect damage</h3><p>Some cards deal effect damage to your rival. It goes straight to their HP, with no attack and no blocking. It can break a shield like any other hit, and then nothing more hurts them that turn. While you have a <b>Guardian</b> in Guard, effect damage to you is halved. With <b>Pillow Fort General Sori</b> in Guard, you take none. Damage to units doesn’t count as effect damage, and neither does extra damage from a battle.</p></div>
+<div><h3>Black cards: units</h3><p><b>Strikers</b> in Strike can attack again after they destroy a unit, once per turn. <b>Enchanters</b> in Balance can give a teammate 40 ATK instead of attacking. <b>Guardians</b> in Guard can each take one hit per turn for a teammate, and effect damage to you is halved.</p></div>
+<div><h3>White cards: Rites</h3><p>There are four kinds. A <b>Normal Rite</b> is used once. A <b>Continuous Rite</b> stays in your Rite zone, and copies of the same one add up. An <b>Equip Rite</b> attaches to a unit, one per unit. A <b>Stage Rite</b> stays on the field. Each player can have one Stage out, and playing a new one replaces your own.</p></div>
+<div><h3>Torn cards: Umbrals</h3><p>Half unit, half Rite. Set one face-down in your Rite zone. From your rival’s next turn it can answer an attack, a summon, a Rite or a Rift Summon. Then it flips up and jumps into your unit zone. It has almost no ATK or HP, so its effect is what counts.</p></div>
+<div><h3>Discard pile</h3><p>Some cards work from your discard pile. Tap the pile to look through it. Banished cards are gone for the game.</p></div>
+<div><h3>The Rift</h3><p>Your Rift deck sits beside your main deck. Once your Rift is open, you can give up the units a Rift card asks for and bring it out, once per turn. A Rift Summon also counts as a Special Summon.</p></div>
+<div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom are the strongest Rift cards, and the hardest to call. Each costs one of her Rift cards plus two more of her units. The two can be Rift cards too, but not tokens. Each card also prints a <b>weak spot</b>. If it’s true at the end of its owner’s turn, the card is destroyed, even if its effects are switched off.</p></div>
+<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>Every card is free to play with from the start. Packs are for collecting: foils and rare versions you pull show up on your cards in matches. A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.</p></div><div><h3>Story</h3><p>Seven short chapters. Each one is an ordinary match with any crew you like. Finishing a chapter for the first time earns a pack, and the last one earns a Lost Master.</p></div><div><h3>Decks</h3><p>At least 60 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
+const FULLA=typeof FULLART==='undefined'?[]:FULLART,rarOf=id=>RARITY[id]||1;
+$('cast').onclick=async()=>{let y=0;for(;;){const p=sheet(`<h2>All cards</h2><h3>Rare versions</h3><div class="tiles">${FULLA.map(([i,R,f])=>tile(i,{v:'full:'+f,src:`art/s/${f}.webp`,s:RARE[R]})).join('')}</div>${Object.keys(LINEUP).map(a=>`<h3>${a}</h3>${grid(Object.keys(CARDS).filter(i=>CARDS[i].t.includes(a)))}`).join('')}<h3>No archetype</h3>${grid(Object.keys(CARDS).filter(i=>!CARDS[i].t.length))}${closeBtn}`);
+  $('sheet').scrollTop=y;const v=await(async()=>{const q=p,s=()=>{y=$('sheet').scrollTop};$('sheet').addEventListener('scroll',s);const z=await q;$('sheet').removeEventListener('scroll',s);return z})();if(!v)return;const F=v.startsWith('full:')&&FULLA.find(x=>x[2]===v.slice(5));
+  await sheet((F?`<img class="big" src="art/c/${F[2]}.webp" alt="${esc(says(F[0]))}" draggable="false">${rare(F[1])}`:cardView(v)+rare(rarOf(v)))+'<div class="opts"><button class="opt sub" data-v="">Back to all cards</button></div>')}};
+$('how').onclick=()=>sheet(RULES+closeBtn);
+$('more').onclick=async()=>{if(shut||pick)return;const v=await sheet(`<h2>Paused</h2><div class="opts">${opt('rules','How to play')}${opt('log','What happened')}${opt('snd','Sound and music')}${opt('quit','Leave this game','You can continue it from the menu.')}${closeBtn}</div>`);
+  if(v==='rules')sheet(RULES+closeBtn);if(v==='log')sheet(`<h2>What happened</h2><ol id="log">${log.slice().reverse().map(l=>`<li>${l}</li>`).join('')||'<li>Nothing yet.</li>'}</ol>${closeBtn}`);
+  if(v==='snd')settings();if(v==='quit')menu()};
+const pile=(p,gy=[])=>{const q=G.p[p],g=uniq(q.grave).sort((a,b)=>gy.includes(b)-gy.includes(a));return sheet(`<h2>${p?'Your rival':'You'}: ${esc(q.n)}</h2><p>${q.deck.length} cards in the deck, ${q.hand.length} in hand and ${q.rifts.length} left in the Rift deck.</p><h3>Discard pile</h3>${g.length?grid(g,i=>({off:gy.length&&!gy.includes(i),on:gy.includes(i),s:(q.grave.filter(x=>x===i).length>1?`×${q.grave.filter(x=>x===i).length} `:'')+(gy.includes(i)?'Effect ready':'')})):'<p>Empty.</p>'}${closeBtn}`)};
+const look=async p=>{if(pick||shut||!G||busy&&G.cur===0)return;const v=await pile(p);if(v)sheet(cardView(v,null,p===0)+closeBtn)};
+$('p1').onclick=()=>{if(sel&&mine()&&!pick&&legalTarget(G,null,find(sel)))return doAttack(find(sel),null);look(1)};$('pile1').onclick=()=>look(1);
+$('pile0').onclick=async()=>{if(pick||shut||!G)return;const as=mine()&&ph!=='battle'?actions(G,ph==='main1').filter(a=>a.k==='gy'):[],v=await pile(0,as.map(a=>a.id));if(!v)return;const a=as.find(a=>a.id===v);
+  const k=await sheet(cardView(v,null,true)+`<div class="opts">${a?opt('gy',FX[v].gy.t,'Once per turn','','go'):''}${closeBtn}</div>`);if(k==='gy')await doAct(a)};
+for(const p of[0,1])$('stage'+p).onclick=()=>{if(pick){if(p&&pick.keys.has('stage1')){play('tap');pick.done('stage')}return}if(shut||!stg[p])return;sheet(cardView(stg[p],null,p===0)+closeBtn)};
+
+/* ---- sound and music ---- */
+async function settings(){for(;;){const on=(v,k,t,s_='')=>`<button class="opt sw${k?' on':''}" data-v="${v}" role="switch" aria-checked="${k}"><span>${t}${s_?`<small>${s_}</small>`:''}</span><i></i></button>`;
+  const v=await sheet(`<h2>Sound and music</h2><div class="opts">${on('m',musicOn,'Music')}${on('s',sound,'Sound effects')}${on('e',stars,'Star entrances','Full-screen moments when a crew’s boss arrives')}</div><p id="np" role="status">${npText()}</p><h3>Battle song</h3><div class="opts songs">${[['auto',{n:'Match my crew',s:'Each crew has its own song'}],...Object.entries(SONGS).filter(x=>x[0]!=='roof')].map(([k,x])=>`<button class="opt${songPick===k?' go':''}" data-v="song:${k}"${songPick===k?' aria-current="true"':''}><span>${x.n}<small>${x.s}</small></span></button>`).join('')}</div>${closeBtn}`);
+  if(!v){if(!G)music('roof');return}
+  if(v==='m'){musicOn=!musicOn;store.set('music',musicOn);music(want||'roof')}if(v==='s'){sound=!sound;store.set('sound',sound);play('tap')}if(v==='e'){stars=!stars;store.set('stars',stars)}
+  if(v.startsWith('song:')){songPick=v.slice(5);store.set('song',songPick);if(!musicOn){musicOn=true;store.set('music',true)}music(G?matchSong():songPick==='auto'?'neon':songPick)}}}
+$('set').onclick=()=>settings();
+
+/* ---- packs and the collection ---- */
+// Every collectible picture: the 108 cards, plus the rarer versions of some of them. Tokens aren't collected.
+const VERS=[...Object.keys(CARDS).filter(i=>CARDS[i].c!=='TK').map(i=>({key:i,id:i,R:RARITY[i]||1})),...FULLART.map(([id,R,f])=>({key:f,id,R}))].map(v=>({...v,set:CARDS[v.id].t.includes('Sleepover')?2:CARDS[v.id].t.includes('Night Shift')?3:1})),VER=Object.fromEntries(VERS.map(v=>[v.key,v]));
+const SETS={1:'First Night',2:'Sleepover',3:'Night Shift'},SKIN={1:['k','feather'],2:['b','star'],3:['h','fry']},ECHO=[0,2,4,8,20,60,200],PRICE=[0,6,10,20,50,150,400];
+// bag: what you own. n counts changes, so two devices can tell which copy is newer.
+const fresh=()=>({n:0,pk:3,half:0,opened:0,s5:0,s6:0,echo:0,tale:0,crew:'combo',own:{},foil:{},use:{}});
+let bag={...fresh(),...store.get('bag',{})},cloud=null,sending=false;
+const owned=k=>bag.own[k]||0,skin=(id,p)=>{if(p!==0)return id;const u=bag.use[id];if(u&&owned(u))return u;let b=id,r=RARITY[id]>5?6:0;for(const v of VERS)if(v.id===id&&v.key!==id&&owned(v.key)&&v.R>r){r=v.R;b=v.key}return u===id?id:b},shiny=(id,p)=>p===0&&!!bag.foil[id]&&skin(id,0)===id;
+function keep(){bag.n++;store.set('bag',bag);badge();send()}
+function badge(){const b=$('gopacks');b.querySelector('i').textContent=bag.pk;b.classList.toggle('some',bag.pk>0);$('gostory').querySelector('small').textContent=bag.tale>=STORY.length?'Every voice is home':bag.tale?`Chapter ${bag.tale+1}: ${STORY[bag.tale].t}`:'Win back the stolen voices';$('goalbum').querySelector('small').textContent=`${VERS.filter(v=>owned(v.key)).length} of ${VERS.length} cards`}
+// Saved with your account when the page can, so your phone and computer share one collection. Otherwise it stays in this browser.
+const join=(a,b)=>{const hi=a.n>=b.n?a:b,lo=hi===a?b:a,m=(x,y)=>{const o={...x};for(const k in y)o[k]=Math.max(+o[k]||0,+y[k]||0);return o};return{...fresh(),...hi,own:m(hi.own,lo.own),foil:m(hi.foil,lo.foil),use:hi.use||{},tale:Math.max(a.tale||0,b.tale||0)}};
+const clean=d=>({...fresh(),...d,own:{...d.own},foil:{...d.foil},use:{...d.use}});
+async function send(){if(!cloud||sending)return;sending=true;try{let n;do{n=bag.n;await cloud.set(JSON.parse(JSON.stringify(bag)))}while(n!==bag.n)}catch{}sending=false}
+(async()=>{try{const u=window.claude?.use;if(!u)return;const[db,user]=await Promise.all([u('db'),u('user')]);const id=db&&user&&await user.id();if(!id)return;const ref=db.doc(`data/users/${id}/collection`);let s;for(let t=0;t<4;t++){s=await ref.get();if(!s.metadata?.fromCache)break;await new Promise(r=>setTimeout(r,1500))}if(s.metadata?.fromCache)return;
+  const was=s.exists?clean(s.data()):null;if(was){const j=join(bag,was);if(JSON.stringify(j)!==JSON.stringify(bag)){bag=j;store.set('bag',bag);badge();if(!$('album').hidden)drawAlbum()}}cloud=ref;if(!was||JSON.stringify(was)!==JSON.stringify(bag))send()}catch{}})();
+let got=0;function earned(w){got=0;if(w)try{localStorage.setItem('rift-echoes',(+localStorage.getItem('rift-echoes')||0)+(lvl==='normal'?90:50))}catch{}if(w)got=lvl==='normal'?2:1;else if(++bag.half>=2){bag.half=0;got=1}bag.pk+=got;keep();if(got)setTimeout(()=>play('gift'),w?2600:1200);
+  return `<div class="won"><img src="art/pack/1.webp" alt=""><p><b>${got>1?`You earned ${got} packs`:got?'You earned a pack':'Halfway to a pack'}</b>${got?(tale!=null?w?'Every win earns packs, even in chapters you replay.':'Two losses earn one too.':w&&lvl==='easy'?'Win on Normal to earn two at a time.':w?'Nice work on Normal.':'Two losses earn one too.'):'One more match and you’ll have one, win or lose.'}</p></div>`}
+
+/* what's inside a pack */
+const pickR=o=>{let x=Math.random();for(const r in o)if((x-=o[r])<0)return+r;return+Object.keys(o)[0]},ODDS=[{1:.7,2:.3},{1:.7,2:.3},{1:.7,2:.3},{1:.35,2:.45,3:.2},{3:.36,4:.46,5:.14,6:.04}];
+function rollPack(set){const P=VERS.filter(v=>v.set===set),out=[];ODDS.forEach((o,i)=>{let r=pickR(o);if(i===4){if(bag.s6>=24)r=6;else if(bag.s5>=7&&r<5)r=Math.random()<.2?6:5}
+    let l=P.filter(v=>v.R===r);if(!l.length)l=P.filter(v=>v.R===(i===4?r+1:r-1));let v,g=0;do v=l[Math.floor(Math.random()*l.length)];while(out.some(x=>x.v===v)&&g++<30);out.push({v,foil:i===3})});
+  const top=out[4].v.R;bag.s5=top>=5?0:bag.s5+1;bag.s6=top===6?0:bag.s6+1;
+  for(const x of out){const k=x.v.key,had=owned(k);x.isNew=!had;x.newFoil=x.foil&&!bag.foil[k];bag.own[k]=had+1;if(x.foil)bag.foil[k]=1;if(had&&!x.newFoil){x.echo=ECHO[x.v.R];bag.echo+=x.echo}}
+  bag.pk--;bag.opened++;keep();return out}
+
+/* a card you can hold: it leans toward your finger and the light slides across it */
+const holo=(v,foil)=>`<div class="hold${WEAK[v.id]?' dv':v.R>=4?' h'+v.R:foil?' h3':' h1'}"><img src="${BIG(v.key)}" alt="${esc(says(v.id))}" draggable="false"><i class="hsh"></i><i class="gl"></i></div>`;
+function holdable(e){if(!e)return;let on=0,x=.5,y=.35,tx=x,ty=y,live=true;const put=()=>{e.style.setProperty('--mx',x.toFixed(3));e.style.setProperty('--my',y.toFixed(3));e.style.setProperty('--rx',((.5-y)*20).toFixed(2)+'deg');e.style.setProperty('--ry',((x-.5)*24).toFixed(2)+'deg')};put();if(calm)return;
+  const mv=q=>{const r=e.getBoundingClientRect();tx=Math.max(0,Math.min(1,(q.clientX-r.left)/r.width));ty=Math.max(0,Math.min(1,(q.clientY-r.top)/r.height));on=performance.now()+1200};
+  e.addEventListener('pointerdown',q=>{try{e.setPointerCapture(q.pointerId)}catch{}mv(q)});e.addEventListener('pointermove',q=>{if(q.pointerType==='mouse'||q.buttons)mv(q)});
+  const f=t=>{if(!live||!e.isConnected)return;if(t>on){tx=.5+.34*Math.sin(t/1500);ty=.42+.2*Math.cos(t/2100)}x+=(tx-x)*.12;y+=(ty-y)*.12;put();requestAnimationFrame(f)};requestAnimationFrame(f)}
+
+/* ---- the packs screen ---- */
+function screen(id){for(const k of['menu','game','build','packs','album','story'])$(k).hidden=k!==id;badge()}
+let pset=1;
+function openPacks(){screen('packs');music('roof');drawPacks()}
+function drawPacks(){const n=bag.pk;$('pkn').innerHTML=n?`You have <b>${n}</b> ${n>1?'packs':'pack'} to open`:'No packs left right now';
+  $('pks').innerHTML=[1,2,3].map(k=>`<button class="pk${n?'':' none'}" data-k="${k}" aria-label="Open a ${SETS[k]} pack"><img src="art/pack/${k}.webp" alt="" draggable="false"><b>${n?`Open ${SETS[k]}`:SETS[k]}</b><small>${VERS.filter(v=>v.set===k&&owned(v.key)).length} of ${VERS.filter(v=>v.set===k).length} collected</small></button>`).join('');
+  $('pks').querySelectorAll('.pk').forEach(b=>b.onclick=()=>{if(!bag.pk){play('no');return}pset=+b.dataset.k;ripPack(pset)});
+  $('pkhow').innerHTML=n?'Win on Normal for two packs, on Easy for one. Two losses earn one too.':'<b>Play a match to earn more.</b> A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.'}
+$('pkodds').onclick=()=>sheet(`<h2>What’s in a pack</h2><div class="rules"><div><p>Every pack has five cards. The fourth is always a foil.</p></div><div><h3>First three cards</h3><p>70% Demo Tape, 30% First Spin.</p></div><div><h3>Foil card</h3><p>35% Demo Tape, 45% First Spin, 20% Double Track. Sleepover has no Double Tracks, so there it’s 65% First Spin.</p></div><div><h3>Last card</h3><p>36% Double Track, 46% Breakout Single, 14% Midnight Encore, 4% Lost Master. In Sleepover the 36% are Breakout Singles too, and Night Shift’s only Double Track is Grill Master Taeon.</p></div><div><h3>No long dry spells</h3><p>You’ll see a Midnight Encore or better at least once every 8 packs, and a Lost Master at least once every 25.</p></div><div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom only come as Lost Masters, in First Night packs. Each has a second picture to find. Tap it in your collection to play with it.</p></div><div><h3>Doubles</h3><p>A card you already own turns into echoes. Spend them in your collection on any card you’re missing.</p></div></div>${closeBtn}`);
+$('gopacks').onclick=()=>{play('tap');openPacks()};$('goalbum').onclick=()=>{play('tap');openAlbum()};
+for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{play('tap');menu()};$('pkalbum').onclick=()=>{play('tap');openAlbum()};
+
+/* ---- opening one ---- */
+async function ripPack(set){const o=$('rip'),cards=rollPack(set);o.hidden=false;o.className='s'+set;o.innerHTML=`<div class="rays"></div><div class="wrap"><div class="pb"><img src="art/pack/${set}.webp" alt="${SETS[set]} pack" draggable="false"></div><div class="pt"><img src="art/pack/${set}.webp" alt="" draggable="false"></div><i class="cut"></i></div><p class="tip">Swipe across the top to tear it open</p>`;
+  for(const x of cards){const i=new Image();i.src=BIG(x.v.key)}
+  const w=o.querySelector('.wrap'),top=o.querySelector('.pt'),cut=o.querySelector('.cut');play('shake');if(!calm)w.animate([{transform:'translateY(60vh) rotate(-8deg)'},{transform:'translateY(-3vh) rotate(2deg)',offset:.7},{transform:'none'}],{duration:620,easing:'cubic-bezier(.2,.9,.3,1)'});
+  await new Promise(done=>{let x0=null,go=false;const fin=()=>{if(go)return;go=true;o.onpointerdown=o.onpointermove=o.onpointerup=null;o.onclick=null;done()},set_=d=>{const k=Math.max(0,Math.min(1,d/(w.clientWidth*.8)));cut.style.width=k*100+'%';top.style.transform=`rotate(${-k*5}deg) translateY(${-k*9}px)`;if(k>=1)fin()};
+    o.onpointerdown=e=>{x0=e.clientX;play('shake',.6)};o.onpointermove=e=>{if(x0!==null)set_(Math.abs(e.clientX-x0))};o.onpointerup=e=>{if(x0!==null&&Math.abs(e.clientX-x0)>w.clientWidth*.35)fin();x0=null};o.onclick=fin});
+  play('tear');hush(.35,1.2);cut.style.width='100%';o.querySelector('.tip').textContent='';const best=cards[4].v.R,pal=HOUSE[SKIN[set][0]];
+  if(!calm){const a=top.animate([{transform:top.style.transform||'none',opacity:1},{transform:'translate(70vw,-46vh) rotate(48deg)',opacity:1}],{duration:560,delay:120,easing:'cubic-bezier(.4,0,.9,.6)',fill:'both'});await wait(440);const r=rect(w);flash('#fff',.55,460);bitsFrom(SKIN[set][1],[...pal,'#fff'],34,{x:r.x,y:r.y-r.h*.4,v:620,up:320,life:2});o.classList.add('lit');done(w.animate([{transform:'none',opacity:1},{transform:'translateY(70vh) rotate(6deg)',opacity:.2}],{duration:460,easing:'cubic-bezier(.5,0,.9,.5)',fill:'both'}));await wait(300);a.cancel()}
+  w.remove();if(o.hidden)return;
+  // the cards, one at a time, best one last
+  let quick=false;const row=document.createElement('div');row.className='row5';row.innerHTML=cards.map(()=>'<i></i>').join('');o.append(row);const all=document.createElement('button');all.className='btn flipall';all.textContent='Flip them all';o.append(all);let bump=()=>{};all.onclick=e=>{e.stopPropagation();quick=true;play('tap');bump()};
+  const tip=o.querySelector('.tip'),tapOnce=()=>quick?Promise.resolve():new Promise(z=>{bump=z;o.onclick=()=>z()});
+  for(let i=0;i<5;i++){const x=cards[i],R=x.v.R,s=document.createElement('div');s.className='one r'+R;s.innerHTML=`<div class="turn"><div class="fr">${holo(x.v,x.foil)}</div><i class="bk"></i></div>`;o.append(s);const t=s.querySelector('.turn');
+    if(!calm&&!quick)s.animate([{transform:'translate(-50%,-50%) translateY(46vh) scale(.6)',opacity:0},{transform:'translate(-50%,-50%)',opacity:1}],{duration:300,easing:'cubic-bezier(.2,1.2,.4,1)'});if(!quick)play('draw');
+    o.classList.toggle('hot5',R>=5);tip.textContent=quick?'':R>=5?'Something rare. Tap to turn it over':i?'Tap to turn it over':'Tap the card to turn it over';if(R>=5&&!calm&&!quick)s.animate([{rotate:'0deg'},{rotate:'1.6deg'},{rotate:'-1.6deg'},{rotate:'0deg'}],{duration:160,iterations:Infinity});
+    await tapOnce();if(o.hidden)return;s.getAnimations().forEach(a=>a.effect.getTiming().iterations===Infinity&&a.cancel());
+    t.classList.add('up');play('r'+R,quick&&R<4?.6:1);if(R>=4)hush(R>=6?.05:.25,R>=6?2.8:R>=5?1.6:.7);await wait(quick?(R>=4?260:120):240);const m=rect(s);
+    if(R>=4){flash(R===6?'#ffb02e':R===5?'#d9b6ff':'#fff',R>=5?.5:.28,520);bitsFrom(R===6?'spark':R===5?'paper':'shard',R===6?['#ffd25e','#ff8a2e','#fff']:R===5?['#7de8d2','#ff9ecb','#ffe39a','#a7b4ff']:['#e9d2ff','#fff','#b9a6ff'],R===6?110:R===5?80:26,{x:m.x,y:m.y,v:R>=5?900:560,up:260,life:R>=5?2.8:1.6});if(R>=5)shake(o,8)}else if(R===3||x.foil)sparks(m,'#fff',14,170);
+    holdable(s.querySelector('.hold'));const lab=document.createElement('div');lab.className='lab';lab.innerHTML=`<b>${CARDS[x.v.id].n}</b>${rare(R,x.foil?', foil':'')}<em class="${x.isNew||x.newFoil?'nw':''}">${x.isNew?'New':x.newFoil?'New foil':`You have ${owned(x.v.key)}. +${x.echo} ${x.echo>1?'echoes':'echo'}`}</em>`;o.append(lab);if(!calm)lab.animate([{opacity:0,translate:'0 12px'},{opacity:1,translate:'0 0'}],{duration:240,easing:ease});
+    tip.textContent='';if(quick)await wait(R>=5?1500:R>=4?750:330);else await tapOnce();if(o.hidden)return;lab.remove();
+    const c=row.children[i];c.innerHTML=`<img src="${IMG(x.v.key)}" alt="">`;if(!calm&&!quick){const a=rect(c);done(s.animate([{transform:'translate(-50%,-50%)'},{transform:`translate(-50%,-50%) translate(${a.x-m.x}px,${a.y-m.y}px) scale(${(a.w/m.w).toFixed(3)})`}],{duration:240,easing:'ease-in',fill:'both'})).then(()=>s.remove());c.firstChild.animate([{opacity:0},{opacity:0,offset:.95},{opacity:1}],{duration:250})}else s.remove()}
+  o.classList.remove('hot5');o.onclick=null;all.remove();row.remove();tip.remove();const end=document.createElement('div');end.className='haul';end.innerHTML=`<h2>${cards.filter(x=>x.isNew).length?`${cards.filter(x=>x.isNew).length} new for your collection`:best>=5?'What a pull':'Five more voices'}</h2><div class="tiles">${cards.map((x,i)=>tile(x.v.id,{v:i,src:`art/s/${x.v.key}.webp`,s:RARE[x.v.R]+(x.foil?', foil':'')+(x.isNew?'<b class="nw">New</b>':x.newFoil?'<b class="nw">New foil</b>':'')})).join('')}</div><div class="opts">${bag.pk?`<button class="opt go" data-d="again"><span>Open another<small>${bag.pk} left</small></span></button>`:''}<button class="opt" data-d="album"><span>See your collection</span></button><button class="opt sub" data-d="">Done</button></div>`;o.append(end);
+  end.querySelectorAll('.tl').forEach(b=>b.onclick=()=>{play('tap');showVer(cards[+b.dataset.v].v)});end.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{play('tap');o.hidden=true;o.innerHTML='';const d=b.dataset.d;if(d==='again')ripPack(set);else if(d==='album')openAlbum();else openPacks()})}
+
+/* ---- the collection ---- */
+let af='all';const AF=[['all','All'],['miss','Missing'],['foil','Foils'],['6','Lost Master'],['5','Midnight Encore'],['4','Breakout Single'],['3','Double Track'],['2','First Spin'],['1','Demo Tape'],['s2','Sleepover'],['s3','Night Shift']];
+function openAlbum(){screen('album');music('roof');drawAlbum(true)}
+function drawAlbum(top){const n=VERS.filter(v=>owned(v.key)).length;$('aln').innerHTML=`<b>${n} of ${VERS.length}</b><i><u style="width:${n/VERS.length*100}%"></u></i><span>${bag.echo} ${bag.echo===1?'echo':'echoes'}</span>`;
+  const ch=$('alc'),x=ch.scrollLeft;ch.innerHTML=AF.map(([k,t])=>`<button class="chip${af===k?' on':''}" aria-pressed="${af===k}" data-c="${k}">${+k?`<img src="art/m/r${k}.webp" alt="">`:''}${t}</button>`).join('');ch.scrollLeft=x;ch.querySelectorAll('button').forEach(b=>b.onclick=()=>{af=b.dataset.c;play('tap');drawAlbum(true)});
+  const l=VERS.filter(v=>af==='all'||(af==='miss'?!owned(v.key):af==='foil'?bag.foil[v.key]:af[0]==='s'?v.set===+af[1]:v.R===+af)),y=$('all_').scrollTop;
+  $('all_').innerHTML=l.length?`<div class="tiles">${l.map(v=>{const k=owned(v.key);return `<button class="tl${k?'':' un'}" data-v="${v.key}" aria-label="${k?'':'Missing: '}${esc(CARDS[v.id].n)}, ${RARE[v.R]}"><span class="im"><img src="art/s/${v.key}.webp" alt="" loading="lazy" draggable="false">${k&&bag.foil[v.key]?'<i class="fo"></i>':''}${k>1?`<b class="ct">×${k}</b>`:''}<img class="rs" src="art/m/r${v.R}.webp" alt=""></span><small>${CARDS[v.id].w}</small></button>`}).join('')}</div>`:`<p class="none">${af==='miss'?'You have every card. Amazing.':'None yet. Open some packs.'}</p>`;$('all_').scrollTop=top?0:y;
+  $('all_').querySelectorAll('.tl').forEach(b=>b.onclick=()=>{play('tap');showVer(VER[b.dataset.v],true)})}
+async function showVer(v,al){for(;;){const k=owned(v.key),alt=v.key.endsWith('_ka')||VERS.some(z=>z.id===v.id&&z!==v&&owned(z.key)),using=skin(v.id,0)===v.key,cost=PRICE[v.R];
+  const r=await sheet(`<div class="hv${k?'':' un'}">${holo(v,!!bag.foil[v.key])}</div>${rare(v.R,bag.foil[v.key]?', foil':'')}<p class="ownt">${k?`You own ${k}.${alt?using?' Your deck uses this version.':'':''}`:'You don’t have this one yet.'} It comes in ${SETS[v.set]} packs.</p><div class="opts">${(k||v.key===v.id)&&alt&&!using?opt('use','Use this version in matches','','','go'):''}${!k&&al?(bag.echo>=cost?opt('get',`Get it for ${cost} echoes`,`You have ${bag.echo}`,'','go'):`<p class="ownt">Or get it for ${cost} echoes. You have ${bag.echo}.</p>`):''}${closeBtn}</div>`,()=>holdable($('sheet').querySelector('.hold')));
+  if(r==='use'){bag.use[v.id]=v.key;keep()}else if(r==='get'){bag.echo-=cost;bag.own[v.key]=1;keep();play('r'+v.R);if(v.R>=4)hush(.2,1.4);bitsFrom('star',['#ffe39a','#fff','#b9a6ff'],40,{x:innerWidth/2,y:innerHeight*.35,v:700})}else return;if(al)drawAlbum()}}
+
+/* ---- story mode: seven short scenes, seven ordinary matches ---- */
+// d: the deck the rival plays, lv: how hard, face and foe: who sits across from you, bg: whose stage the scene is on. In a scene, a line with no name is the narrator.
+const STORY=[
+{t:'Only three voices',foe:'Dojin’s Front Row',d:'swarm',lv:'easy',face:'CAPT_f',bg:'f',free:'Dojin and the front row',
+ pre:[['','One night in Seoul, a whole stadium sings along. Then every voice goes out at once. Only three are left.'],['COUR_k','Sori? Their mouths are moving. I can’t hear a thing.'],['PIKE_k','Look at Dojin. That isn’t our front row anymore. Something is pulling their strings.'],['CHIM_k','Then we sing them back. Stay in time with me.']],
+ post:[['CAPT_f','…Is this thing on? Ha! I’m back! Somebody start a clap!'],['CHIM_k','The other voices left in a hurry. Somebody packed them up and took them.'],['READ_k','I can smell them. This way. Mostly this way.']]},
+{t:'The password',foe:'Pillow Fort',d:'baby',lv:'easy',face:'DREAM_b',bg:'b',free:'Your first sleepover',
+ pre:[['READ_k','This one smells like you three. But very small, and covered in cake.'],['PIKE_k','It’s our first sleepover. He even stole that?'],['DREAM_b','Halt! Pillow fort rules. Nobody gets past without the password.'],['CHIM_k','I never told anyone that password. I also forgot it.']],
+ post:[['DREAM_b','Okay, you can pass. You sing like us, but taller.'],['COUR_k','I’m not crying. It’s dusty in here.']]},
+{t:'One more lesson',foe:'Yeon’s Tour Crew',d:'guard',lv:'easy',face:'TITAN_g',bg:'g',free:'Yeon’s blessing',
+ pre:[['TITAN_g','You’re going after the king tonight. With that footwork?'],['CHIM_k','There’s no time for a lesson, teacher.'],['TITAN_g','There is always time for a lesson. Jun, lock the door.'],['GATE_g','Sorry, kids. The puppy is sorry too.']],
+ post:[['TITAN_g','Better. You’ve stopped hiding behind your fan.'],['ARCH_g','My fork just rang twice. Someone in Nightglass is carrying a voice that isn’t his.']]},
+{t:'Live on air',foe:'Siwan’s Studio',d:'swarm',lv:'normal',face:'SUN_f',bg:'f',free:'Siwan and the studio',
+ pre:[['SUN_f','And the award for best voice goes to… How odd. The envelope is whispering.'],['CIND_f','My buzzer won’t stop! There’s a demon in the studio!'],['NEED_f','I love this bit. Ten years, and he has never once broken character.'],['PIKE_k','It’s not a bit. Let go of the envelope, Siwan. It’s holding on to you.']],
+ post:[['SUN_f','Thank you. I’ve been reading his words all night.'],['CIND_g','I checked our tapes. The same stranger is in the crowd, thirty years apart. He wears a red mask.']]},
+{t:'The last word',foe:'Niko of Nightglass',d:'umbral',lv:'normal',face:'PIKE_n',bg:'n',free:'Every word Niko stole',
+ pre:[['PIKE_n','Nice beat, Bom. Mind if I steal the last…'],['COUR_k','Word?'],['PIKE_n','See? You’re good at this.'],['COUR_k','Then battle me. If I win, everybody gets their words back.']],
+ post:[['PIKE_n','Fine. All returned. I kept one, but it’s a really good one.'],['PIKE_n','Go and ask Taeon why his coat sings at night.']]},
+{t:'The paper bird',foe:'Taeon of Nightglass',d:'umbral',lv:'normal',face:'LANCE_n',bg:'n',free:'Dami',
+ pre:[['LANCE_n','Every shard on this coat is somebody’s voice. The king says I keep them safe.'],['COUR_n','That’s my song.'],['LANCE_n','That shard was empty. I checked it. I checked it every night.'],['CHIM_k','Look in your pocket, Taeon.']],
+ post:[['LANCE_n','A paper bird. She was with me the whole time.'],['COUR_n','You took ages.'],['LANCE_n','The king is in the glass palace. Go. Break everything.']]},
+{t:'The demon king’s choir',foe:'Demon King Muyeol',d:'umbral',lv:'normal',face:'HARV_n',bg:'n',free:'A thousand voices',
+ pre:[['HARV_n','Welcome, little trio. A thousand voices, and every one of them follows my baton.'],['CHIM_k','They aren’t following you. They’re waiting for their cue.'],['COUR_k','Can I say it? I really want to say it.'],['COUR_k','One. Two. Three!']],
+ post:[['','The baton cracks. A thousand voices fly home across the river.'],['READ_k','I know that one. And that one. And that one!'],['HOLL_g','Sori. You sound just like your father.'],['CHIM_k','One more song, everybody. This time, all of us.']]}];
+let tale=null;             // the chapter being played, or null in an ordinary match
+const talk=i=>STAR[i]?`art/star/${i}.webp`:`art/t/${i}.webp`,first=i=>(CARDS[i].t.includes('Sleepover')?'Little ':'')+CARDS[i].t[CARDS[i].t.length-1],myDeck=()=>full(DECKS[bag.crew])?bag.crew:'combo';
+// Show a scene. A tap finishes the line, the next tap moves on.
+async function scene(lines,bg,song='roof'){const o=$('scene');music(song);for(const[i]of lines)if(i)new Image().src=talk(i);o.innerHTML=`<div class="scb" style="background-image:url(art/bg/${bg}.webp)"></div><div class="scp"></div><div class="scd"></div><div class="sct"><b></b><p></p><i aria-hidden="true"></i></div><button class="btn skipit">Skip</button>`;o.hidden=false;
+  const pic_=o.querySelector('.scp'),nm=o.querySelector('b'),tx=o.querySelector('p'),bx=o.querySelector('.sct');let quit=false,next=()=>{},was=null;o.querySelector('.skipit').onclick=e=>{e.stopPropagation();quit=true;next()};o.onclick=()=>{play('tap',.6);next()};
+  for(const[i,t]of lines){if(quit)break;if(i!==was){was=i;pic_.innerHTML=i?`<img src="${talk(i)}" class="${STAR[i]?'tall':''}" alt="">`:'';if(i&&!calm)pic_.firstChild.animate([{opacity:0,transform:'translateY(18px) scale(1.04)'},{opacity:1,transform:'none'}],{duration:320,easing:ease})}
+    nm.textContent=i?first(i):'';nm.hidden=!i;bx.classList.toggle('nar',!i);let n=calm?t.length:0;const draw_=()=>{tx.innerHTML='';const a=document.createElement('span'),b=document.createElement('span');a.textContent=t.slice(0,n);b.textContent=t.slice(n);b.className='rest';tx.append(a,b);bx.classList.toggle('full',n>=t.length)};draw_();
+    if(n<t.length){let stop=false;next=()=>{stop=true};while(n<t.length&&!stop&&!quit){await new Promise(r=>setTimeout(r,24));n=Math.min(t.length,n+1);draw_()}n=t.length;draw_()}
+    if(!quit)await new Promise(r=>next=r)}
+  o.onclick=null;o.hidden=true;o.innerHTML=''}
+function openStory(){screen('story');music('roof');const at=bag.tale,ok=Object.keys(DECKS).filter(k=>full(DECKS[k]));$('stn').innerHTML=at>=STORY.length?'<b>Every voice is home.</b> Play any chapter again.':`<b>${at} of ${STORY.length}</b> chapters finished`;
+  $('stc').innerHTML=ok.map(k=>`<option value="${k}">${esc(DECKS[k].n)}</option>`).join('');$('stc').value=myDeck();
+  $('stl').innerHTML=STORY.map((c,i)=>{const s=i<at?'done':i===at?'cur':'lock';return `<button class="chp ${s}" data-i="${i}"${s==='lock'?' disabled':''} style="--p:url(art/bg/${c.bg}.webp)"><img src="${s==='lock'?'art/m/back.webp':`art/${c.face}.jpg`}" alt=""><span><small>Chapter ${i+1}</small><b>${s==='lock'?'Locked':c.t}</b><small>${s==='done'?`Freed: ${c.free}`:s==='cur'?`Against ${c.foe}`:'Finish the chapter before it'}</small></span><em>${s==='done'?'Replay':s==='cur'?'Play':''}</em></button>`}).join('');
+  $('stl').querySelectorAll('.chp').forEach(b=>b.onclick=()=>{play('tap');playChapter(+b.dataset.i)});if(at&&at<STORY.length)$('stl').children[at].scrollIntoView({block:'center'})}
+async function playChapter(i){const c=STORY[i];await scene(c.pre,c.bg,c.bg==='n'?'ghost':'roof');lvl=c.lv;begin(myDeck(),c.d,i)}
+$('stc').onchange=()=>{bag.crew=$('stc').value;keep()};
+// After a story match: the closing scene and the reward, then on to the next one.
+async function chapterEnd(w,gift,r){const i=tale,c=STORY[i],last=i===STORY.length-1,first_=w&&bag.tale<=i;let v;
+  if(w){let more='';if(first_){bag.tale=i+1;bag.pk+=last?3:1;if(last){bag.own.HARV_n6=(bag.own.HARV_n6||0)+1}keep();more=`<div class="won"><img src="${last?'art/s/HARV_n6.webp':'art/pack/1.webp'}" alt=""><p><b>${last?'Demon King Muyeol is yours':`You earned ${got+1} packs`}</b>${last?`His Lost Master card, and ${got+3} packs, for finishing the story.`:`Freed: ${c.free}.`}</p></div>`}
+    crowd(false);await scene(c.post,c.bg,'roof');if(r!==run)return;
+    v=await sheet(`<h2>${last?'The end':`Chapter ${i+1} complete`}</h2>${more||gift}<div class="opts" data-must>${last?'':opt('next','Next chapter',STORY[i+1].t,'','go')}${bag.pk?opt('packs',bag.pk>1?`Open your ${bag.pk} packs`:'Open your pack','','',last?'go':''):''}<button class="opt sub" data-v="story">Back to the story</button></div>`,null,false)}
+  else v=await sheet(`<h2>${esc(c.foe)} wins this one</h2><p>The voices are still out there. Try again, or bring a different crew.</p>${gift}<div class="opts" data-must>${opt('retry','Try again','','','go')}<button class="opt sub" data-v="story">Back to the story</button></div>`,null,false);
+  if(r!==run)return;if(v==='retry'){lvl=c.lv;return begin(myDeck(),c.d,i)}menu();if(v==='next')playChapter(i+1);else if(v==='packs')openPacks();else openStory()}
+$('gostory').onclick=()=>{play('tap');openStory()};
+/* ---- crews on the menu, and the deck builder ---- */
+const PRE=Object.keys(DECKS),SIZE=60,RIFTS=6,full=d=>!!d&&listLen(d)>=SIZE,listLen=d=>d.list?d.list.length:SIZE;
+let mineD=store.get('decks',[]).filter(d=>d&&d.id&&Array.isArray(d.list)&&Array.isArray(d.rifts));
+const known=i=>CARDS[i]&&CARDS[i].c!=='TK';
+function reg(){for(const k in DECKS)if(!PRE.includes(k))delete DECKS[k];for(const d of mineD){d.list=d.list.filter(i=>known(i)&&CARDS[i].c!=='CE');d.rifts=d.rifts.filter(i=>CARDS[i]?.c==='CE').slice(0,RIFTS);DECKS[d.id]={n:d.n,list:d.list,rifts:d.rifts,own:true}}store.set('decks',mineD)}
+const pref=store.get('pref',{d:'combo',o:'any',l:'easy'});
+function crews(){const ks=Object.keys(DECKS),ok=ks.filter(k=>full(DECKS[k]));if(!ok.includes(pref.d))pref.d='combo';if(!ok.includes(pref.o))pref.o='any';
+  $('crews').innerHTML=ks.map(k=>{const d=DECKS[k],i=PRE.indexOf(k),f=full(d);return `<div class="crew ${i<0?'CE':['RI','UM','GU','ST','EN','ST'][i]}${f?'':' part'}"><label><input type="radio" name="crew" id="crew-${k}" value="${k}"${f?'':' disabled'}${k===pref.d?' checked':''}>${pic(d.rifts[0]||d.list?.[0]||'POSTER')}<span><b>${esc(d.n)}</b><small>${d.own?(f?'Your own deck.':`${d.list.length} of ${SIZE} cards. Finish it to play it.`):d.plan}</small></span></label>${d.own?`<button type="button" class="btn ed" data-ed="${k}">Edit</button>`:''}</div>`}).join('');
+  $('crews').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openBuild(b.dataset.ed));
+  $('opp').innerHTML='<option value="any">Surprise me</option>'+ok.map(k=>`<option value="${k}">${esc(DECKS[k].n)}</option>`).join('');$('opp').value=pref.o;$('lvl').value=pref.l}
+$('setup').onchange=e=>{if(e.target.name==='crew')pref.d=e.target.value;pref.o=$('opp').value;pref.l=$('lvl').value;store.set('pref',pref)};
+$('setup').onsubmit=e=>{e.preventDefault();const d=pref.d,o=$('opp').value,ks=PRE.filter(k=>k!==d);lvl=$('lvl').value;store.set('pref',pref);begin(d,o==='any'?ks[Math.floor(Math.random()*ks.length)]:o)};
+$('resume').onclick=()=>{const s=store.get('save',null);if(s?.v===SAVE)load(s)};
+$('newdeck').onclick=async()=>{const v=await sheet(`<h2>Build a deck</h2><p>Pick at least 60 cards from any crew, up to 3 of each. Start from a copy of a crew, or from nothing.</p><div class="opts">${PRE.map(k=>opt(k,`Start from ${DECKS[k].n}`,DECKS[k].plan,pic(DECKS[k].rifts[0]))).join('')}${opt('div','Start from Divine Girls','Skylark and Sleepover together, with all three divine cards ready to call.',pic('DIVS_k'))}${opt('new','Start from nothing')}${closeBtn}</div>`);if(!v)return;
+  const id='u'+Date.now().toString(36),names=new Set(mineD.map(d=>d.n));const base=v==='div'?'Divine Girls':'My deck';let n=base,k=2;while(names.has(n))n=base+' '+k++;
+  mineD.push({id,n,list:v==='new'?[]:v==='div'?DIVINE.list.slice():listOf(v),rifts:v==='new'?[]:v==='div'?DIVINE.rifts.slice():DECKS[v].rifts.slice()});reg();openBuild(id)};
+
+let bd=null,bf='all';const MAKES=/^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$/,isBody=i=>!['RI','CE'].includes(CARDS[i].c);
+const POOL=Object.keys(CARDS).filter(known),tagOf=i=>i.includes('_')?i.slice(-1):'';
+// What a deck is missing before it could ever pay for a Rift card.
+function lacks(id,l,R=bd?.rifts||[]){for(const k of new Set(CARDS[id].cost)){const n=CARDS[id].cost.filter(x=>x===k).length,w=k.slice(1);if(k[0]==='^'){if(!R.some(i=>i!==id&&!CARDS[i].weak&&CARDS[i].t.includes(w)))return `another ${w} Rift card`}else if(k[0]==='~'){if(l.filter(i=>isBody(i)&&CARDS[i].t.includes(w)).length<n)return n>1?`${n} ${w} units`:`${/^[AEIOU]/.test(w)?'an':'a'} ${w} unit`}
+  else if(k[0]==='@'){if(l.filter(i=>isBody(i)&&CARDS[i].t.includes(CREW[k[1]])).length<n)return `${n} ${CREW[k[1]]} units`}else if(k==='TK'){if(!l.some(i=>MAKES.test(i)))return 'cards that make tokens'}
+  else if(MANY[k]&&l.filter(i=>CARDS[i].c===k).length<n)return n>1?`${n} ${MANY[k]}`:ONE[k]}return ''}
+const CHIPS=[['all','All'],['in','In deck'],['CE','Rift'],['ST','Strikers'],['GU','Guardians'],['EN','Enchanters'],['UM','Umbrals'],['RI','Rites'],...Object.keys(LINEUP).map(a=>['#'+a,a])];
+function openBuild(id){bd=mineD.find(d=>d.id===id);if(!bd)return;bf=bd.list.length?'in':'all';$('menu').hidden=true;$('build').hidden=false;$('dn').value=bd.n;drawBuild(true)}
+const countOf=i=>(CARDS[i].c==='CE'?bd.rifts:bd.list).filter(x=>x===i).length;
+function drawBuild(top){const L=bd.list,n=L.length,ch=$('chips');$('bcount').innerHTML=`<b class="${n>=SIZE?'ok':''}">${n>=SIZE?n+' cards':`${n} of ${SIZE} cards`}</b><span>${L.filter(i=>isBody(i)&&CARDS[i].c!=='UM').length} units, ${L.filter(i=>CARDS[i].c==='UM').length} Umbrals, ${L.filter(i=>CARDS[i].c==='RI').length} Rites</span><b class="${bd.rifts.length?'ok':''}">${bd.rifts.length} of ${RIFTS} Rift</b>`;
+  ch.innerHTML=CHIPS.map(([k,t])=>`<button class="chip${bf===k?' on':''}" aria-pressed="${bf===k}" data-c="${k}">${k.length===2&&CARDS_C.has(k)?cls(k):''}${t}</button>`).join('');ch.querySelectorAll('button').forEach(b=>b.onclick=()=>{bf=b.dataset.c;play('tap');const x=ch.scrollLeft;drawBuild(true);ch.scrollLeft=x});
+  const y=$('blist').scrollTop,show=POOL.filter(i=>bf==='all'||(bf==='in'?countOf(i):bf[0]==='#'?CARDS[i].t.includes(bf.slice(1)):CARDS[i].c===bf));
+  const row=i=>{const c=CARDS[i],k=countOf(i),ce=c.c==='CE',no=ce?(k||bd.rifts.length>=RIFTS):k>=3,m=ce?lacks(i,L):'';
+    return `<div class="brow ${c.c}${k?' has':''}"><button class="bi" data-i="${i}">${small(i)}<span><b>${c.w}${c.v?` <em>${c.v}</em>`:""}</b><small class="bk">${kindOf(c)}${c.r===2?' ★★':''}${c.a!=null?` ${c.a}/${c.h}`:''}</small>${c.t.length?`<small class="ba">${c.t.join(' / ')}</small>`:''}<small>${ce?'Costs '+costOf(c.cost)+'. ':''}${c.x}${c.weak?` <b>Weak spot:</b> ${c.weak}`:''}</small>${m&&k?`<small class="bw">Your deck needs ${m} to summon this.</small>`:''}</span></button><div class="stp"><button data-a="${i}" aria-label="Add ${c.n}"${no?' disabled':''}>+</button><output>${k}</output><button data-r="${i}" aria-label="Remove ${c.n}"${k?'':' disabled'}>−</button></div></div>`};
+  $('blist').innerHTML=(bf[0]==='#'?[bf.slice(1)]:[...Object.keys(LINEUP),'']).map(t=>{const ids=show.filter(i=>bf[0]==='#'||(CARDS[i].t[0]||'')===t).sort((a,b)=>(CARDS[b].c==='CE')-(CARDS[a].c==='CE'));return ids.length?`<h3>${t||'No archetype'}</h3>`+ids.map(row).join(''):''}).join('')||'<p class="none">No cards here yet. Tap All to see everything.</p>';
+  $('blist').scrollTop=top?0:y;$('blist').querySelectorAll('.bi').forEach(b=>b.onclick=()=>sheet(cardView(b.dataset.i)+rare(rarOf(b.dataset.i))+closeBtn));
+  $('blist').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const i=b.dataset.a;(CARDS[i].c==='CE'?bd.rifts:bd.list).push(i);saveBuild()});
+  $('blist').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const i=b.dataset.r,l=CARDS[i].c==='CE'?bd.rifts:bd.list;l.splice(l.lastIndexOf(i),1);saveBuild()});
+  $('bfill').disabled=n>=SIZE&&bd.rifts.length>=RIFTS}
+const CARDS_C=new Set(['ST','GU','EN','UM','RI','CE']);
+function saveBuild(top){play('tap');reg();drawBuild(top)}
+// Finish the deck: named characters the Rift cards ask for first, then cards that match the crews already in it.
+function fillDeck(){const L=bd.list,cnt=i=>L.filter(x=>x===i).length,cls_=c=>L.filter(i=>CARDS[i].c===c).length,add=i=>{if(L.length<SIZE&&cnt(i)<3)L.push(i)};
+  for(const r of bd.rifts)for(const k of CARDS[r].cost)if(k[0]==='~'){const o=POOL.filter(i=>isBody(i)&&CARDS[i].t.includes(k.slice(1))),i=o.find(i=>cnt(i))||o[Math.floor(Math.random()*o.length)];while(i&&cnt(i)<3&&L.length<SIZE)add(i)}
+  const tags={};for(const i of[...L,...bd.rifts])tags[tagOf(i)]=(tags[tagOf(i)]||0)+1;if(!Object.keys(tags).some(t=>t))tags['kngfbh'[Math.floor(Math.random()*6)]]=6;
+  let guard=0;while(L.length<SIZE&&guard++<6000){const i=POOL[Math.floor(Math.random()*POOL.length)],c=CARDS[i];if(c.c==='CE'||cnt(i)>=3)continue;if(c.c==='UM'&&cls_('UM')>=12||c.c==='RI'&&cls_('RI')>=24||c.r===2&&L.filter(x=>CARDS[x].r===2).length>=6)continue;
+    if(Math.random()<(c.c==='RI'?.5:.04+1.6*(tags[tagOf(i)]||0)/(L.length+bd.rifts.length+1)))add(i)}
+  const fit=POOL.filter(i=>CARDS[i].c==='CE'&&!bd.rifts.includes(i)&&!lacks(i,L)).sort(()=>Math.random()-.5);while(bd.rifts.length<RIFTS&&fit.length)bd.rifts.push(fit.pop())}
+$('bfill').onclick=()=>{fillDeck();bf='in';saveBuild(true)};
+$('dn').oninput=()=>{bd.n=$('dn').value.trim().slice(0,22)||'My deck';reg()};
+$('bdone').onclick=()=>{play('tap');if(bd&&full(DECKS[bd.id])){pref.d=bd.id;store.set('pref',pref)}bd=null;crews();menu()};
+$('bdel').onclick=async()=>{const v=await sheet(`<h2>Delete ${esc(bd.n)}?</h2><p>This can’t be undone.</p><div class="opts">${opt('y','Delete this deck')}${opt('','Keep it','','','go')}</div>`);if(v!=='y')return;mineD=mineD.filter(d=>d!==bd);bd=null;reg();crews();menu()};
+reg();crews();badge();
+menu();
+const hot=window.claude?.hot;hot?.snapshot?.(()=>G&&G.cur===0&&!busy?{v:SAVE,G,ph,lvl,log,tale}:{});hot?.ready?.(d=>{if(d?.G&&d.v===SAVE)load(d)});
+// The side game: Hold the Stage opens on top of the card game and hands back packs.
+// The tower defense lives in stage/. It talks to this file through window.RIFT.
+(() => {
+  const box = $('side'); let frame = null, was = 0;
+  const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } };
+  const best = () => { const s = get('hold-the-stage', null); return s && s.best | 0 };
+  function label() { const b = best(); $('goside').querySelector('small').textContent = b ? `Best: wave ${b}. Beat Muyeol to earn packs` : 'Side game: stop the demons, earn packs' }
+  // Packs won while the tower defense was open on its own page
+  function collect() { const n = get('rift-packs', 0) | 0; if (n > 0) { put('rift-packs', 0); bag.pk += n; keep() } }
+  function open() {
+    if (!frame) { frame = document.createElement('iframe'); frame.title = 'Hold the Stage'; frame.allow = 'autoplay'; if (window.STAGE_PAGE) frame.srcdoc = STAGE_PAGE; else frame.src = 'stage/index.html'; box.append(frame) } else try { frame.contentWindow.LINK.wake() } catch { }
+    was = bag.pk; box.hidden = false; music(''); $('menu').inert = true; frame.focus(); try { history.pushState({ side: 1 }, '') } catch { }
+  }
+  // stay: the show isn't over yet, so keep it waiting for the next visit
+  function close(stay, back) {
+    if (box.hidden) return; box.hidden = true; $('menu').inert = false; if (!back) try { if (history.state?.side) history.back() } catch { }
+    if (stay) try { frame.contentWindow.LINK.sleep() } catch { } else if (frame) { frame.remove(); frame = null }
+    collect(); label(); badge(); music('roof'); $('goside').focus({ preventScroll: true });
+    if (bag.pk > was) { play('gift'); $('gopacks').animate?.([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: 420, iterations: 2 }) }
+  }
+  addEventListener('popstate', () => { if (!box.hidden) { let stay = false; try { stay = frame.contentWindow.LINK.busy() } catch { } close(stay, true) } });
+  // the player's account, for the side game's own save
+  let acc; const account = () => acc ||= (async () => { try { const u = window.claude?.use; if (!u) return null; const [db, user] = await Promise.all([u('db'), u('user')]), id = db && user && await user.id(); return id ? { db, id } : null } catch { return null } })();
+  const who = async () => (await account())?.id || null, read = async p => { const s = await (await account()).db.doc(p).get(); return { exists: s.exists, old: !!s.metadata?.fromCache, text: s.exists ? JSON.stringify(s.data()) : '' } }, write = async (p, t) => { await (await account()).db.doc(p).set(JSON.parse(t)) };
+  window.RIFT = { who, read, write, packs(n) { bag.pk += n; keep() }, close };
+  $('goside').onclick = () => { play('tap'); open() };
+  collect(); label();
+})();
+window.__t={get tale(){return tale},win(w=0){G.win=w;finish()},get bag(){return bag},set bag(v){bag=v;badge()},ripPack,rollPack,openPacks,openAlbum,entrance,cheer,music,play,get au(){return{ac,now_,sheet_:!!sheet_,sheetAt,src:!!src}},get fast(){return fast},step,get G(){return G},get E(){return E},get hold(){return hold},get busy(){return busy},get ph(){return ph},get pick(){return pick},get bd(){return bd}};
+}
