@@ -1,0 +1,181 @@
+/* ============================================================
+   THE CAST FILE. Everything about who is in the game lives here.
+   To swap characters: change the words and colors below, then
+   replace the pictures in the art folder that have the same names.
+   See HOW-TO-SWAP.md. No other file needs to change.
+   ============================================================ */
+window.CAST = {
+  title: 'Hold the Stage',
+  tagline: 'Demons are coming for the voices. Your crew is the last line.',
+  voiceWord: 'voices',
+
+  // Only needed if a picture is not a .webp file, for example: { 'sori-1': 'sori-1.png' }
+  pictures: {},
+
+  // How the characters sit inside each box of a sprite sheet (6 across, 4 down).
+  // feet: how far down the feet are, from 0 to 1. size: how much of the box the character uses, from 0 to 1.
+  // If your new sheets fill the box with the feet near the bottom, use { feet: 0.93, size: 1 }.
+  // One fighter can have its own: add sheet: { feet: 0.93, size: 1 } to that fighter below.
+  sheet: { feet: 0.82, size: 0.7 },
+  demonSheet: { feet: 0.82, size: 0.7 },
+  // One picture that is laid out differently, for example: { 'sori-1': { feet: 0.93, size: 1 } }
+  oneSheet: {},
+
+  // What each fighter throws is the "throws" line of that fighter below. The picture is in the art folder: 4 boxes across, 2 down.
+  //   1 evolution 1, 2 evolution 2, 3 evolution 3, 4 the hit, 5 demon form, 6 robot form, 7 god form, 8 the piece on the ground.
+  // fly: 'spin' turns fast, 'point' flies tip first, 'tumble' rocks a little, 'flat' lies flat like a hoop,
+  //      'run' runs along the road, 'up' bursts out of the ground. size: how wide it is. The road is 26 wide.
+
+  // The three final paths every fighter can take, and the super attack each one gives.
+  paths: {
+    demon: { name: 'Demon', about: 'Fire and curses', color: '#ff5a4a', super: 'Hellfire' },
+    robot: { name: 'Robot', about: 'Ice and rapid fire', color: '#38e8ff', super: 'Satellite Beam' },
+    god: { name: 'God', about: 'Huge hits from the sky', color: '#ffd75a', super: 'Judgment' }
+  },
+
+  // Eleven fighters. Keep the ids (sori, hana, ...): the pictures use them as file names.
+  // The first two are the ones a new player starts with.
+  // attack: blade, ring, drum, flame, thorn, charge, frost, words, slam, bolt or burst. Use each once.
+  // colors: main, bright, deep. They tint the attacks, the floor ring and the cards.
+  // eyes: how far down the eyes are in the cut- painting, from 0 to 1. It keeps the face in view when a big move is used.
+  // faceTop (optional): where the face starts in evolutions 1, 2, 3 and the final forms, for the small card picture. Bigger moves the crop down.
+  fighters: [
+    { id: 'sori', name: 'Rumi', eyes: 0.233, crew: 'HUNTR/X', attack: 'blade', throws: { picture: 'attack-sori', fly: 'point', size: 38 }, colors: ['#ff62c2', '#fff2fe', '#942ddd'], does: 'Throws crystal swords through a line of demons.',
+      forms: ['Rookie Rumi', 'HUNTR/X Leader Rumi', 'Golden Honmoon Rumi'], perks: ['One sword pierces up to 3 demons', 'Two swords pierce up to 4 demons each', 'Three golden swords pierce up to 7 demons each'],
+      finals: { demon: ['Hellclaw Rumi', 'Five burning swords at once'], robot: ['Frostblade Rumi', 'Four homing ice blades that freeze demons'], god: ['Tempest Rumi', 'A winged sword drives demons back up the road'] } },
+    { id: 'hana', name: 'Mira', eyes: 0.33, crew: 'HUNTR/X', attack: 'ring', throws: { picture: 'attack-hana', fly: 'spin', size: 39 }, colors: ['#fe61ad', '#fdf2ff', '#935ff9'], faceTop: [88, 88, 88, 74], does: 'A spinning crescent blade hits on the way out and back.',
+      forms: ['Dance Practice Mira', 'Lead Dancer Mira', 'Full Moon Mira'], perks: ['One quick crescent', 'A wider crescent that flies farther', 'Two moon blades at once'],
+      finals: { demon: ['Blood Moon Mira', 'Three burning crescents'], robot: ['Twin Rotor Mira', 'Two giant rotors that freeze and shock'], god: ['Starfall Mira', 'Six star blades fall anywhere on screen'] } },
+    { id: 'bom', name: 'Zoey', eyes: 0.238, crew: 'HUNTR/X', attack: 'drum', throws: { picture: 'attack-bom', fly: 'point', size: 35 }, colors: ['#38f5de', '#ffffbe', '#187eaa'], faceTop: [80, 56, 56, 60], does: 'Her beat hits every nearby demon and sends crystal daggers flying.',
+      forms: ['Bedroom Rapper Zoey', 'Main Rapper Zoey', 'Maximum Volume Zoey'], perks: ['Three quick beats', 'Louder beats that reach farther', 'Four huge beats'],
+      finals: { demon: ['Hellbeat Zoey', 'Four beats that set nearby demons on fire'], robot: ['Bass Cannon Zoey', 'A sonic beam that shocks and shoves'], god: ['Thunderclap Zoey', 'Six thunderbeats that stun'] } },
+    { id: 'taeon', name: 'Jinu', eyes: 0.389, crew: 'Saja Boys', attack: 'flame', throws: { picture: 'attack-taeon', fly: 'tumble', size: 34 }, colors: ['#ff703d', '#fff2c7', '#c43476'], faceTop: [52, 44, 52, 52], does: 'Throws burning mirror shards that leave fire on the road.',
+      forms: ['Rookie Jinu', 'Saja Boys Leader Jinu', 'Broken Mirror Jinu'], perks: ['A shard starts a small fire', 'A larger shard burns longer', 'A shattered mirror leaves a huge fire'],
+      finals: { demon: ['Inferno King Jinu', 'Three hellfire shards at once'], robot: ['Plasma Jinu', 'A plasma beam sets demons on fire'], god: ['Phoenix Jinu', 'A phoenix shard sets the road ablaze'] } },
+    { id: 'roan', name: 'Romance Saja', eyes: 0.249, crew: 'Saja Boys', attack: 'thorn', throws: { picture: 'attack-roan', fly: 'point', size: 34 }, colors: ['#ff78ae', '#ffee99', '#b9226e'], does: 'Throws roses that bloom into thorn patches on the road.',
+      forms: ['Secret Admirer Romance Saja', 'Golden Rose Romance Saja', 'Midnight Rose Romance Saja'], perks: ['A rose patch hits 8 times', 'A wider patch hits 12 times', 'A thicket hits 20 times'],
+      finals: { demon: ['Blood Rose Romance', 'Three thickets make defeated demons explode'], robot: ['Cyber Rose Romance', 'Six homing roses slow their targets'], god: ['Eden Rose Romance', 'Five golden roses strike from above'] } },
+    { id: 'geon', name: 'Abby Saja', eyes: 0.351, crew: 'Saja Boys', attack: 'charge', throws: { picture: 'attack-geon', fly: 'run', size: 52 }, colors: ['#4ce7ae', '#fff4cc', '#f75078'], does: 'His horned gauntlets summon a spirit bull that pushes demons back.',
+      forms: ['Gym Rookie Abby Saja', 'Powerhouse Abby Saja', 'Raging Bull Abby Saja'], perks: ['A short bull charge', 'A longer charge with a harder shove', 'A giant bull runs half the road'],
+      finals: { demon: ['Hellhorn Abby', 'A burning bull sets the road on fire'], robot: ['Cryo Fist Abby', 'A freezing ground strike'], god: ['Titan Abby', 'Two golden bulls drop from the sky'] } },
+    { id: 'yul', name: 'Mystery Saja', eyes: 0.284, crew: 'Saja Boys', attack: 'frost', throws: { picture: 'attack-yul', fly: 'tumble', size: 34 }, colors: ['#a9baff', '#ecffff', '#7c5cce'], does: 'Sings ice notes that freeze demons and make them take more damage.',
+      forms: ['Quiet Trainee Mystery Saja', 'Velvet Voice Mystery Saja', 'Frozen Harmony Mystery Saja'], perks: ['Freezes a small group', 'Freezes a larger group for longer', 'Two notes and a long freeze'],
+      finals: { demon: ['Phantom Mask Mystery', 'Four cursed notes slow demons down'], robot: ['Absolute Zero Mystery', 'A beam of ice'], god: ['Winter King Mystery', 'A blizzard pulls demons in'] } },
+    { id: 'niko', name: 'Baby Saja', eyes: 0.319, crew: 'Saja Boys', attack: 'words', throws: { picture: 'attack-niko', fly: 'point', size: 33 }, colors: ['#47dedf', '#ffffd9', '#e54998'], does: 'Fires fast rap verses from his mic. Great against bosses.',
+      forms: ['Rookie Rapper Baby Saja', 'Word Thief Baby Saja', 'Stolen Verse Baby Saja'], perks: ['One fast verse', 'A harder verse', 'Two verses at a time'],
+      finals: { demon: ['Infernal Verse Baby', 'Three flaming verses at once'], robot: ['Missile Mic Baby', 'Seven homing shouts'], god: ['Divine Voice Baby', 'One shout jumps to 10 demons'] } },
+    { id: 'jun', name: 'Security Guard', eyes: 0.289, crew: 'Tour Crew', attack: 'slam', throws: { picture: 'attack-jun', fly: 'up', size: 38 }, colors: ['#ffb53d', '#fff7c1', '#646dac'], does: 'Slams the road with armored fists, stunning nearby demons.',
+      forms: ['Backstage Guard', 'Head of Security', 'Unbreakable Guard'], perks: ['Stone spikes with a short stun', 'Wider slam and longer stun', 'Giant golden spikes burst from the ground'],
+      finals: { demon: ['Underworld Guard', 'Splits the road with fire in both directions'], robot: ['Ironclad Guard', 'Freezing drills erupt in a wide ring'], god: ['Heavenly Guardian', 'A giant golden crystal falls from the sky'] } },
+    { id: 'biseul', name: 'Flight Attendant Demon', eyes: 0.395, crew: 'Strange Encounters', attack: 'bolt', throws: { picture: 'attack-biseul', fly: 'tumble', size: 30 }, colors: ['#bb76fa', '#f8ecff', '#f13578'], faceTop: [58, 54, 54, 52], does: 'Pours lightning from a storm cup. It jumps between demons.',
+      forms: ['Cabin Crew Demon', 'Teacup Storm Demon', 'Thunder Queen Demon'], perks: ['Lightning jumps to 3 demons', 'Jumps to 5 demons', 'Jumps to 8 demons'],
+      finals: { demon: ['Void Empress', 'A black hole drags demons in'], robot: ['Tesla Queen', 'Lightning keeps jumping to 12 demons'], god: ['Sky Goddess', 'Five giant storms drop from the sky'] } },
+    { id: 'siwan', name: 'Idol Host', eyes: 0.259, crew: 'Front Row', attack: 'burst', throws: { picture: 'attack-siwan', fly: 'spin', size: 33 }, colors: ['#34dbc9', '#fff4ab', '#e6a143'], does: 'Throws exploding prize envelopes. Nearby fighters attack faster.',
+      forms: ['Backstage Host', 'Awards Host', 'Golden Encore Host'], perks: ['Nearby fighters attack 15% faster', 'Nearby fighters attack 25% faster', '40% faster and 3 envelopes'],
+      finals: { demon: ['Cursed Contract Host', 'Four contracts curse demons and make them explode'], robot: ['Rocket Host', 'Eight rocket envelopes hunt demons down'], god: ['Divine Awards Host', 'Giant winged envelopes pay double'] } }
+  ],
+
+  // The upgrade tree of every attack style: three branch names, then five upgrades in each, [name, what it does]. The numbers are in sim.js.
+  trees: {
+    blade: { branches: ['Storm', 'Wind', 'Edge'], ups: [
+      [['Quick Wrist', 'Attacks 15% faster'], ['Thousand Cuts', 'NEW MOVE: a storm of blades that follows demons'], ['Sharper Edge', 'Everything hits 35% harder'], ['Long Set', 'The storm lasts twice as long'], ['Ten Thousand Cuts', 'Two storms at once, twice as strong']],
+      [['Stiff Breeze', 'Every 3rd attack is a gust that blows demons back'], ['Wide Slash', 'Cuts are wider and fly farther'], ['Headwind', 'Every 2nd attack is a gust, and it blows harder'], ['Updraft', 'Gusts lift demons into the air, where they are helpless'], ['Typhoon', 'Every attack is a gust, with 2 more cuts']],
+      [['Long Blades', 'Cuts go through 2 more demons'], ['Follow Through', 'Leftover damage flies into the next demon'], ['Cross Cut', 'Every 4th attack strikes twice'], ['Armor Piercer', 'Cuts go through armor and umbrellas'], ['Final Bow', 'Every 2nd attack strikes twice']]] },
+    ring: { branches: ['Carousel', 'Dizzy', 'Crescents'], ups: [
+      [['Wider Arc', 'Crescents are 25% wider'], ['Merry-Go-Round', 'NEW MOVE: crescents circle her and hit everything close'], ['Rainbow Spin', 'Everything hits 35% harder'], ['Second Ride', 'More crescents, a bigger circle, more time'], ['Grand Carousel', 'Crescents circle the whole crew']],
+      [['Spin Cycle', 'Hits often make demons walk the wrong way'], ['Tug of War', 'Hits pull demons back up the road'], ['Round and Round', 'Demons stay dizzy twice as long'], ['Motion Sickness', 'Dizzy demons take 40% more damage from everyone'], ['Upside Down', 'Dizziness spreads to every demon nearby']],
+      [['Long Throw', 'Reaches farther'], ['Hang Time', 'Hits linger and strike again'], ['Twin Moons', 'One more crescent'], ['Quick Crescent', 'Attacks 35% faster'], ['Moon Shower', 'Two more crescents that go through armor']]] },
+    drum: { branches: ['Drop', 'Dance', 'Volume'], ups: [
+      [['Warm-Up', 'Attacks 15% faster'], ['Drop the Beat', 'NEW MOVE: the whole road has to dance'], ['Bass Boost', 'Everything hits 35% harder'], ['Extended Mix', 'They dance twice as long'], ['World Tour', 'The crew attacks twice as fast while they dance']],
+      [['Catchy Rhythm', 'Every 4th attack makes demons stop and dance'], ['Stage Presence', 'Reaches 20% farther'], ['Can\'t Stop', 'Every 3rd attack makes them dance, for longer'], ['Dance Battle', 'Dancing demons take 50% more damage from everyone'], ['Everybody Dance', 'Every 2nd attack makes them dance']],
+      [['Heavy Blades', 'Hits 25% harder'], ['Reverb', 'Every attack echoes'], ['Blade Flurry', 'One more beat and 4 more daggers'], ['Interruption', 'Every 4th attack stops demon powers for 3 seconds'], ['Wall of Sound', 'Echoes are three times as strong and push demons back']]] },
+    flame: { branches: ['Flashover', 'Embers', 'Mirrors'], ups: [
+      [['Hot Glass', 'Demons burn longer'], ['Flashover', 'NEW MOVE: sets every demon on fire, then they explode'], ['Sharp Reflection', 'Everything hits 35% harder'], ['Chain Reaction', 'They explode twice'], ['Shattered Sky', 'The whole road burns for 6 seconds too']],
+      [['Blast Radius', 'Fires are 25% wider'], ['Cinders', 'Demons that burn away leave fire behind'], ['Afterburn', 'Fires burn 60% longer'], ['Clinging Embers', 'Fires slow demons down'], ['Lava Flow', 'Two more fires, all of them wider']],
+      [['Quick Cast', 'Attacks 15% faster'], ['Dry Heat', 'Burning demons can\'t heal and take 15% more damage'], ['Mirror Blaze', 'Burning hurts twice as much'], ['Blue Flame', 'Burns Ember Masks and melts armor'], ['Dragon\'s Breath', 'Fire jumps from demon to demon']]] },
+    thorn: { branches: ['Fates', 'Garden', 'Grip'], ups: [
+      [['Longer Stems', 'Reaches 20% farther'], ['Tangled Fates', 'NEW MOVE: ties 5 demons together. Hurt one, hurt all'], ['Sharper Thorns', 'Everything hits 35% harder'], ['Tighter Knots', 'Ties 8 demons, and they share more'], ['One Heart', 'Ties every demon on the road']],
+      [['Extra Thorns', 'Roses hit 5 more times'], ['Self-Seeding', 'Beaten demons often grow new roses'], ['Double Bouquet', 'One more rose patch each time'], ['Evergreen', 'Roses last twice as long'], ['Secret Garden', 'Two more patches, all of them wider']],
+      [['Sticky Sap', 'Slows demons for longer'], ['Deep Roots', 'Every 3rd hit holds a demon in place'], ['Poison Petals', 'Cursed demons explode when they die'], ['Strangle', 'Held demons keep getting hurt'], ['Venus Trap', 'Every 7 seconds a giant flower swallows a demon whole']]] },
+    charge: { branches: ['Stampede', 'Rodeo', 'Horns'], ups: [
+      [['Longer Run', 'The bull runs 30% farther'], ['Stampede', 'NEW MOVE: three giant bulls run up the road'], ['Thick Neck', 'Everything hits 35% harder'], ['The Herd', 'Five bulls'], ['Running of the Bulls', 'Nine bulls']],
+      [['Toss', 'Throws the first demon it hits back up the road'], ['Big Shove', 'Pushes demons back harder'], ['Juggler', 'Throws the first 3 demons'], ['Crash Landing', 'Thrown demons land with a blast'], ['Into Orbit', 'Thrown demons land all the way back at the start']],
+      [['Bull Rush', 'Attacks 15% faster'], ['Head of Steam', 'Each demon hit in a row takes more damage'], ['Trample', 'Stuns whatever it runs over'], ['Bronze Horns', 'Smashes armor and umbrellas'], ['Twin Bulls', 'Every charge is two bulls']]] },
+    frost: { branches: ['Ice Age', 'Deep Freeze', 'Harmony'], ups: [
+      [['Cold Front', 'Reaches 20% farther'], ['Ice Age', 'NEW MOVE: the whole road freezes for 2 seconds'], ['Black Ice', 'Everything hits 35% harder'], ['Deep Winter', 'Freezes them almost twice as long'], ['Absolute Zero', 'The ice bursts when it breaks']],
+      [['Colder Notes', 'Demons stay frozen longer'], ['Brittle', 'Frozen demons take even more damage from everyone'], ['Ice Shards', 'Demons beaten while frozen burst into ice'], ['Frostbite', 'Freezes Frost Masks too, and big demons for the full time'], ['Glacier', 'Freezes huge groups']],
+      [['Quick Tempo', 'Attacks 15% faster'], ['Second Voice', 'One more note'], ['Slow Song', 'Hits slow demons down for 3 seconds'], ['Cold Shoulder', 'Slowed demons take 25% more damage from everyone'], ['Full Choir', 'Three more notes']]] },
+    words: { branches: ['Rewind', 'Callout', 'Flow'], ups: [
+      [['Louder Mic', 'Verses also hit demons next to the target'], ['Rewind', 'NEW MOVE: nearby demons go back 3 seconds'], ['Harder Bars', 'Everything hits 35% harder'], ['Say It Again', 'Rewound demons take a big hit, and it reaches farther'], ['From the Top', 'Sends every demon back to the start']],
+      [['Name Drop', 'Each hit marks a demon, and marks make everyone hit it harder'], ['Bounty', 'Demons he hits pay 30% more hype'], ['Spotlight', 'He sees hidden demons'], ['Beef', 'Marks work twice as well on bosses and buses'], ['Cancelled', 'Marked demons below 20% health are gone']],
+      [['Faster Flow', 'Attacks 15% faster'], ['Punchline', 'Every 5th hit does triple damage'], ['Double Time', 'Attacks 30% faster'], ['Hard Bars', 'Verses go through armor and umbrellas'], ['Rap God', 'One more verse at a time, and every 3rd hit is a punchline']]] },
+    slam: { branches: ['Breaker', 'Security', 'Bodyguard'], ups: [
+      [['Heavy Boots', 'Hits 25% harder'], ['World Breaker', 'NEW MOVE: a wave of rock rolls up the road'], ['Iron Fists', 'Everything hits 35% harder'], ['Aftershock', 'A second wave follows'], ['Fault Line', 'Three waves that stun']],
+      [['Good Boy', 'His dog fetches demons twice as often'], ['Velvet Rope', 'Every 4th slam puts up a rope that stops demons'], ['Longer Line', 'The rope holds twice as long'], ['Pat-Down', 'Demons waiting at the rope keep getting hurt'], ['VIP Only', 'Twice as many ropes. Even bosses have to wait']],
+      [['Wide Stance', 'Reaches 20% farther'], ['Dead Center', 'Demons right next to him take 50% more damage'], ['Knockout', 'Longer stuns'], ['On Duty', 'Fighters near him can\'t be silenced'], ['Double Slam', 'Every slam strikes twice']]] },
+    bolt: { branches: ['Supercell', 'Static', 'Voltage'], ups: [
+      [['Longer Arc', 'Lightning jumps once more'], ['Supercell', 'NEW MOVE: a storm cloud that hunts demons'], ['Dark Clouds', 'Everything hits 35% harder'], ['Long Storm', 'The cloud lasts twice as long'], ['Perfect Storm', 'Three clouds']],
+      [['Static Cling', 'Demons stay shocked longer and take more damage'], ['Lights Out', 'Hits Lantern Ghouls and Hype Demons first, for double damage'], ['Short Circuit', 'Hits can stop a demon for a moment'], ['Conductor', 'Shocked demons take 50% more damage from everyone'], ['Blackout', 'Every 5th attack hits every shocked demon again']],
+      [['Quick Charge', 'Attacks 15% faster'], ['Building Charge', 'Each hit makes the next one on that demon stronger'], ['Chain Lightning', 'Lightning jumps 3 more times'], ['Live Wire', 'Lightning goes through armor and umbrellas'], ['Overcharge', 'Every 2nd attack strikes twice']]] },
+    burst: { branches: ['Finale', 'Envelopes', 'Host'], ups: [
+      [['Bigger Bang', 'Explosions are 20% wider'], ['Grand Finale', 'NEW MOVE: fireworks fill the road'], ['Better Powder', 'Everything hits 35% harder'], ['Second Barrage', 'Twice as many fireworks'], ['Standing Ovation', 'Three times as many, and they pay hype']],
+      [['Big Tip', 'His hits earn 30% more hype'], ['Under the Table', 'Some demons take the bribe and turn on their friends'], ['Better Offer', 'More demons take the bribe'], ['Royalties', 'He pays you three times as much hype every wave'], ['Everyone Has a Price', 'Many demons take it, and they explode at the end']],
+      [['Warm Welcome', 'Neighbors attack even faster'], ['Fan Service', 'Neighbors sometimes launch fireworks'], ['Confetti', 'Explosions scatter small ones'], ['Full House', 'His help reaches farther'], ['And the Winner Is', 'Every 9 seconds a fighter wins an award and hits 3 times as hard for 5 seconds']]] }
+  },
+
+  // Permanent upgrades, bought between shows. The numbers are in sim.js, the words are here. {n} becomes the current bonus.
+  boosts: {
+    power: ['Vocal Power', '+{n}% attack damage'], tempo: ['Tempo', '+{n}% attack speed'], reach: ['Stage Presence', '+{n}% range'], open: ['Opening Hype', '+{n}% hype at the start'],
+    fans: ['Fan Support', '+{n}% hype from demons'], sales: ['Record Sales', '+{n}% echoes'], encore: ['Quick Encore', 'Moves recharge {n}% faster'], last: ['Lasting Impression', 'Fire, ice and stuns last {n}% longer']
+  },
+  branches: { stage: 'Stage', fight: 'Fight', back: 'Backstage' },
+  perks: {
+    opening: ['Opening Act', 'Everyone starts the show at level 3.'], duet: ['Duet', 'Fighters standing close together attack 15% faster.'], solo: ['Solo Spotlight', 'Fighters standing alone hit 40% harder.'], headliner: ['Double Headliner', 'One fighter per show can take two upgrades all the way.'],
+    sound: ['Sound Check', 'Everyone\'s first attack in each wave hits 5 times as hard.'], quick: ['Quick Change', 'Moving a fighter makes them attack 50% faster for 4 seconds. Once every 8 seconds.'], ovation: ['Standing Ovation', 'Breaking the boss shield wakes everyone and doubles attack speed for 5 seconds.'], lastencore: ['Last Encore', 'Once per show, losing your last voice clears the road and gives 3 back.'],
+    draw: ['Lucky Draw', 'Pick from four rewards after a show, not three.'], reroll: ['Second Opinion', 'Swap the rewards for new ones, once per show.'], savings: ['Savings Account', 'Each wave pays 5% interest on hype you have not spent.'], scout: ['Talent Scout', 'Every third show gives an extra pick.']
+  },
+
+  // Three moves the player taps. "face" is the fighter whose painting sweeps across for the big one.
+  moves: [
+    { id: 'wave', name: 'Light Stick Wave', color: '#7fe9ff', does: ['Slows every demon by half for 4 seconds', 'Slows by 60% for 5 seconds', 'Slows by 70% for 6 seconds'] },
+    { id: 'encore', name: 'Encore', color: '#ffd75a', does: ['Everyone attacks twice as fast for 6 seconds', 'Twice as fast for 8 seconds', 'Twice as fast for 10 seconds'] },
+    { id: 'chorus', name: 'Final Chorus', color: '#ff7ad9', face: 'sori', does: ['Hits every demon on screen', 'Hits every demon even harder', 'Hits every demon for massive damage'] }
+  ],
+
+  // Gold cracks into two reds, red cracks into a white, brutes burst into two imps.
+  // Ember masks cannot burn and hate ice. Frost masks cannot freeze and hate fire.
+  demons: { shade: 'White Mask', imp: 'Horn Imp', red: 'Red Mask', brute: 'Ram Brute', kite: 'Kite Ghost', lantern: 'Lantern Ghoul', gold: 'Gold Mask', brolly: 'Umbrella Goblin', scalper: 'Ticket Scalper', sneak: 'Stagehand', mole: 'Dig Imp', bell: 'Bronze Bell', hyper: 'Hype Demon', bus: 'Ghost Tour Bus', ember: 'Ember Mask', frost: 'Frost Mask', doll: 'Stitch Doll' },
+  // what each demon does, for the demon book
+  demonDoes: {
+    shade: 'Walks to the stage. That is all it does.',
+    imp: 'Small and very fast.',
+    red: 'Cracks open into a White Mask.',
+    brute: 'Big and tough. Bursts into two imps and takes 2 voices.',
+    kite: 'Flies over the road. Roses, bulls, ropes and ground slams can\'t reach it.',
+    lantern: 'Heals the demons around it.',
+    gold: 'Cracks open into two Red Masks.',
+    brolly: 'The umbrella blocks the first 10 hits. Fire burns it right away.',
+    scalper: 'Steals hype, not a voice, then runs for it. Catch it to get the hype back, and more.',
+    sneak: 'Hides in the dark. Fighters only see it up close. Light Stick Wave lights it up.',
+    mole: 'Digs under the road, where most attacks miss. Shaking the ground throws it out.',
+    bell: 'Small hits bounce off its armor. Shock it first, or hit hard.',
+    hyper: 'Its megaphone makes every demon nearby run faster.',
+    bus: 'Can\'t be frozen, pushed or tricked. When it breaks, 8 demons jump out. Takes 5 voices.',
+    ember: 'Can\'t burn. Hates ice.',
+    frost: 'Can\'t freeze. Hates fire.',
+    doll: 'Sews itself back together. Fire stops that.'
+  },
+  boss: { id: 'muyeol', name: 'Demon King Gwi-Ma', eyes: 0.228, short: 'Gwi-Ma', does: 'Silences fighters and raises a shield that a move breaks. From wave 20 he calls more demons. From wave 30 he steps through the Rift.' },
+  // the thing on each stage a player can tap
+  props: { sign: ['Neon Sign', 'Lightning strikes every demon'], cases: ['Road Cases', 'Four road cases roll up the road'], mirror: ['Magic Mirror', 'Demons get dizzy and turn around'], burger: ['Order Up', 'A giant burger falls on the biggest crowd'], pillow: ['Pillow Fort', 'Demons fall asleep'], pyro: ['Fire Jets', 'Fire shoots up along the whole road'] },
+
+  // Ten waves on each stage. After wave 60 the last stage repeats forever.
+  stages: [
+    { name: 'Rooftop in the Rain', ground: '#26505a', art: 1, floorAt: .722, floor: ['#16204a', '#0b0f2c'], glow: ['#3fe0b0', '#ff3f6a'], rain: 1, song: 'neon' },
+    { name: 'Backstage', ground: '#5a3260', art: 2, floorAt: .672, floor: ['#2c1638', '#120a20'], glow: ['#ffb04a', '#c04aff'], rain: 0, song: 'neon' },
+    { name: 'Hall of Broken Mirrors', ground: '#3a2880', art: 3, floorAt: .672, floor: ['#23134a', '#0d0722'], glow: ['#ffb63a', '#9a5cff'], rain: 0, song: 'ghost' },
+    { name: 'Midnight Diner', ground: '#7a4a62', art: 6, floorAt: .43, floor: ['#3a0f34', '#16061a'], glow: ['#ff4f9a', '#ff5a3a'], rain: 0, song: 'neon' },
+    { name: 'The Sleepover', ground: '#4a48a8', art: 5, floorAt: .7, floor: ['#1a1c5a', '#0a0b2a'], glow: ['#ffc84a', '#5f7dff'], rain: 0, song: 'ghost' },
+    { name: 'The Encore', ground: '#24246a', art: 4, floorAt: .728, floor: ['#14184a', '#080a26'], glow: ['#ff3f6a', '#3f8dff'], rain: 0, song: 'neon' }
+  ]
+};
