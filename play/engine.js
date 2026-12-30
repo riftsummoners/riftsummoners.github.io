@@ -929,50 +929,51 @@ const DECKS = {
   combo: {
     n: 'Skylark',
     plan: 'Chain summons together, then swap your team for Rift cards.',
-    l: 'PIKE3 COUR3 SCOUT3 BROOD3 LANCE3 READ3 CIND3 PASS3 STITCH3 ROOF3 RESO3 PIN3 CROSS3 ASH3 CONC3 SMASH2 CHECK3 AGAIN1 HOLL_g3 HOLL_n3 CIND_f3',
+    l: 'PIKE3 COUR3 SCOUT3 BROOD3 LANCE2 READ1 SORI2 CIND3 PASS2 STITCH2 ROOF2 RESO2 PIN2 CONC1 CROSS1 ASH1 SMASH1 CHECK1 AGAIN1 HOLL_g2 CIND_f1 HOLL_n1',
     rifts: ['CHIM_k', 'MOON_k', 'GREAT_k', 'TRIO_k', 'BATH', 'RAPS']
   },
   umbral: {
     n: 'Nightglass',
     plan: 'Fill your discard pile, hide Umbrals and call the demon king.',
-    l: 'PIKE3 COUR3 SCOUT3 LANCE3 ARCH3 CIND3 NEED3 HOLL3 STEAL1 HALL3 WALLS3 SHARD3 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 COUR_g3 PASS3 CIND_g2 CIND_f2',
+    l: 'PIKE3 COUR3 SCOUT3 LANCE2 ARCH3 CIND3 NEED3 HOLL2 STEAL1 HALL2 WALLS2 SHARD2 CROSS2 ASH2 CONC1 SMASH2 CHECK1 AGAIN1 PASS2',
     rifts: ['HARV_n', 'GLASS_n', 'THUN_n', 'FIVE_n', 'AIR', 'RAPS']
   },
   guard: {
     n: 'Tour Crew',
     plan: 'Hold the line, hit back from Guard and replace whoever falls.',
-    l: 'PIKE3 COUR3 SENT3 ARCH3 KEEP3 GATE3 CIND3 HOLL3 DOOR2 VEST1 CASES2 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 PASS2 ARCH_n3 NEED_f3 HOLL_n3 CIND_n1 PIKE_n3',
+    l: 'PIKE3 COUR3 SENT3 ARCH3 KEEP3 GATE2 CIND2 HOLL3 DOOR2 VEST1 CASES2 CROSS2 ASH1 CONC2 SMASH2 CHECK1 AGAIN1 PASS2 NEED_n2',
     rifts: ['TITAN_g', 'PUPP_g', 'ARIA_g', 'CREW_g', 'AIR', 'RAPS']
   },
   swarm: {
     n: 'Front Row',
     plan: 'Fill the stage with fans and get everyone singing.',
-    l: 'PIKE3 COUR3 SCOUT3 BROOD3 CAPT3 LANCE2 CIND3 NEED3 TORCH3 CRY3 SHOW3 CHANT3 TOWEL3 CROSS3 ASH3 CONC2 SMASH3 CHECK3 AGAIN1 PASS3 NEED_n3 CIND_g1',
+    l: 'PIKE3 COUR3 SCOUT2 BROOD3 CAPT3 LANCE2 CIND3 NEED1 TORCH3 CRY2 SHOW2 CHANT2 TOWEL1 CROSS1 ASH1 CONC1 SMASH2 CHECK1 AGAIN1 PASS2 NEED_n1',
     rifts: ['SUN_f', 'ROAR_f', 'RIDE_f', 'FULL_f', 'RAPS', 'AIR']
   },
   baby: {
     n: 'Sleepover',
     plan: 'Put the big units to sleep, then sneak right past them.',
-    l: 'PIKE3 COUR3 BROOD3 GATE3 CIND3 HOLL3 NAP3 PLAY3 CRIB3 HANDS3 BOOST3 CROSS3 ASH3 SMASH3 CHECK2 AGAIN1 PASS3 CIND_g3 SENT_g3 NEED_f3 CIND_f3',
+    l: 'PIKE3 COUR3 BROOD3 GATE3 CIND3 HOLL2 NAP2 PLAY3 CRIB2 HANDS1 BOOST2 CROSS3 ASH2 SMASH2 AGAIN1 PASS2 CONC2 CHECK1',
     rifts: ['ZOOM_b', 'WAIL_b', 'DREAM_b', 'PILE_b', 'AIR', 'BATH']
   },
   burn: {
     n: 'Night Shift',
     plan: 'Nobody here hits hard. Hide behind Burgers and Burn your rival down.',
-    l: 'PIKE3 COUR3 BROOD3 NEED3 LANCE3 CIND3 HOLL2 MEAL3 PEPPER1 DINER3 SAUCE3 HAT3 CROSS1 ASH3 SMASH3 CHECK3 AGAIN1 PASS3 ARCH_n2 HOLL_n3 CIND_g3 CIND_n2 CONC1 NEED_n2',
+    l: 'PIKE3 COUR3 BROOD3 NEED2 LANCE2 CIND3 HOLL3 MEAL3 PEPPER1 DINER3 SAUCE2 HAT1 ASH1 SMASH1 CROSS1 CHECK1 AGAIN1 PASS1 CIND_n2 NEED_n2 HOLL_g1',
     rifts: ['CHEF_h', 'SKATE_h', 'STACK_h', 'RUSH_h', 'BATH', 'AIR']
   }
 };
 // A ready-made deck to copy in the deck builder: Skylark and Sleepover together, built to call the divine cards. In tests it wins about half its games against the six starter decks.
 const DIVINE = {
-  list: 'PIKE_k3 COUR_k3 SORI_k3 SCOUT_k3 PIKE_b3 COUR_b3 BROOD_b3 GATE_b3 CIND_b3 HOLL_b3 CRIB2 PLAY3 PASS3 ROOF3 CROSS3 ASH3 CONC3 SMASH3 CHECK3 AGAIN1 STITCH3'
+  list: 'PIKE_k3 COUR_k3 SORI_k3 PIKE_b3 COUR_b2 BROOD_b3 GATE_b3 CIND_b3 HOLL_b3 PLAY2 PASS2 ROOF2 CROSS2 ASH1 CONC2 SMASH1 CHECK1 AGAIN1'
     .split(' ')
     .flatMap(w => Array(+w.slice(-1)).fill(w.slice(0, -1))),
   rifts: ['TRIO_k', 'CHIM_k', 'MOON_k', 'DIVS_k', 'DIVH_k', 'DIVB_k']
 };
-const SHIELDS = 3,
-  SHIELD = 100,
-  MAXHP = (SHIELDS + 1) * SHIELD,
+// Two shields. The first breaks at 320 HP and opens the Rift. The last one breaks at 80 HP, stops the hit and gives 2 cards.
+const MAXHP = 400,
+  LIMITS = [80, 320],
+  SHIELDS = LIMITS.length,
   ZONES = 5,
   MZONES = 5; // 5 spaces in the unit zone, 5 in the Rite zone behind it
 
@@ -1301,21 +1302,30 @@ function hurt(s, p, d, why) {
   if (q.bd) {
     emit({k: 'safe', p});
     return false;
-  } // a broken shield protects you for the rest of the turn
+  } // after the last shield breaks, you are safe for the rest of the turn
   const was = q.hp;
   q.hp = Math.max(0, q.hp - d);
   let broke = false;
-  if (q.nb && q.hp <= q.nb * SHIELD) {
-    q.hp = q.nb * SHIELD;
+  const open = q.nb === SHIELDS && q.hp <= LIMITS[1];
+  if (open) {
     q.nb--;
+    broke = true;
+  } // the first shield lets the rest of the hit through
+  if (q.nb === 1 && q.hp <= LIMITS[0]) {
+    q.hp = LIMITS[0];
+    q.nb = 0;
     q.bd = 1;
     broke = true;
-  } // the hit stops at the shield it breaks
+  } // the last shield stops it
   emit({k: 'hp', p, n: was - q.hp, broke, why, left: q.nb});
   if (!q.hp) s.win = 1 - p;
-  else if (broke) {
-    if (q.nb === SHIELDS - 1) emit({k: 'open', p});
-    else by(null, () => draw(s, p));
+  else {
+    if (open) emit({k: 'open', p});
+    if (q.bd)
+      by(null, () => {
+        draw(s, p);
+        draw(s, p);
+      });
   }
   return true;
 }
@@ -1939,7 +1949,7 @@ const FX = {
     ok: (s, p) => s.p[p].f.length < ZONES && foes(s, p).some(u => !u.fd && C(u).r),
     go: (s, p) => {
       const u = rival(s, p, 'Choose a unit to take control of this turn.', u => C(u).r, {steal: 1});
-      if (!u) return;
+      if (!u || s.p[p].f.length >= ZONES) return; // your own answer to an answer may have taken the last space
       s.p[1 - p].f = foes(s, p).filter(w => w !== u);
       u.p = p;
       u.ret = true;
@@ -1981,6 +1991,7 @@ const playable = (s, p, id) => {
     (c.kind === 'stage' ? q.stage !== id : c.kind === 'cont' ? q.m.length < MZONES : c.kind === 'equip' ? bare(s, p).length > 0 : FX[id].ok(s, p))
   );
 };
+// Extra damage hits the owner's HP, unless the unit stood in Guard or is a token. These two go through both.
 const pierces = u => (u.id === 'GLASS_n' && !u.neg) || u.eq === 'SHARD',
   wall = u => live(u) && u.st === 2 && ['GATE_g', 'PUPP_g', 'GATE_b', 'PILE_b'].includes(u.id);
 
@@ -2159,7 +2170,7 @@ function battle(s, x, y) {
   }
   if (xd) leave(s, x, 'die', true);
   if (dead) {
-    if (pierces(x)) hurt(s, d, ex, 'Extra');
+    if (pierces(x) || (y.st < 2 && !isTk(y))) hurt(s, d, ex, 'Extra');
     leave(s, y, 'die', true);
     if (!xd && live(x) && s.win < 0 && FX[x.id]?.kill) fire(x, () => FX[x.id].kill(s, a, x));
   }
@@ -2213,7 +2224,7 @@ function actions(s, m1) {
       const done = {};
       for (const z of sets) {
         const k = z.slice().sort((a, b) => a - b) + '';
-        if (done[k] || (!room && !z.some(i => q.f.some(u => u.uid === i)))) continue;
+        if (done[k] || q.f.filter(u => !z.includes(u.uid)).length >= ZONES) continue;
         done[k] = 1;
         for (let st = 0; st < 3; st++) v.push({k: 'rift', id, mats: z, st});
       }
@@ -2426,7 +2437,7 @@ const WORTH = new Map(
 const leftOf = (s, u) => Math.max(0, hpOf(s, u) - u.dmg),
   uval = (s, u) => 0.5 * (atkOf(s, u) - u.tmp) + 0.4 * leftOf(s, u) + (isTk(u) ? 5 : 15);
 const HW = 1.8,
-  STYLE = {hp: 100 / SHIELD, hand: 27, fd: 45, thr: 0.5};
+  STYLE = {hp: 1, hand: 27, fd: 45, thr: 0.5};
 function score(s, me, battle) {
   if (s.win >= 0) return s.win === me ? 1e6 : -1e6;
   let v = 0;
@@ -2927,7 +2938,7 @@ if (typeof module !== 'undefined')
     FX,
     CEL,
     RITES,
-    SHIELD,
+    LIMITS,
     newGame,
     startTurn,
     endTurn,

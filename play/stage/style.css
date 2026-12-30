@@ -4797,16 +4797,73 @@ body[data-mode='run'] #next {
 #panel .mates .up::after {
   background: #5fd35a;
 }
-body[data-mode='run'] #app:has(#tip.on, #meet.on, #say.on, #banner.on, #bossbar:not([hidden])) #news {
-  right: calc(var(--side) + 108px);
+body[data-mode='run'] #app:has(#tip.on, #meet.on, #say.on, #banner.on, #newscv.on, #bossbar:not([hidden])) #news {
+  right: calc(var(--side) + 105px);
+  padding: 1px 0;
+  height: 47px;
 }
-body[data-mode='run'] #app:has(#tip.on, #meet.on, #say.on, #banner.on, #bossbar:not([hidden])) #where {
+body[data-mode='run'] #app:has(#tip.on, #meet.on, #say.on, #banner.on, #newscv.on, #bossbar:not([hidden])) #where {
   visibility: hidden;
 }
 #box > #tip {
   font-size: 15px;
   line-height: 1.14;
   border-radius: 12px;
+}
+/* a name and a line do not always fit side by side: then the line goes under the name */
+body[data-mode='run'] #box > #banner {
+  flex-flow: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  inset: 0;
+}
+#bossbar b u {
+  text-decoration: none;
+}
+/* most computers and tablets: the strip is short there, so a message gets three lines */
+.slim[data-mode='run'] #app:has(#tip.on, #meet.on, #say.on, #banner.on, #newscv.on, #bossbar:not([hidden])) #news {
+  right: calc(var(--side) + 92px);
+}
+.slim[data-mode='run'] #box > #tip {
+  font-size: 14.5px;
+  line-height: 1.03;
+  padding: 0 7px 0 9px;
+}
+.slim[data-mode='run'] #say,
+.slim[data-mode='run'] #box > #meet {
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 6px;
+  padding: 0 5px 0 3px;
+}
+.slim[data-mode='run'] #say canvas,
+.slim[data-mode='run'] #meet canvas {
+  width: 36px;
+  height: 38px;
+}
+.slim[data-mode='run'] #say p {
+  font-size: 14.5px;
+  line-height: 1.03;
+}
+.slim[data-mode='run'] #meet p,
+.slim[data-mode='run'] #box #meet b {
+  font-size: 14px;
+  line-height: 1.03;
+}
+.slim #bossbar b u {
+  display: none;
+}
+.slim[data-mode='run'] #box > #banner {
+  padding: 0 7px 0 9px;
+}
+.slim[data-mode='run'] #box > #banner b {
+  font-size: 15px;
+  line-height: 1;
+  white-space: normal;
+}
+.slim[data-mode='run'] #banner span {
+  font-size: 13.5px;
+  line-height: 1.03;
 }
 #box > * {
   border-radius: 12px !important;

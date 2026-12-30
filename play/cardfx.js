@@ -86,6 +86,46 @@ window.cardfx = ({calm, rate}) => {
     g.fill();
     g.restore();
   };
+  // one stroke of ink: dark edge, colour, white heart. It runs along ang; only the part from t0 to t1 is shown, so it can shoot in and slip away
+  const stroke = (x, y, ang, len, w, c, t0 = 0, t1 = 1, bend = 0.1, a = 1) => {
+    if (t1 - t0 < 0.03 || w <= 0) return;
+    w *= cl((t1 - t0) * 1.7);
+    const N = 24,
+      at = q => [(q - 0.5) * len, (0.25 - (q - 0.5) ** 2) * 4 * len * bend - len * bend * 0.6],
+      shape = (k, z) => {
+        g.beginPath();
+        for (let i = 0; i <= N * 2 + 1; i++) {
+          const top = i <= N,
+            s = (top ? i : N * 2 + 1 - i) / N,
+            [px, py] = at(t0 + (t1 - t0) * s);
+          g.lineTo(px, py + Math.sin(Math.PI * s ** 1.5) * w * k * (top ? -0.36 : 0.64) + z);
+        }
+        g.closePath();
+        g.fill();
+      };
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    A(a * 0.85);
+    g.fillStyle = '#0b0822';
+    shape(1.5, w * 0.06);
+    A(a);
+    g.fillStyle = c;
+    shape(1, 0);
+    g.fillStyle = '#ffffff';
+    shape(0.42, w * 0.05);
+    g.restore();
+  };
+  // the outline of a player's shield
+  const crest = (s, z = 1) => {
+    g.beginPath();
+    g.moveTo(0, -s * 0.58 * z);
+    g.quadraticCurveTo(s * 0.24 * z, -s * 0.44 * z, s * 0.46 * z, -s * 0.44 * z);
+    g.quadraticCurveTo(s * 0.52 * z, s * 0.26 * z, 0, s * 0.62 * z);
+    g.quadraticCurveTo(-s * 0.52 * z, s * 0.26 * z, -s * 0.46 * z, -s * 0.44 * z);
+    g.quadraticCurveTo(-s * 0.24 * z, -s * 0.44 * z, 0, -s * 0.58 * z);
+    g.closePath();
+  };
   const star4 = (x, y, r, c, a, rot = 0) => {
     A(a);
     g.save();
@@ -410,6 +450,94 @@ window.cardfx = ({calm, rate}) => {
         () => burst(11, b.x, b.y, 330, () => ({k: 'spark', s: R(3.6, 1.6), c: R() < 0.5 ? '#ffffff' : '#d49bff', l: R(0.42, 0.2), d: 3}))
       );
     },
+    // an attack lands: one stroke in the attacker's colour. k: 0 light, 1 strong, 2 crushing. d: where the blow goes, stop: seconds everything holds still
+    strike: (r, d, k, c, stop = 0.04) => {
+      const {h} = card(r),
+        len = h * [0.95, 1.5, 2.2][k],
+        w = h * [0.11, 0.2, 0.32][k],
+        ang = d.cut,
+        T = Math.max(0.04, stop),
+        F = [0.17, 0.21, 0.26][k];
+      return go(
+        T + F,
+        T,
+        (u, t) => {
+          const v = cl((t - T) / F);
+          // the crushing one takes the stage lights down for a moment, except around the hit
+          if (k === 2) {
+            const q = g.createRadialGradient(r.x, r.y, h * 0.55, r.x, r.y, h * 1.9);
+            q.addColorStop(0, '#05021200');
+            q.addColorStop(1, '#050212');
+            A(0.62 * Math.min(1, t / 0.03) * (1 - v));
+            g.fillStyle = q;
+            g.fillRect(0, 0, W, H);
+          }
+          add(() => glow(r.x, r.y, h * [0.6, 0.85, 1.15][k], c, 0.6 * (1 - v)));
+          stroke(r.x, r.y, ang, len, w * (1 - v * 0.55), c, out(v), out(cl((t + 0.012) / 0.045)));
+        },
+        () => {
+          for (let i = 0; i < [3, 6, 9][k]; i++) {
+            const a = Math.atan2(d.y, d.x) + R(0.65, -0.65),
+              q = R(1, 0.45) * [260, 400, 560][k];
+            p({
+              k: 'spark',
+              x: r.x,
+              y: r.y,
+              vx: Math.cos(a) * q,
+              vy: Math.sin(a) * q,
+              s: R(4, 2) + k,
+              c: i % 2 ? c : '#ffffff',
+              l: R(0.4, 0.22),
+              d: 3
+            });
+          }
+        }
+      );
+    },
+    // a player's shield breaks: a big pane of glass, one cut, two halves
+    crest: (r, s, c, ang) =>
+      go(1, 0.12, (u, t, dt) => {
+        const z = 1 + 0.35 * (1 - out(cl(t / 0.1))),
+          v = cl((t - 0.17) / 0.75),
+          a = Math.min(1, t / 0.05) * (1 - cl((v - 0.35) / 0.65));
+        add(() => glow(r.x, r.y, s * (1 + 0.5 * v), c, 0.75 * (1 - cl(v * 1.6))));
+        for (const m of [-1, 1]) {
+          g.save();
+          g.translate(
+            r.x - Math.sin(ang) * m * s * 0.34 * out(v) + Math.cos(ang) * m * s * 0.16 * out(v),
+            r.y + Math.cos(ang) * m * s * 0.34 * out(v) + s * 0.75 * v * v
+          );
+          g.rotate(m * 0.42 * v);
+          g.scale(z, z);
+          g.rotate(ang);
+          g.beginPath();
+          g.rect(-s * 2, m > 0 ? 0 : -s * 2, s * 4, s * 2);
+          g.clip();
+          g.rotate(-ang);
+          const q = g.createLinearGradient(-s * 0.4, -s * 0.5, s * 0.4, s * 0.6);
+          q.addColorStop(0, '#ffffff');
+          q.addColorStop(0.3, c);
+          q.addColorStop(0.55, '#fff6d8');
+          q.addColorStop(0.62, c);
+          q.addColorStop(1, '#6b3a10');
+          A(a);
+          g.fillStyle = '#0b0822';
+          crest(s, 1.1);
+          g.fill();
+          g.fillStyle = q;
+          crest(s);
+          g.fill();
+          g.strokeStyle = '#ffffff';
+          g.lineWidth = s * 0.035;
+          crest(s, 0.84);
+          g.stroke();
+          g.restore();
+        }
+        const e = cl((t - 0.17) / 0.28);
+        if (t > 0.06) stroke(r.x, r.y, ang, s * 2.3, s * 0.2 * (1 - e * 0.5), '#ffffff', out(e), out(cl((t - 0.06) / 0.05)), 0);
+        if (t > 0.17 && t - dt <= 0.17)
+          burst(9, r.x, r.y, 460, i => ({k: 'glass', s: R(12, 6), c: i % 2 ? c : '#fff6d8', l: R(0.95, 0.55), ay: 620, d: 1.3, vr: R(8, -8)}));
+      }),
     // Destroy: two crossing cuts, then the card breaks (the pieces are the game's own)
     doom: r => {
       const {h} = card(r);
@@ -728,38 +856,48 @@ window.cardfx = ({calm, rate}) => {
             });
       });
     },
-    // extra damage goes through: glass flies on to the player
-    pierce: (a, b) => {
+    // extra damage goes through: the stroke that broke the card flies on to the player, with a few pieces of it
+    pierce: (a, b, c = '#ff5fa8', k = 0) => {
       const T = 0.24,
-        S = Array.from({length: 9}, () => [R(26, -26), R(26, -26), R(9, 5), R(TAU)]);
-      return go(
-        0.6,
-        T,
-        (u, t) => {
-          if (t < T) {
-            const q = inn(t / T);
-            for (const [x, y, s, r] of S) {
-              const X = a.x + (b.x - a.x) * q + x * (1 - q),
-                Y = a.y + (b.y - a.y) * q + y * (1 - q);
-              add(() => glow(X, Y, 16, '#ff5fa8', 0.5));
-              A(1);
-              g.save();
-              g.translate(X, Y);
-              g.rotate(Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2 + r * 0.1);
-              g.fillStyle = '#ffd9ec';
-              g.beginPath();
-              g.moveTo(0, -s * 2);
-              g.lineTo(s * 0.6, s);
-              g.lineTo(-s * 0.6, s * 0.8);
-              g.closePath();
-              g.fill();
-              g.restore();
-            }
-          } else add(() => glow(b.x, b.y, 90, '#ff5fa8', 0.8 * (1 - (t - T) / 0.36)));
-        },
-        () =>
-          burst(15, b.x, b.y, 380, i => ({k: 'glass', s: R(9, 4), c: i % 2 ? '#ff9fc8' : '#c9d6ff', l: R(0.7, 0.35), ay: 500, d: 1.4, vr: R(9, -9)}))
-      );
+        an = Math.atan2(b.y - a.y, b.x - a.x),
+        s = [66, 92, 124][k] * cl(Math.min(innerWidth, innerHeight) / 560, 0.85, 1.35),
+        S = Array.from({length: 5}, (_, i) => [R(-0.05, -0.16) - i * 0.03, (i - 2) * s * 0.17, R(9, 5)]);
+      return go(0.42, T, (u, t) => {
+        const v = cl((t - T) / 0.18),
+          q = inn(cl(t / T)) * 0.75 + cl(t / T) * 0.25,
+          at = z => [a.x + (b.x - a.x) * z, a.y + (b.y - a.y) * z];
+        if (v > 0) return add(() => glow(b.x, b.y, s * 1.1, c, 0.8 * (1 - v)));
+        const [x, y] = at(q),
+          [x0, y0] = at(Math.max(0, q - 0.3));
+        add(() => {
+          line(
+            [
+              [x0, y0],
+              [x, y]
+            ],
+            s * 0.3,
+            c,
+            0.28
+          );
+          glow(x, y, s * 0.8, c, 0.7);
+        });
+        for (const [z, o, r] of S) {
+          const [X, Y] = at(Math.max(0, q + z));
+          A(1);
+          g.save();
+          g.translate(X - Math.sin(an) * o, Y + Math.cos(an) * o);
+          g.rotate(an + Math.PI / 2);
+          g.fillStyle = '#ffffff';
+          g.beginPath();
+          g.moveTo(0, -r * 2);
+          g.lineTo(r * 0.6, r);
+          g.lineTo(-r * 0.6, r * 0.8);
+          g.closePath();
+          g.fill();
+          g.restore();
+        }
+        stroke(x, y, an - Math.PI / 2, s * 1.25, s * 0.34, c, 0, 1, 0.24);
+      });
     },
     // an answer to an answer: a chain snaps tight across the table, with a bright link for each answer so far
     chain: (n = 2) => {

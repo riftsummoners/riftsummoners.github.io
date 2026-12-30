@@ -705,7 +705,7 @@
   }
   const HELP = [
     [3.2, 'Your crew attacks by itself.'],
-    [8, 'Demons drop hype. Press a green button to level a fighter up.'],
+    [8, 'Demons drop hype. Tap a green button to level up.'],
     [17, 'Tap a fighter to see their upgrades. The show waits.'],
     [26, 'Step 2 of the first branch gives a move you can tap.'],
     [36, '']
@@ -916,7 +916,7 @@
       play('hurt', 0.5);
       hud();
       FX.events.robbed(e);
-      tip('The scalper took your hype! Catch it before it gets back to the Rift.', 3.4);
+      tip('The scalper took your hype! Catch it before it gets away.', 3.4);
     } else if (e.k === 'loot') {
       FX.events.loot(e);
       hud();
@@ -1011,11 +1011,7 @@
       $('bossbar').hidden = true;
       cheer = 5;
       const n = e.w / 10;
-      banner(
-        n >= 3 ? 'You saved every soul here!' : `${C.boss.short} ran away!`,
-        n >= 3 ? 'The show goes on. How far can you go?' : '3 souls come home.',
-        'win'
-      );
+      banner(n >= 3 ? 'You saved every soul!' : `${C.boss.short} ran away!`, n >= 3 ? 'How far can you go?' : '3 souls come home.', 'win');
       play('win', 0.9);
       for (let i = 0; i < 90; i++)
         FX.add('paper', Math.random() * 720, 10 + Math.random() * 60, {
@@ -1030,7 +1026,7 @@
       play('lock', 0.9);
       tip(
         Object.keys(S.moves).length || S.group
-          ? 'Break his shield! Use a glowing button in the top row.'
+          ? 'Break his shield! Tap a glowing button at the bottom.'
           : 'His shield blocks most hits. HUNTR/X can break it.',
         4
       );
@@ -1112,7 +1108,7 @@
       cheer = Math.max(cheer, 2);
       if (!save.met._sing) {
         save.met._sing = 1;
-        tip('The fans are singing! Get all three sections going for an Encore.', 4.5);
+        tip('The fans are singing! Fill all three sections for an Encore.', 4.5);
       } else say('sing');
     } else if (e.k === 'full') {
       play('cheer', 0.9);
@@ -2882,7 +2878,10 @@
     if (meetT > 0 || !meets.length || bossIn > 0 || !S || performance.now() < ban) return;
     const k = meets.shift();
     if (k === C.boss.id) return;
-    e.innerHTML = `<canvas></canvas><p><b>${esc(C.demons[k])}</b> ${esc(C.demonDoes[k].length > 62 ? C.demonDoes[k].split('. ')[0].replace(/\.$/, '') + '.' : C.demonDoes[k])}</p>`;
+    // the whole text if it fits in the strip, or else its first sentence
+    const does = C.demonDoes[k],
+      long = document.body.classList.contains('slim') ? C.demons[k].length + does.length > 48 : does.length > 62;
+    e.innerHTML = `<canvas></canvas><p><b>${esc(C.demons[k])}</b> ${esc(long ? does.split('. ')[0].replace(/\.$/, '') + '.' : does)}</p>`;
     live.add({cv: e.querySelector('canvas'), demon: k, row: 0});
     e.className = 'on';
     meetT = 4.2;
@@ -3504,7 +3503,7 @@
     if (S && Math.hypot(x - m[0], y - (m[1] - 16)) < 30 && !(c && b < 16)) {
       if (S.tapProp()) return;
       if (!c) {
-        tip(`${C.props[Sim.MAP.prop][0]}: ${C.props[Sim.MAP.prop][1].toLowerCase()}. Ready in ${Math.ceil(S.prop)} seconds.`, 2.6);
+        tip(`${C.props[Sim.MAP.prop][0]} in ${Math.ceil(S.prop)} seconds: ${C.props[Sim.MAP.prop][1].toLowerCase()}.`, 2.6);
         return;
       }
     }
@@ -3617,7 +3616,7 @@
         play('no', 0.5);
         nudge(b);
         const y = S.why(sel, +u);
-        if (y === 'train') tip(`Train ${WHO[sel.id].name} to level ${B.treeOpen[sel.t[+u]]} on their page between shows to open this.`, 3.4);
+        if (y === 'train') tip(`Train ${nick(WHO[sel.id])} to level ${B.treeOpen[sel.t[+u]]} between shows to open this.`, 3.4);
         else if (!y) tip('Not enough hype yet.', 1.6);
       }
       drawPanel();
@@ -4036,7 +4035,10 @@
   }
   new ResizeObserver(size).observe($('field'));
   $('gear').innerHTML = ic('cog');
-  $('bossbar').querySelector('b').textContent = C.boss.name;
+  // on a short strip only his short name is shown, so the health bar keeps its place
+  $('bossbar').querySelector('b').innerHTML = esc(C.boss.name)
+    .replace(esc(C.boss.short), m => `</u>${m}`)
+    .replace(/^/, '<u>');
   document.title = C.title;
   chips();
   zm = clamp(save.zm || ZOOM, 1.1, 2.4);

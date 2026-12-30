@@ -39,7 +39,13 @@
       } catch {}
     }
   };
-  const SAVE = 8;
+  const SAVE = 9;
+  // A match saved when there were still three shields goes on with two. An open Rift stays open.
+  const carry = s => {
+    if (s?.v !== 8) return s;
+    for (const q of s.G.p) q.nb = q.hp <= LIMITS[0] ? 0 : q.hp <= LIMITS[1] || q.nb < 3 ? 1 : 2;
+    return {...s, v: SAVE};
+  };
   let G = null,
     PG = null,
     ph = 'main1',
@@ -261,10 +267,10 @@
     const q = G.p[p];
     hp = hp ?? q.hp;
     const nb = q.nb,
-      segs = [0, 1, 2, 3]
+      segs = [0, ...LIMITS]
         .map(
-          i =>
-            `<i class="${i ? 'sh' : 'last'}${i > nb ? ' gone' : ''}"><b style="width:${Math.max(0, Math.min(100, hp - i * 100))}%"></b>${i === 3 ? cls('CE') : i ? ico('card') : ''}</i>`
+          (lo, i) =>
+            `<i class="${i ? 'sh' : 'last'}${i > nb ? ' gone' : ''}"><b style="width:${Math.max(0, Math.min(100, ((hp - lo) / ((LIMITS[i] || 400) - lo)) * 100))}%"></b>${i === 2 ? cls('CE') : i ? ico('card') : ''}</i>`
         )
         .join('');
     return `<span class="av">${pic(q.face)}</span><div><div class="nm"><span>${esc(q.n)}</span><span>${p ? `${q.hand.length} in hand, ` : ''}${q.deck.length} in deck</span></div><div class="hp">${segs}</div></div><output aria-label="HP">${hp}</output>`;
@@ -383,7 +389,7 @@
           s.className = 'pv';
           s.innerHTML = pv.unknown
             ? '?'
-            : `<b>${pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
+            : `<b>${pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.wins ? '<i>You win</i>' : pv.shield ? '<i>Breaks a shield</i>' : pv.foe ? `<i>−${pv.foe} HP</i>` : ''}${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
           e.append(s);
         }
         e.setAttribute(
@@ -624,7 +630,7 @@
         duration: 260
       });
   }
-  function floatAt(e, t, c) {
+  function floatAt(e, t, c, size) {
     if (!/^\D{0,12}\d+$/.test(t)) return call(t, c);
     if (!e) return;
     const r = e.x != null && !e.getBoundingClientRect ? e : rect(e),
@@ -632,20 +638,169 @@
     f.className = 'fl' + (String(t).length > 5 ? ' tx' : '');
     f.textContent = t;
     if (c) f.style.color = c;
+    if (size) {
+      size *= Math.max(0.8, Math.min(1, Math.min(innerWidth, innerHeight) / 560)); // smaller cards, smaller numbers
+      f.style.fontSize = size + 'px';
+      f.style.webkitTextStrokeWidth = size * 0.18 + 'px';
+    }
     f.style.left = r.x + 'px';
-    f.style.top = r.y + 'px';
+    f.style.top = (size ? Math.max(size / 2 + 30, r.y) : r.y) + 'px';
     document.body.append(f);
     const w = f.offsetWidth / 2 + 8;
     f.style.left = Math.max(w, Math.min(innerWidth - w, r.x)) + 'px';
     f.animate(
       [
-        {opacity: 0, transform: 'scale(.5)'},
-        {opacity: 1, transform: 'scale(1.15)', offset: 0.2},
+        {opacity: size ? 1 : 0, transform: size ? 'scale(1.8)' : 'scale(.5)'},
+        {opacity: 1, transform: size ? 'none' : 'scale(1.15)', offset: size ? 0.09 : 0.2},
         {opacity: 1, transform: 'translateY(-14px)', offset: 0.7},
         {opacity: 0, transform: 'translateY(-34px)'}
       ],
       {duration: 1000}
     ).onfinish = () => f.remove();
+    return f;
+  }
+  /* How heavy an attack feels, by the damage it deals: 0 light, 1 strong, 2 crushing.
+     back: how far it leans back, wind and run: ms before it lands, stop: ms everything holds still, kick: how far the struck card is thrown */
+  const heft = n => (n >= 120 ? 2 : n >= 60 ? 1 : 0),
+    HEFT = [
+      {back: 0.12, up: 1.1, lean: 2, wind: 160, run: 120, stop: 40, kick: 0.08, push: 2, num: 32},
+      {back: 0.2, up: 1.17, lean: 5, wind: 200, run: 110, stop: 70, kick: 0.17, push: 6, num: 44},
+      {back: 0.3, up: 1.27, lean: 8, wind: 260, run: 100, stop: 110, kick: 0.28, push: 12, num: 62}
+    ];
+  // Heavier is deeper, never louder.
+  const thud = (k, v = 1) => {
+    if (k < 2) play('hit', (k ? 0.85 : 0.8) * v, k ? 0.8 : 1.05);
+    else {
+      play('big', 0.52 * v, 0.8);
+      play('hit', 0.45 * v, 0.62);
+    }
+  };
+  // The colour of a cut: the attacker's kind. Rift cards are nearly white, so theirs is a deeper violet.
+  const inkOf = id => (CARDS[id].c === 'CE' ? '#b98aff' : HUE[CARDS[id].c]);
+  // A blow from a to b: its direction, how far away b is, and the angle of the cut it leaves.
+  const blowOf = (a, b) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+      x = (b.x - a.x) / l,
+      y = (b.y - a.y) / l;
+    return {x, y, l, cut: Math.atan2(y, x) + 1.05};
+  };
+  const turned = d => blowOf({x: 0, y: 0}, {x: -d.x, y: -d.y});
+  // The table (or a panel) is pushed the way the blow goes and swings back.
+  function push(e, d, n) {
+    if (e && !calm)
+      e.animate(
+        [
+          {translate: '0 0', easing: 'ease-out'},
+          {translate: `${d.x * n}px ${d.y * n}px`, offset: 0.2, easing: 'ease-in-out'},
+          {translate: `${d.x * n * -0.35}px ${d.y * n * -0.35}px`, offset: 0.6, easing: 'ease-in-out'},
+          {translate: '0 0'}
+        ],
+        {duration: 300}
+      );
+  }
+  const spin = (d, k) => (d.x < -0.2 ? -1 : 1) * [2, 5, 9][k];
+  // The struck card is thrown back and springs home. If it is about to break it stays where it was thrown.
+  function knock(e, d, k, breaks) {
+    if (calm) return;
+    const n = e.offsetWidth * HEFT[k].kick,
+      a = spin(d, k),
+      far = {translate: `${d.x * n}px ${d.y * n}px`, rotate: a + 'deg'},
+      home = {translate: '0 0', rotate: '0deg'};
+    e.animate(
+      breaks
+        ? [{...home, easing: 'cubic-bezier(.1,.8,.3,1)'}, {...far, offset: 0.12}, {...far, offset: 0.95}, home]
+        : [
+            {...home, easing: 'cubic-bezier(.1,.8,.3,1)'},
+            {...far, offset: 0.25, easing: 'ease-in-out'},
+            {translate: `${d.x * n * -0.2}px ${d.y * n * -0.2}px`, rotate: a * -0.2 + 'deg', offset: 0.7, easing: 'ease-in-out'},
+            home
+          ],
+      {duration: breaks ? 1500 : [220, 300, 380][k]}
+    );
+  }
+  // The moment of contact: the cut, the sound, and everything holds still. Then the table feels it.
+  async function land(r, e, d, k, c) {
+    const stop = HEFT[k].stop;
+    FX.strike(r, d, k, c, stop / 1000);
+    thud(k);
+    if (e && !calm)
+      e.querySelector('.flip').animate(
+        [{filter: 'brightness(2.6) saturate(.3)'}, {filter: 'brightness(2) saturate(.6)', offset: 0.4}, {filter: 'none'}],
+        {
+          duration: stop + 160
+        }
+      );
+    if (!calm) await wait(stop);
+    push(zone, d, HEFT[k].push);
+  }
+  // A unit destroyed in battle falls apart along the cut.
+  function cleave(e, {d, k}) {
+    const src = e.querySelector('.fc')?.src;
+    if (calm || !src) return;
+    const r = rect(e),
+      st = e.d.up || e.d.fd ? 0 : e.d.st,
+      rot = ([0, 45, 90][st] || 0) + spin(d, k),
+      h = e.offsetWidth * (st === 1 ? 0.88 : 1),
+      w = h / 1.4,
+      a = d.cut - (rot * Math.PI) / 180,
+      side = p => p[1] * Math.cos(a) - p[0] * Math.sin(a),
+      box = [
+        [-w / 2, -h / 2],
+        [w / 2, -h / 2],
+        [w / 2, h / 2],
+        [-w / 2, h / 2]
+      ],
+      far = h * [0.3, 0.42, 0.58][k];
+    for (const m of [1, -1]) {
+      const half = [];
+      box.forEach((p, i) => {
+        const q = box[(i + 1) % 4],
+          u = side(p) * m,
+          v = side(q) * m;
+        if (u >= 0) half.push(p);
+        if (u * v < 0) half.push([p[0] + ((q[0] - p[0]) * u) / (u - v), p[1] + ((q[1] - p[1]) * u) / (u - v)]);
+      });
+      const g = document.createElement('img'),
+        go = n =>
+          `translate(-50%,-50%) translate(${(Math.cos(d.cut) * m * 0.7 - Math.sin(d.cut) * m * 0.6 + d.x * 0.5) * n}px,${(Math.sin(d.cut) * m * 0.7 + Math.cos(d.cut) * m * 0.6 + d.y * 0.5) * n}px) rotate(${rot + (m * 26 * n) / h}deg)`;
+      g.className = 'shd';
+      g.src = src;
+      g.style.cssText = `left:${r.x}px;top:${r.y}px;width:${w}px;clip-path:polygon(${half.map(p => `${(p[0] + w / 2).toFixed(1)}px ${(p[1] + h / 2).toFixed(1)}px`).join()})`;
+      fx.append(g);
+      g.animate(
+        [
+          {transform: go(0), opacity: 1, filter: 'brightness(2.2)', easing: 'cubic-bezier(.1,.7,.3,1)'},
+          {transform: go(far * 0.75), opacity: 1, filter: 'brightness(1.1)', offset: 0.45},
+          {transform: go(far), opacity: 0, filter: 'brightness(.5)'}
+        ],
+        {duration: 560, fill: 'both'}
+      ).onfinish = () => g.remove();
+    }
+  }
+  // The HP that was just lost: it flashes white in the bar, then drains away.
+  function drain(P, was, now) {
+    if (calm) return;
+    P.querySelectorAll('.hp i').forEach((s, i) => {
+      const lo = i ? LIMITS[i - 1] : 0,
+        part = n => Math.max(0, Math.min(100, ((n - lo) / ((LIMITS[i] || 400) - lo)) * 100)),
+        a = part(now),
+        b = part(was);
+      if (b <= a) return;
+      const l = document.createElement('u');
+      l.className = 'lost';
+      l.style.left = a + '%';
+      l.style.width = b - a + '%';
+      s.append(l);
+      s.animate([{opacity: 1}, {opacity: 1, offset: 0.8}, {opacity: getComputedStyle(s).opacity}], {duration: 560});
+      l.animate(
+        [
+          {transform: 'scaleX(1)', background: '#fff'},
+          {transform: 'scaleX(1)', background: '#fff', offset: 0.35, easing: 'ease-in'},
+          {transform: 'scaleX(0)', background: '#ff8f7a'}
+        ],
+        {duration: 520, fill: 'both'}
+      ).onfinish = () => l.remove();
+    });
   }
   const HUE = {ST: '#ff5a5a', GU: '#ffcf3f', EN: '#ff6fb5', UM: '#3fdbe8', RI: '#4fe0b0', CE: '#e9d2ff', TK: '#b99bff'};
   const title = (t, s = '') => {
@@ -1079,9 +1234,16 @@
     hold = true;
     let ss = '',
       rift = false,
-      hurtAt = null;
+      hurtAt = null,
+      blow = null; // the attack that is being played: who, to whom, which way, how heavy
     const hp = [PG.p[0].hp, PG.p[1].hp],
-      doomed = new Set();
+      doomed = new Set(),
+      fall = x => {
+        hurtAt = boxOf(rect(x));
+        if (x.fell != null) cleave(x, x.cut);
+        else shards(x);
+        x.style.opacity = 0;
+      };
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
       if (r !== run) break;
@@ -1370,29 +1532,43 @@
         }
         await wait(hot ? 140 : 340);
       } else if (e.k === 'clash') {
-        if (x) {
-          const t = e.to ? E[e.to] : $('p' + (1 - e.p)),
-            a = rect(x),
+        const t = e.to ? E[e.to] : $('p' + (1 - e.p));
+        if (x && t) {
+          let z = null,
+            late = false; // a hidden unit turns over first and takes the blow after that
+          for (let j = i + 1; j < ev.length && ev[j].k !== 'clash' && !z; j++) {
+            if (ev[j].k === 'flip' && ev[j].uid === e.to) late = true;
+            if (e.to ? ev[j].k === 'hit' && ev[j].uid === e.to && !ev[j].src : ev[j].k === 'hp' && !ev[j].why) z = ev[j];
+          }
+          const a = rect(x),
             b = rect(t),
-            c = HUE[CARDS[x.d.id].c];
+            c = inkOf(x.d.id),
+            d = blowOf(a, b),
+            k = heft(Math.max(z?.n || 0, z?.broke ? x.d.a || 0 : 0)),
+            Q = HEFT[k],
+            far = Math.max(d.l * 0.4, d.l - a.h * (e.to ? 0.68 * Q.up : 0.5)), // it stops at the edge, so the struck card can be seen
+            dx = d.x * far,
+            dy = d.y * far,
+            tilt = (d.x < -0.2 ? 1 : -1) * Q.lean,
+            T = (p, q) => `${p}px ${q}px`,
+            home = {translate: '0 0', scale: 1, rotate: '0deg'},
+            there = {translate: T(dx, dy), scale: Q.up * 0.98, rotate: -tilt * 0.6 + 'deg'};
+          blow = {to: e.to, by: e.uid, d, k, c, late};
           hurtAt = e.to ? boxOf(b) : null;
           if (e.past) {
             call('Past the blockers', '#ffffff');
             play('fxsneak');
           }
-          if (!calm && t) {
+          if (!calm) {
             x.style.zIndex = 20;
-            const dx = (b.x - a.x) * 0.8,
-              dy = (b.y - a.y) * 0.8,
-              T = (p, q) => `${p}px ${q}px`;
             if (e.past) {
               const s = a.x < innerWidth / 2 ? -1 : 1,
                 w = Math.min(innerWidth * 0.3, 150),
                 K_ = [
-                  {translate: '0 0', scale: 1},
-                  {translate: T(-s * 24, -dy * 0.06), scale: 1.08, offset: 0.18},
-                  {translate: T(s * w, dy * 0.45), scale: 0.92, offset: 0.6},
-                  {translate: T(dx, dy), scale: 1.1}
+                  home,
+                  {translate: T(-s * 24, -dy * 0.06), scale: 1.08, rotate: '0deg', offset: 0.18},
+                  {translate: T(s * w, dy * 0.45), scale: 0.92, rotate: '0deg', offset: 0.6},
+                  there
                 ],
                 o = {duration: 330, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'forwards'};
               for (const k of [1, 2, 3]) {
@@ -1405,37 +1581,14 @@
               }
               await done(x.animate(K_, o));
             } else {
-              await done(
-                x.animate(
-                  [
-                    {translate: '0 0', scale: 1},
-                    {translate: T(-dx * 0.12, -dy * 0.12), scale: 1.16}
-                  ],
-                  {duration: 200, easing: 'ease-out', fill: 'forwards'}
-                )
-              );
-              await done(
-                x.animate(
-                  [
-                    {translate: T(-dx * 0.12, -dy * 0.12), scale: 1.16},
-                    {translate: T(dx, dy), scale: 1.1}
-                  ],
-                  {duration: 130, easing: 'ease-in', fill: 'forwards'}
-                )
-              );
+              const lean = {translate: T(-d.x * a.h * Q.back, -d.y * a.h * Q.back), scale: Q.up, rotate: tilt + 'deg'};
+              await done(x.animate([home, lean], {duration: Q.wind, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards'}));
+              await done(x.animate([lean, there], {duration: Q.run, easing: 'cubic-bezier(.7,0,1,.7)', fill: 'forwards'}));
             }
-            sparks({x: b.x, y: b.y}, c, 18, 110);
-            rings({x: b.x, y: b.y}, '#fff', 1, 0.6);
-            shake(zone, 5);
-            done(
-              x.animate(
-                [
-                  {translate: T(dx, dy), scale: 1.1},
-                  {translate: '0 0', scale: 1}
-                ],
-                {duration: 260, easing: 'ease-out'}
-              )
-            ).then(() => (x.style.zIndex = ''));
+          }
+          if (!late) await land({x: b.x, y: b.y, w: a.h / 1.4, h: a.h}, e.to ? t : null, d, k, c);
+          if (!calm) {
+            done(x.animate([there, home], {duration: 260, easing: 'cubic-bezier(.3,0,.2,1)'})).then(() => (x.style.zIndex = ''));
             x.getAnimations().forEach(a => a.effect.getTiming().fill === 'forwards' && a.playState === 'finished' && a.cancel());
           }
         }
@@ -1493,9 +1646,30 @@
           play('fxhit');
           all.forEach(z => (z.fly = FX.hit(z.src.uid === z.uid ? null : from, boxOf(rect(E[z.uid])), z.n)));
         }
+        // from an attack: first the struck unit, then the one that gets hit back
+        const by = !e.src && blow && x && (e.uid === blow.to ? 1 : e.uid === blow.by ? 2 : 0);
         if (e.fly) await e.fly;
-        else play(e.n >= 100 ? 'big' : 'hit', e.n >= 100 ? 0.7 : 1);
-        if (x) {
+        else if (!by) play(e.n >= 100 ? 'big' : 'hit', e.n >= 100 ? 0.7 : 1);
+        if (by) {
+          const o = E[blow.to],
+            k = by === 1 ? blow.k : heft(e.n),
+            d = by === 1 ? blow.d : turned(blow.d),
+            c = by === 1 || !o ? blow.c : inkOf(o.d.id),
+            dies = ev.slice(i).some(z => z.k === 'die' && z.uid === e.uid && z.why === 'die');
+          if (by === 1 && blow.late) await land(boxOf(rect(x)), x, d, k, c);
+          if (by === 2) {
+            const r = rect(x);
+            push(o, d, r.h * 0.16);
+            FX.strike(boxOf(r), d, k, c);
+            thud(k, 0.85);
+          }
+          x.cut = {d, k};
+          x.d.h -= e.n;
+          dress(x, {});
+          knock(x, d, k, dies);
+          const tag = floatAt(x, e.n, null, HEFT[k].num);
+          if (by === 1) blow.tag = tag;
+        } else if (x) {
           x.d.h -= e.n;
           dress(x, {});
           shake(x, 7);
@@ -1506,6 +1680,17 @@
             });
         }
         await wait(e.fly && ev[i + 1]?.fly ? 90 : e.fly ? 300 : 230);
+        // after the last blow of the fight, whoever lost breaks at once
+        if (by && !(ev[i + 1]?.k === 'hit' && ev[i + 1].uid === blow.by && !ev[i + 1].src))
+          for (const id of [blow.by, blow.to]) {
+            const y = id && E[id];
+            if (!y || y.fell != null || !y.cut || !ev.slice(i).some(z => z.k === 'die' && z.uid === id && z.why === 'die')) continue;
+            y.fell = i;
+            play('shatter', 0.6, [1, 0.88, 0.76][y.cut.k]);
+            heat = Math.max(heat, 0.35);
+            hotP = 1 - y.d.p;
+            fall(y);
+          }
       }
       // Destroy: two cuts first, then it breaks
       else if (e.k === 'doom') {
@@ -1521,13 +1706,13 @@
         if (x) {
           if (x.gone || (x.d.fd && e.why === 'grave')) drop(e.uid);
           else if (e.why === 'die') {
-            if (!doomed.has(e.uid)) play('shatter', 0.75);
-            heat = Math.max(heat, 0.35);
-            hotP = 1 - e.p;
-            hurtAt = boxOf(rect(x));
-            shards(x);
-            x.style.opacity = 0;
-            await wait(260);
+            if (x.fell == null) {
+              if (!doomed.has(e.uid)) play('shatter', 0.75);
+              heat = Math.max(heat, 0.35);
+              hotP = 1 - e.p;
+              fall(x);
+              await wait(260);
+            } else if (!ev.slice(x.fell, i).some(z => ['note', 'hp', 'die'].includes(z.k))) await wait(260);
             drop(e.uid);
             layout();
           } else {
@@ -1708,29 +1893,48 @@
           play('fxburn');
           await FX.burn(srcAt(e) || mid(), hpAt(e.p), e.n);
         } else if (e.why === 'Extra') {
+          // the card is already broken, so the blow can be seen going on to its owner
+          if (!calm && ev[i - 1]?.k === 'hit') await wait(90);
+          blow?.tag?.getAnimations().forEach(a => (a.playbackRate *= 3));
           call('Extra damage goes through', '#ff9fc8');
           play('fxpierce');
-          await FX.pierce(hurtAt || mid(), hpAt(e.p));
+          await FX.pierce(hurtAt || mid(), hpAt(e.p), blow?.c, heft(e.n));
         }
+        // how heavy it lands, and which way
+        const straight = !e.why && blow && !blow.to,
+          k = straight ? blow.k : heft(e.n),
+          d = straight ? blow.d : blowOf(hurtAt || mid(), hpAt(e.p)),
+          was = hp[e.p];
         hp[e.p] -= e.n;
         if (e.broke) {
-          play('big');
+          play('big', straight ? 0.75 : 1); // the blow itself was heard a moment ago
           play('shatter');
           hush(0.3, 1.4);
-        } else if (!hot && e.why !== 'Extra') play('hurt');
+        } else if (!hot && e.why !== 'Extra') play('hurt', 0.45, [1, 0.9, 0.8][k]);
         P.innerHTML = who(e.p, hp[e.p]) + (e.p ? '' : $('rift')?.outerHTML || '');
-        shake(P, 8);
-        if (!hot) sparks(b, '#ff8f7a', 14, 120);
-        floatAt(P, '−' + e.n);
+        drain(P, was, hp[e.p]);
+        if (hot) shake(P, 8);
+        else push(P, d, [7, 12, 18][k]);
+        if (e.why === 'Extra') {
+          const r = hpAt(e.p);
+          FX.strike({x: r.x, y: r.y, w: 60, h: [84, 100, 120][k]}, d, Math.min(k, 1), blow?.c || '#ff5fa8');
+          thud(Math.min(k, 1), 0.7);
+        }
+        // the number and the breaking shield stand next to the panel, so the bar can be read
+        const m = HEFT[e.broke ? 2 : k].num,
+          s = Math.min(190, innerHeight * 0.3),
+          by = q => ({x: b.x, y: b.y + (e.p ? 1 : -1) * (b.h / 2 + q)}),
+          at = by(e.broke ? s * 0.55 : e.p ? m * 0.7 : m * 0.55);
+        floatAt(at, '−' + e.n, null, m);
         if (e.broke) {
+          FX.crest(at, s, '#ffcf3f', d.cut);
           shake($('board'), 10);
-          rings(b, '#ffd25e', 3, 1.3);
-          sparks(b, '#ffd25e', 30, 220);
-          flash(e.p ? HOUSE[house[0]][0] : '#ff4f6a', 0.38, 420);
-          bitsFrom(BIT[house[1 - e.p]], HOUSE[house[1 - e.p]], 30, {x: b.x, y: b.y, v: 560, life: 1.7});
+          rings(b, '#ffd25e', 1, 1.5);
+          flash(e.p ? HOUSE[house[0]][0] : '#ff4f6a', 0.26, 420);
+          bitsFrom(BIT[house[1 - e.p]], HOUSE[house[1 - e.p]], 18, {x: b.x, y: b.y, v: 560, life: 1.7});
           cheer(1 - e.p, 1, 'roar');
           call(
-            e.left === 2 ? `${e.p ? 'Rival’s' : 'Your'} shield breaks` : `${e.p ? 'Rival’s' : 'Your'} shield breaks: draw 1`,
+            e.left ? `${e.p ? 'Rival’s' : 'Your'} first shield breaks` : `${e.p ? 'Rival’s' : 'Your'} last shield breaks: draw 2`,
             e.p ? col.gold : col.bad
           );
         }
@@ -2613,6 +2817,7 @@
     [/\bSilenced?\b/, 'Silence', 'Switches off a card’s effects.'],
     [/\bto Sleep\b/, 'Sleep', 'It stays in Guard and can’t attack until it wakes up.'],
     [/When Rift Summon/, 'Rift Summon', 'Bringing a card out of your Rift deck.'],
+    [/extra damage/, 'Extra damage', 'What is left of a hit after it destroys a unit. This card sends it through Guard and tokens too.'],
     [/extra summon/, 'Extra summon', 'It doesn’t use up your one Normal Summon for the turn.'],
     [/past blockers/, 'Past blockers', 'It can attack the rival directly even if units are in the way.'],
     [/When Normal Summoned/, 'Normal Summon', 'The one unit you can play from your hand each turn.']
@@ -2880,7 +3085,7 @@
         y = i.y && find(i.y);
       if (!x) return a.text;
       const v = preview(G, x.uid, y?.uid || null);
-      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? ', enough to destroy it' : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.`;
+      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? `, enough to destroy it${v.wins ? ' and win' : v.shield ? ' and break a shield' : v.foe ? `. ${v.foe} extra damage goes through` : ''}` : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.`;
     };
     if (a.kind === 'trap' || a.kind === 'cover') {
       const t = a.kind === 'trap';
@@ -3286,18 +3491,18 @@
     title('');
     $('ban').hidden = $('turn').hidden = true;
     screen('menu');
-    $('resume').hidden = store.get('save', null)?.v !== SAVE;
+    $('resume').hidden = carry(store.get('save', null))?.v !== SAVE;
     const r = store.get('rec', {w: 0, l: 0});
     $('rec').textContent = r.w + r.l ? `Your record: ${r.w} won, ${r.l} lost` : '';
   }
 
   const RULES = `<h2>How to play</h2><div class="rules">
-<div><h3>Goal</h3><p>Break your rival’s three shields, then take their last 100 HP.</p></div>
-<div><h3>Shields</h3><p>Each shield is 100 HP. When one breaks, its owner can’t lose any more HP that turn. The <b>first</b> opens your Rift. The <b>second</b> and <b>third</b> each draw you a card. Your last 100 HP has no protection, so one big turn can finish it.</p></div>
+<div><h3>Goal</h3><p>Take your rival’s 400 HP. Two shields stand in the way.</p></div>
+<div><h3>Shields</h3><p>Your <b>first shield</b> breaks at 320 HP and opens your Rift. It doesn’t stop the attacks. Your <b>last shield</b> breaks at 80 HP. It stops the hit, you draw 2 cards, and you can’t lose any more HP that turn. After that nothing protects you.</p></div>
 <div><h3>Your turn</h3><p>Draw 2 cards. Play cards, battle, then play more cards. Each turn you get one Normal Summon and can set up to two Umbrals. Two-star units cost one of your units. Extra summons, the ones that come from card effects, have no limit. You can also play as many Rites as you like, even several copies of the same one, unless a card says “Once per turn”. Summon effects and “when destroyed” effects work once per turn per card name. Damage stays on a unit until it leaves the field. If you can’t draw, you lose.</p></div>
 <div><h3>The board</h3><p>The front row is your <b>unit zone</b>, with five spaces. The row behind it is your <b>Rite zone</b>, also with five. Hidden Umbrals and Continuous Rites live there. Nothing in the Rite zone can be attacked.</p></div>
 <div><h3>Positions</h3><div>${posIcon(0)}<p><b>Strike, standing straight.</b> Attacks at full power but can’t block direct attacks.</p></div><div>${posIcon(1)}<p><b>Balance, diagonal.</b> Attacks at half power and blocks direct attacks.</p></div><div>${posIcon(2)}<p><b>Guard, sideways.</b> Can’t attack. It blocks direct attacks, takes half damage and hits back with its full ATK, even if it’s destroyed. It’s the only position that hits back.</p></div><p>A unit’s type decides its position: <b>Strikers</b> stand in Strike, <b>Enchanters</b> and tokens in Balance, <b>Guardians</b> and Umbrals in Guard. You pick a position for a <b>Rift card</b> when you summon it, and it keeps that one. Only card effects can switch a unit, and it goes back at the end of the turn unless the card says otherwise. Halved numbers round up to the next 10.</p></div>
-<div><h3>Attacking</h3><p>Attacking never costs you HP, though a unit in Guard can destroy your attacker when it hits back. Destroying a unit doesn’t hurt your rival either. To take their HP, attack them directly or Burn them. You can attack directly if none of their units is in Balance or Guard. Some units can sneak past blockers.</p></div>
+<div><h3>Attacking</h3><p>When you destroy a unit, the <b>extra damage</b> hits your rival’s HP: 100 ATK against 40 HP costs them 60. Units in Guard and tokens soak it all up. Your own HP is safe when you attack, though a unit in Guard can destroy your attacker when it hits back. You can also attack your rival directly or Burn them. You can attack directly if none of their units is in Balance or Guard. Some units can sneak past blockers.</p></div>
 <div><h3>The order things happen</h3><p>A unit always lands and locks into place first. Then your rival can answer with a hidden Umbral. Only after that does the unit’s own effect go off. A card finishes everything it says before the next effect starts, so units it brought out wait their turn.</p></div>
 <div><h3>Chains</h3><p>An answer can be answered. When an Umbral triggers, the other player may answer it with <b>News Anchor Eunbi</b>, and that answer can be answered too. When nobody adds another card, the chain goes off from the last card back to the first. So if your rival stops your attack and you Silence that card, your attack goes through. You need to have set yours on an earlier turn.</p></div>
 <div><h3>Four words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit, and then nothing more hurts them that turn. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p></div>
@@ -3308,7 +3513,7 @@
 <div><h3>Discard pile</h3><p>Some cards work from your discard pile. Tap the pile to look through it. Cards removed from it are gone for the rest of the game.</p></div>
 <div><h3>The Rift</h3><p>Your Rift deck sits beside your main deck. Once your Rift is open, you can give up the units a Rift card asks for and bring it out, once per turn. Umbrals that answer a summon can answer a Rift Summon too.</p></div>
 <div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom are the strongest Rift cards, and the hardest to call. Each costs one of her Rift cards plus two more of her units. The two can be Rift cards too, but not tokens. Each card also prints a <b>weak spot</b>. If it’s true at the end of its owner’s turn, the card is destroyed, even if it’s Silenced.</p></div>
-<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>Every card is free to play with from the start. Packs are for collecting: foils and rare versions you pull show up on your cards in matches. A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.</p></div><div><h3>Story</h3><p>Seven short chapters. The first three teach you the game, with cards picked for you. After that, you bring any crew you like. Finishing a chapter for the first time earns a pack, and the last one earns a Lost Master.</p></div><div><h3>Decks</h3><p>At least 60 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
+<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>Every card is free to play with from the start. Packs are for collecting: foils and rare versions you pull show up on your cards in matches. A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.</p></div><div><h3>Story</h3><p>Seven short chapters. The first three teach you the game, with cards picked for you. After that, you bring any crew you like. Finishing a chapter for the first time earns a pack, and the last one earns a Lost Master.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
   const FULLA = typeof FULLART === 'undefined' ? [] : FULLART,
     rarOf = id => RARITY[id] || 1;
   $('cast').onclick = async () => {
@@ -4350,7 +4555,7 @@
     LESSONS = [
       {
         about: 'the basics: units, attacks, shields and Rites',
-        hp: [400, 3, 200, 1],
+        hp: [400, 2, 200, 1],
         hand: ['PIKE_k', 'CONC', 'CROSS'],
         draw: {1: ['SORI_k'], 3: ['COUR_k', 'PASS'], 5: ['READ_k', 'CHECK']},
         fhand: ['PIKE_f', 'COUR_f', 'CRY', 'TORCH'],
@@ -4358,14 +4563,15 @@
         got: [
           'You get one Normal Summon each turn.',
           'Destroy whatever is blocking, then attack your rival directly.',
-          'When a shield breaks, its owner’s HP is safe until the turn ends.',
+          'Extra damage hits your rival’s HP, unless the unit is a token or in Guard.',
+          'The last shield stops the hit. Its owner draws 2 cards, and their HP is safe until the turn ends.',
           'Rites are the white cards. Play as many as you like.'
         ],
         steps: [
           {who: 'CHIM_k', say: 'Welcome to your first battle! I’ll show you every step. Ready?', next: 1},
           {
             who: 'CHIM_k',
-            say: 'This is your rival. Break their shields, then take their last 100 HP. A full match has three shields. Tonight they only have one left.',
+            say: 'This is your rival. In a full match they start with 400 HP and two shields. Tonight they only have 200 HP and one shield left.',
             at: () => $('p1'),
             next: 1
           },
@@ -4393,18 +4599,25 @@
             say2: 'It gives one of your units 80 ATK this turn. Play it.',
             do: ['rite', 'CONC']
           },
-          {who: 'PIKE_k', say: 'Give it to me!', do: ['pick', 'PIKE_k']},
+          {who: 'COUR_k', say: 'Give it to me!', do: ['pick', 'COUR_k']},
           {who: 'CHIM_k', say: 'Now go to battle.', do: ['battle']},
           {who: 'PIKE_k', say: 'Tap me first.', say2: 'Now tap their unit.', do: ['attack', 'PIKE_k', 'PIKE_f']},
           {
             who: 'PIKE_k',
-            say: 'Got one! A Striker attacks again after destroying a unit, once per turn. Tap me.',
+            say: 'Got one! I hit for 60 and it only had 40 HP. The other 20 is extra damage, and it hits your rival.',
+            at: () => $('p1'),
+            next: 1
+          },
+          {
+            who: 'PIKE_k',
+            say: 'A Striker attacks again after destroying a unit, once per turn. Tap me.',
             say2: 'Nothing is blocking now. Tap your rival’s HP to attack directly.',
             do: ['attack', 'PIKE_k', null]
           },
+          {who: 'COUR_k', say: 'My turn, with 120 ATK! Tap me.', say2: 'Straight at them. Tap their HP.', do: ['attack', 'COUR_k', null]},
           {
             who: 'CHIM_k',
-            say: 'You broke their shield! After that their HP is safe until the turn ends, so more attacks won’t help.',
+            say: 'You broke their last shield! It stops the hit, and their HP is safe until the turn ends. They also draw 2 cards.',
             at: () => $('p1'),
             next: 1
           },
@@ -4424,14 +4637,14 @@
           },
           {
             who: 'CHIM_k',
-            say: 'They have 100 HP left and no shield. Destroy the plushie, then attack directly until they’re out. You can do this one alone!',
+            say: 'They have 80 HP left and no shield. The plushie is a token, so it soaks up a whole hit. Destroy it first, then attack directly until they’re out. You can do this one alone!',
             free: 1
           }
         ]
       },
       {
         about: 'how to defend: Guardians, Umbrals and Enchanters',
-        hp: [400, 3, 200, 1],
+        hp: [400, 2, 200, 1],
         hand: ['KEEP_g', 'SORI_k', 'CROSS'],
         draw: {1: ['SMASH'], 3: ['PIKE_k', 'CONC'], 5: ['CHECK', 'PASS']},
         fhand: ['BROOD_b', 'GATE_b', 'CIND_b', 'PLAY'],
@@ -4520,14 +4733,14 @@
           {who: 'PIKE_k', say: 'Send her home.', do: ['pick', 'GATE_b']},
           {
             who: 'CHIM_k',
-            say: 'The way is clear, and they have 100 HP left. Go to battle, use me to boost Hana, and attack directly with her!',
+            say: 'The way is clear, and they have 80 HP left. Go to battle, use me to boost Hana, and attack directly with her!',
             free: 1
           }
         ]
       },
       {
         about: 'the Rift, the discard pile and chains',
-        hp: [320, 3, 200, 1],
+        hp: [360, 2, 200, 1],
         hand: ['PIKE_k', 'READ_k', 'CIND_g'],
         draw: {1: ['ASH'], 3: ['BROOD_k', 'PASS'], 5: ['CHECK', 'STITCH']},
         fhand: ['PIKE_g', 'KEEP_g', 'DOOR', 'CASES'],
@@ -4586,7 +4799,7 @@
           {who: 'TITAN_g', say: 'Her effect: discard a card, and she destroys one of my units. This one will do.', do: ['pick', 'ASH']},
           {who: 'TITAN_g', say: 'My side is empty. Go to battle.', do: ['battle']},
           {who: 'TITAN_g', say: 'Come on, then. Tap your leader.', say2: 'Attack me directly.', do: ['attack', 'CHIM_k', null]},
-          {who: 'TITAN_g', say: 'Better. My shield is gone. End your turn.', say2: 'Now end your turn.', do: ['end']},
+          {who: 'TITAN_g', say: 'Better. My last shield is gone. End your turn.', say2: 'Now end your turn.', do: ['end']},
           {who: 'TITAN_g', say: 'Now I hide something too.', watch: 'turn'},
           {who: 'TITAN_g', say: 'This is your discard pile. Everything you use up lands here, but it isn’t gone.', at: () => $('pile0'), next: 1},
           {
@@ -4605,7 +4818,7 @@
           },
           {
             who: 'TITAN_g',
-            say: 'My card did nothing, and your attack went through. One blocker is left, and I have 100 HP. Use your Enchanter to boost Hana, then finish the lesson.',
+            say: 'My card did nothing, and your attack went through. One blocker is left, and I have 80 HP. Use your Enchanter to boost Hana, then finish the lesson.',
             free: 1
           }
         ]
@@ -4904,7 +5117,7 @@
   }
   /* ---- crews on the menu, and the deck builder ---- */
   const PRE = Object.keys(DECKS),
-    SIZE = 60,
+    SIZE = 40, // the smallest deck. Bigger ones are fine
     RIFTS = 6,
     full = d => !!d && listLen(d) >= SIZE,
     listLen = d => (d.list ? d.list.length : SIZE);
@@ -4956,12 +5169,12 @@
     begin(d, o === 'any' ? ks[Math.floor(Math.random() * ks.length)] : o);
   };
   $('resume').onclick = () => {
-    const s = store.get('save', null);
+    const s = carry(store.get('save', null));
     if (s?.v === SAVE) load(s);
   };
   $('newdeck').onclick = async () => {
     const v = await sheet(
-      `<h2>Build a deck</h2><p>Pick at least 60 cards from any crew, up to 3 of each. Start from a copy of a crew, or from nothing.</p><div class="opts">${PRE.map(k => opt(k, `Start from ${DECKS[k].n}`, DECKS[k].plan, pic(DECKS[k].rifts[0]))).join('')}${opt('div', 'Start from Divine Girls', 'Skylark and Sleepover together, with all three divine cards ready to call.', pic('DIVS_k'))}${opt('new', 'Start from nothing')}${closeBtn}</div>`
+      `<h2>Build a deck</h2><p>Pick at least 40 cards from any crew, up to 3 of each. Start from a copy of a crew, or from nothing.</p><div class="opts">${PRE.map(k => opt(k, `Start from ${DECKS[k].n}`, DECKS[k].plan, pic(DECKS[k].rifts[0]))).join('')}${opt('div', 'Start from Divine Girls', 'Skylark and Sleepover together, with all three divine cards ready to call.', pic('DIVS_k'))}${opt('new', 'Start from nothing')}${closeBtn}</div>`
     );
     if (!v) return;
     const id = 'u' + Date.now().toString(36),

@@ -656,16 +656,16 @@ window.CAST = {
     kite: "Flies over the road. Roses, bulls, ropes and ground slams can't reach it.",
     lantern: 'Heals the demons around it.',
     gold: 'Cracks open into two Red Masks.',
-    brolly: 'The umbrella blocks the first 10 hits. Fire burns it right away.',
-    scalper: 'Steals hype, not a soul, then runs for it. Catch it to get the hype back, and more.',
+    brolly: 'Blocks the first 10 hits. Fire burns the umbrella right away.',
+    scalper: 'Steals hype, not a soul. Catch it before it gets away to get the hype back, and more.',
     sneak: 'Hides in the dark. Fighters only see it up close. Light Stick Wave lights it up.',
-    mole: 'Digs under the road, where most attacks miss. Shaking the ground throws it out.',
+    mole: 'Digs under the road. Most attacks miss it there. Shaking the ground throws it out.',
     bell: 'Small hits bounce off its armor. Shock it first, or hit hard.',
-    hyper: 'Its megaphone makes every demon nearby run faster.',
+    hyper: 'Makes demons nearby run faster.',
     bus: "Can't be frozen, pushed or tricked. When it breaks, 8 demons jump out. Takes 15 souls.",
     ember: "Can't burn. Hates ice.",
     frost: "Can't freeze. Hates fire.",
-    doll: 'Sews itself back together. Fire stops that.'
+    doll: 'Sews itself back up. Fire stops that.'
   },
   // Where the head is in each detailed picture (evolution 1, 2, 3, demon, robot, god), for the portraits
   heads: {
@@ -783,7 +783,7 @@ window.CAST = {
         steps: ['{n} turns heads!', '{n} joins in!', '{n} finishes it!']
       }
     },
-    need: 'Put Rumi, Mira and Zoey in the crew together, or three Saja Boys.',
+    need: 'Put Rumi, Mira and Zoey in the crew, or three Saja Boys.',
     lines: {
       start: [
         ['sori', 'Mics on. Blades up.'],
@@ -832,11 +832,11 @@ window.CAST = {
   // the thing on each stage a player can tap
   props: {
     sign: ['Storm Drum', 'Lightning strikes every demon'],
-    cases: ['Road Cases', 'Four road cases roll up the road'],
+    cases: ['Road Cases', 'Four cases roll up the road'],
     mirror: ['Magic Mirror', 'Demons get dizzy and turn around'],
-    burger: ['Order Up', 'A giant burger falls on the biggest crowd'],
+    burger: ['Order Up', 'A giant burger falls on the demons'],
     pillow: ['Pillow Fort', 'Demons fall asleep'],
-    pyro: ['Fire Jets', 'Fire shoots up along the whole road']
+    pyro: ['Fire Jets', 'Fire shoots up along the road']
   },
 
   // Ten waves on each stage. After wave 60 the last stage repeats forever.
