@@ -5,55 +5,57 @@ const CREW = {k: 'Skylark', n: 'Nightglass', g: 'Tour Crew', f: 'Front Row', b: 
 // Archetypes. Every card's list is printed on the card, and effects that name an archetype look here.
 const LINEUP = {
   'Skylark':
-    'PIKE_k COUR_k SCOUT_k BROOD_k LANCE_k READ_k CIND_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k GREAT_k TRIO_k RAPS STITCH PASS PIN RESO ROOF',
-  'Nightglass': 'PIKE_n COUR_n SCOUT_n LANCE_n ARCH_n CIND_n NEED_n HOLL_n HARV_n GLASS_n THUN_n FIVE_n RAPS STEAL HALL WALLS SHARD',
-  'Tour Crew': 'PIKE_g COUR_g SENT_g ARCH_g KEEP_g GATE_g CIND_g HOLL_g TITAN_g PUPP_g ARIA_g CREW_g DOOR CASES VEST',
+    'PIKE_k COUR_k SCOUT_k BROOD_k LANCE_k READ_k CIND_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k GREAT_k TRIO_k RAPS STITCH PASS PIN RESO ROOF PATT_k SWAP_k KNIV_k',
+  'Nightglass':
+    'PIKE_n COUR_n SCOUT_n LANCE_n ARCH_n CIND_n NEED_n HOLL_n HARV_n GLASS_n THUN_n FIVE_n RAPS STEAL HALL WALLS SHARD BACK_n MIC_n DEAL',
+  'Tour Crew': 'PIKE_g COUR_g SENT_g ARCH_g KEEP_g GATE_g CIND_g HOLL_g TITAN_g PUPP_g ARIA_g CREW_g DOOR CASES VEST DRIL_g SLAM SUNL_g',
   'Front Row':
-    'PIKE_f COUR_f SCOUT_f BROOD_f CAPT_f LANCE_f CIND_f NEED_f SUN_f ROAR_f RIDE_f FULL_f TORCH CRY SHOW CHANT TOWEL SPARK_f WISP_f FLARE_f',
-  'Sleepover': 'PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b NAP CRIB HANDS BOOST PLAY',
-  'Night Shift': 'PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BURG_h MEAL SAUCE DINER HAT PEPPER',
+    'PIKE_f COUR_f SCOUT_f BROOD_f CAPT_f LANCE_f CIND_f NEED_f SUN_f ROAR_f RIDE_f FULL_f TORCH CRY SHOW CHANT TOWEL SPARK_f WISP_f FLARE_f COPY_f SURF_f VOICE',
+  'Sleepover': 'PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b NAP CRIB HANDS BOOST PLAY DRES_b BOO_b DARE',
+  'Night Shift':
+    'PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BURG_h MEAL SAUCE DINER HAT PEPPER FOOD_h BILL EYES_h',
   'Girl Group':
-    'PIKE_k COUR_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k TRIO_k RAPS PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b',
+    'PIKE_k COUR_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k TRIO_k RAPS PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b PATT_k SWAP_k KNIV_k DRES_b BOO_b',
   'Boy Group':
-    'PIKE_n SCOUT_n LANCE_n ARCH_n NEED_n GLASS_n FIVE_n RAPS PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h',
-  'Spirit Court': 'READ_k SCOUT_k GREAT_k HARV_n RIDE_f CROSS',
-  'Family Ties': 'BROOD_k COUR_n PIKE_g SENT_g HOLL_g ARIA_g',
-  'Strange Encounters': 'LANCE_k CIND_k CIND_n HOLL_n THUN_n COUR_g BATH ASH',
-  'On the Air': 'LANCE_f CIND_f NEED_f SUN_f CIND_g AIR CONC'
+    'PIKE_n SCOUT_n LANCE_n ARCH_n NEED_n GLASS_n FIVE_n RAPS PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BACK_n MIC_n FOOD_h EYES_h',
+  'Spirit Court': 'READ_k SCOUT_k GREAT_k HARV_n RIDE_f CROSS SUSS POT FOLK HONM',
+  'Family Ties': 'BROOD_k COUR_n PIKE_g SENT_g HOLL_g ARIA_g SUNL_g',
+  'Strange Encounters': 'LANCE_k CIND_k CIND_n HOLL_n THUN_n COUR_g BATH ASH AGENT',
+  'On the Air': 'LANCE_f CIND_f NEED_f SUN_f CIND_g AIR CONC MIX VOTE MUTE TRADE UNDER PHONES LINE'
 };
 // The character on each card, printed last in the archetype line
 const WHO = {
-  Sori: 'SORI_k DIVS_k CHIM_k TRIO_k BROOD_b GATE_b DREAM_b PILE_b',
-  Hana: 'PIKE_k DIVH_k MOON_k TRIO_k PIKE_b CIND_b ZOOM_b PILE_b',
-  Bom: 'COUR_k DIVB_k TRIO_k RAPS COUR_b HOLL_b WAIL_b PILE_b',
-  Piri: 'SCOUT_k',
+  Sori: 'SORI_k DIVS_k CHIM_k TRIO_k BROOD_b GATE_b DREAM_b PILE_b PATT_k BOO_b',
+  Hana: 'PIKE_k DIVH_k MOON_k TRIO_k PIKE_b CIND_b ZOOM_b PILE_b SWAP_k DRES_b',
+  Bom: 'COUR_k DIVB_k TRIO_k RAPS COUR_b HOLL_b WAIL_b PILE_b KNIV_k',
+  Piri: 'SCOUT_k SUSS FOLK',
   Ryeon: 'BROOD_k',
   Garam: 'LANCE_k BATH',
-  Dubu: 'READ_k GREAT_k RIDE_f',
+  Dubu: 'READ_k GREAT_k RIDE_f POT FOLK',
   Mul: 'CIND_k BATH',
   Taeon: 'LANCE_n GLASS_n FIVE_n LANCE_h CHEF_h RUSH_h',
   Roan: 'NEED_n FIVE_n NEED_h SKATE_h RUSH_h',
-  Geon: 'ARCH_n FIVE_n BROOD_h STACK_h RUSH_h',
-  Yul: 'SCOUT_n FIVE_n COUR_h CIND_h RUSH_h',
-  Niko: 'PIKE_n FIVE_n RAPS PIKE_h HOLL_h RUSH_h',
+  Geon: 'ARCH_n FIVE_n BROOD_h STACK_h RUSH_h BACK_n',
+  Yul: 'SCOUT_n FIVE_n COUR_h CIND_h RUSH_h EYES_h',
+  Niko: 'PIKE_n FIVE_n RAPS PIKE_h HOLL_h RUSH_h MIC_n FOOD_h',
   Dami: 'COUR_n',
   Biseul: 'CIND_n THUN_n BATH',
   Nabi: 'HOLL_n BATH',
   Muyeol: 'HARV_n',
-  Yeon: 'TITAN_g CREW_g',
+  Yeon: 'TITAN_g CREW_g DRIL_g SUNL_g',
   Daeho: 'KEEP_g CREW_g',
   Mok: 'ARCH_g CREW_g',
   Jun: 'GATE_g PUPP_g CREW_g',
-  Jia: 'PIKE_g',
+  Jia: 'PIKE_g SUNL_g',
   Mansu: 'COUR_g BATH',
   Okhui: 'SENT_g',
   Eunbi: 'CIND_g AIR',
-  Ara: 'HOLL_g ARIA_g',
+  Ara: 'HOLL_g ARIA_g SUNL_g',
   Dojin: 'CAPT_f ROAR_f FULL_f',
   Miso: 'BROOD_f FULL_f',
   Bora: 'COUR_f RIDE_f FULL_f',
-  Seul: 'PIKE_f FULL_f',
-  Kiho: 'SCOUT_f FULL_f',
+  Seul: 'PIKE_f FULL_f COPY_f',
+  Kiho: 'SCOUT_f FULL_f SURF_f',
   Nari: 'LANCE_f AIR',
   Pyo: 'CIND_f AIR',
   Taesu: 'NEED_f AIR',
@@ -200,7 +202,7 @@ const RAW = {
     0,
     10,
     10,
-    'When your rival attacks: deal 60 damage to every opposing unit in Strike.',
+    'While you control a Nightglass unit, when your rival attacks: deal 60 damage to every opposing unit in Strike.',
     'She serves thunderstorms in teacups. Ask for two sugars.'
   ],
   NEED_n: [
@@ -210,7 +212,7 @@ const RAW = {
     0,
     0,
     10,
-    'When your rival summons a unit: deal 60 damage to it. Remove this from your discard pile: deal 20 damage to an opposing unit.',
+    'While you control a Nightglass unit, when your rival summons a unit: deal 60 damage to it. Remove this from your discard pile: deal 20 damage to an opposing unit.',
     'His gold roses unfold when the person holding one tells the truth.'
   ],
   HOLL_n: [
@@ -483,8 +485,168 @@ const RAW = {
     0,
     0,
     10,
-    'When your rival attacks: deal damage to the attacker equal to its ATK. Remove this from your discard pile: Burn 40.',
+    'While you control a Night Shift unit, when your rival attacks: deal damage to the attacker equal to its ATK. Remove this from your discard pile: Burn 40.',
     'He was told not to touch the fryer. Twice.'
+  ],
+  PATT_k: [
+    'Sori',
+    'Half-demon singer',
+    'ST',
+    2,
+    90,
+    40,
+    'If your first shield is broken, you can summon this from your hand as an extra summon.',
+    'She spent years keeping her sleeves down. Tonight she tore them off.'
+  ],
+  SWAP_k: [
+    'Hana',
+    'Lead dancer',
+    'UM',
+    0,
+    40,
+    20,
+    'When your rival attacks a Skylark unit: return that unit to your hand. The attack hits this instead.',
+    'She counted the beat, took the spot and brought the blade.'
+  ],
+  BACK_n: [
+    'Geon',
+    'Lead dancer',
+    'ST',
+    1,
+    50,
+    20,
+    'At the start of your turn, if you control no units: summon this from your discard pile.',
+    'He lost three buttons on the way down. He kept the smile.'
+  ],
+  MIC_n: [
+    'Niko',
+    'Rapper',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival plays a Normal Rite: after its effect, add it to your hand.',
+    'Nice hook. It sounds better when he does it.'
+  ],
+  DRIL_g: [
+    'Yeon',
+    'Mentor and former singer',
+    'GU',
+    1,
+    30,
+    50,
+    'If you control a Guardian, you can summon this from your hand as an extra summon. Your Guardians hit back first.',
+    'Lesson one: be finished before they start.'
+  ],
+  COPY_f: [
+    'Seul',
+    'Dance cover artist',
+    'ST',
+    1,
+    30,
+    40,
+    'Gains the ATK of the opposing unit with the most ATK.',
+    'She learned your whole routine while you were showing off.'
+  ],
+  SURF_f: [
+    'Kiho',
+    'Concert vlogger',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival attacks: if you control 3 or more units, return the attacker to its owner’s hand.',
+    'Forty thousand views before he touched the exit.'
+  ],
+  DRES_b: [
+    'Hana',
+    'Borrowed the boss’s boots',
+    'ST',
+    1,
+    20,
+    30,
+    'Can attack past blockers. Once per turn: gain the ATK of an opposing unit in Guard this turn.',
+    'The sleeves drag on the floor. The attitude fits perfectly.'
+  ],
+  BOO_b: [
+    'Sori',
+    'Very scary ghost',
+    'UM',
+    0,
+    0,
+    10,
+    'When a unit with 100 or more ATK attacks one of your Sleepover units: return the attacker to its owner’s hand.',
+    'Everyone agreed not to mention the braid.'
+  ],
+  FOOD_h: [
+    'Niko',
+    'Started it',
+    'ST',
+    1,
+    40,
+    50,
+    'Once per turn: deal 40 damage to an opposing unit for each Burger token you control.',
+    'He says the burgers volunteered.'
+  ],
+  POT: [
+    'Dubu',
+    'Raccoon dog spirit',
+    'UM',
+    0,
+    10,
+    10,
+    'When your rival triggers an Umbral: Silence it, then destroy another card in their Rite zone.',
+    'He put it back. Mostly.'
+  ],
+  SUSS: [
+    'Piri',
+    'Kingfisher courier',
+    'ST',
+    1,
+    50,
+    20,
+    'When Normal Summoned: put a card from your rival’s Rite zone on top of their deck.',
+    'If it shines, it was his all along.'
+  ],
+  MIX: [
+    'Choreography Mix-Up',
+    'Choreographer',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival attacks directly: choose another unit they control. The attack hits it instead.',
+    'Left, right, turn, and… the other left.'
+  ],
+  MUTE: [
+    'Sound Engineer Hits Mute',
+    'Sound engineer',
+    'ST',
+    1,
+    60,
+    40,
+    'Once per turn, when your rival triggers an Umbral, you can Silence it.',
+    'She has one job, one button and no patience.'
+  ],
+  UNDER: [
+    'Last-Minute Understudy',
+    'Backup performer',
+    'ST',
+    2,
+    100,
+    50,
+    'If your rival controls a unit and you control none, you can summon this from your hand as an extra summon.',
+    'She learned every part by watching from the wings.'
+  ],
+  AGENT: [
+    'Pushy Talent Scout',
+    'Agent with too many contracts',
+    'UM',
+    0,
+    10,
+    10,
+    'When your rival triggers an Umbral: Silence it and take control of it.',
+    'Sign here, here and here. Welcome to the family.'
   ]
 };
 // Every white card is a Rite, in four kinds: Normal Rites are used once; Stage, Continuous and Equip Rites stay on the field.
@@ -529,7 +691,17 @@ const RITES = {
   SAUCE: ['Secret Sauce', 'Whenever you Burn your rival: Burn 10 more.', 'cont'],
   HAT: ['Paper Hat', 'The unit gains 40 HP. While you control 3 or more Night Shift cards, Burn 30 at the start of your turn.', 'equip'],
   VEST: ['Crew Vest', 'The unit gains 40 HP, stays in Guard and counts as a Guardian.', 'equip'],
-  TOWEL: ['Concert Towel', 'The unit gains 30 ATK. When it’s destroyed: summon a 10/10 Light Stick token.', 'equip']
+  TOWEL: ['Concert Towel', 'The unit gains 30 ATK. When it’s destroyed: summon a 10/10 Light Stick token.', 'equip'],
+  DEAL: ['Taeon’s Bargain', 'Lose 80 HP: set two different Nightglass Umbrals from your discard pile.'],
+  SLAM: ['The Wall Walks', 'This turn, one of your Tour Crew Guardians switches to Strike and gains ATK equal to its remaining HP.'],
+  VOICE: ['One Voice', 'This turn, one of your units switches to Strike and gains the ATK of all your other units.'],
+  DARE: ['Truth or Dare', 'Your rival chooses: you draw 2 cards, or their unit with the most ATK goes to Sleep until the end of their next turn.'],
+  BILL: ['The Bill, Please', 'Once per turn: Burn as much HP as you lost on your rival’s last turn, up to 100.'],
+  VOTE: ['Voted Off', 'If you have less HP than your rival: destroy the opposing unit with the most ATK.'],
+  TRADE: ['Photocard Trade', 'Each player chooses one of their units (not a token). Those two units switch sides.'],
+  HONM: ['Honmoon Over Seoul', 'While your first shield is broken, your units gain 30 ATK.', 1],
+  LINE: ['Standby Line', 'At the start of your turn, if your rival controls more units than you: summon a 10/10 Light Stick token.', 'cont'],
+  PHONES: ['Noise-Canceling Headphones', 'The unit gains 30 ATK. Umbrals can’t trigger when it attacks.', 'equip']
 };
 // Rift deck. id: name, kind, ATK, HP, text, cost, line. Costs: '^Name' (a Rift card of that character), a class, 'any' (not a token), 'unit' (anything), '@k' (any Skylark card), '~Name' (any card with that character)
 const CEL = {
@@ -802,6 +974,42 @@ const CEL = {
     'Can attack twice each turn.',
     ['ST', 'ST'],
     'She keeps the beat. He steals the last word. Repeat.'
+  ],
+  KNIV_k: [
+    'Bom',
+    'Powered-up Bom',
+    130,
+    110,
+    'When Rift Summoned: deal 30 damage to an opposing unit, three times.',
+    ['~Bom', 'any'],
+    'One for the beat, one for the rhyme, one because she had one left.'
+  ],
+  SUNL_g: [
+    'First Trio Reunion',
+    'Group: Yeon, Ara and Jia',
+    130,
+    140,
+    'When Rift Summoned and at the start of your turn: remove all damage from your units.',
+    ['~Family Ties', 'any'],
+    'The tape had room for one more song.'
+  ],
+  EYES_h: [
+    'Yul',
+    'Powered-up Yul',
+    40,
+    160,
+    'When Rift Summoned: switch all opposing units to Strike until the end of your rival’s next turn, then Burn 20 for each of them.',
+    ['~Yul', 'any'],
+    'Three customers dropped their trays. One dropped a sword.'
+  ],
+  FOLK: [
+    'Tiger and Magpie',
+    'Duo: Dubu and Piri',
+    130,
+    120,
+    'When Rift Summoned: Silence an opposing unit.',
+    ['any', 'any'],
+    'An old painting, two old friends, one very old argument.'
   ]
 };
 const TOKENS = {SPARK_f: ['Plush Dubu', 20], WISP_f: ['Light Stick', 10], FLARE_f: ['Fan Flag', 30], BURG_h: ['Burger', 0, 20]};
@@ -895,7 +1103,21 @@ const TITLE = {
   CHEF_h: 'Head Chef Taeon',
   SKATE_h: 'Roller Skate Roan',
   STACK_h: 'Triple Stack Geon',
-  RUSH_h: 'Night Shift Rush Hour'
+  RUSH_h: 'Night Shift Rush Hour',
+  PATT_k: 'Sori Shows Her Stripes',
+  SWAP_k: 'Hana Cuts In',
+  KNIV_k: 'Knife Storm Bom',
+  BACK_n: 'Geon Gets Back Up',
+  MIC_n: 'Niko Sings It Too',
+  DRIL_g: 'Yeon Strikes First',
+  COPY_f: 'Seul’s Perfect Copy',
+  SURF_f: 'Kiho’s Crowd Surf',
+  DRES_b: 'Dress-Up Hana',
+  BOO_b: 'Blanket Ghost Sori',
+  FOOD_h: 'Food Fight Niko',
+  EYES_h: 'Bangs Up Yul',
+  POT: 'Dubu Knocks It Over',
+  SUSS: 'Magpie Thief Piri'
 };
 for (const id in CARDS) {
   const has = o => Object.keys(o).filter(a => o[a].split(' ').includes(id));
@@ -1069,6 +1291,7 @@ const cq = q => ({
   set: q.set,
   rs: q.rs,
   bd: q.bd,
+  lost: q.lost || 0,
   used: q.used,
   done: q.done
 });
@@ -1102,10 +1325,10 @@ const hasC = (q, id) => q.m.some(u => u.ct && u.id === id),
     return n;
   },
   traps = q => q.m.filter(u => u.fd);
-const EQ = {PIN: 30, SHARD: 20, TOWEL: 30};
+const EQ = {PIN: 30, SHARD: 20, TOWEL: 30, PHONES: 30};
 // Crawlers can attack directly past blockers.
 const sleeps = id => inA(id, 'b') && CARDS[id].a != null,
-  CRAWL = {PIKE_b: 1, COUR_b: 1, ZOOM_b: 1},
+  CRAWL = {PIKE_b: 1, COUR_b: 1, ZOOM_b: 1, DRES_b: 1},
   crawls = u => !!CRAWL[u.id] && !u.neg,
   MULTI = {RAPS: 2, ZOOM_b: 3};
 const nap = (s, u, till = s.t + 1) => {
@@ -1124,6 +1347,7 @@ function atkOf(s, u) {
     if (n && q.f.filter(w => !w.fd && sleeps(w.id)).length > 2) a += 20 * n;
   }
   if (isTk(u)) a += 10 * countC(q, 'CHANT');
+  if (q.stage === 'HONM' && q.nb < SHIELDS) a += 30;
   if (!u.neg) {
     if (id === 'PIKE_f') a += 10 * (q.f.length - 1);
     else if (id === 'FULL_f') a += 20 * (q.f.length - 1);
@@ -1131,6 +1355,11 @@ function atkOf(s, u) {
     else if (id === 'PIKE_g') {
       if (q.f.some(w => w !== u && !w.fd && w.st === 2)) a += 30;
     } else if (id === 'GATE_g' && u.st === 0) a += 60;
+    else if (id === 'COPY_f') {
+      let m = 0; // two copies facing each other leave each other out
+      for (const w of s.p[1 - u.p].f) if (!w.fd && w.id !== 'COPY_f') m = Math.max(m, atkOf(s, w));
+      a += m;
+    }
   }
   for (const w of q.f) if (w.id === 'CAPT_f' && w !== u && live(w)) a += 20;
   return a;
@@ -1188,6 +1417,7 @@ function newGame(d0, d1, first, seed) {
       set: 0,
       rs: 0,
       bd: 0,
+      lost: 0, // HP lost during the rival’s last turn
       used: {},
       done: {}
     });
@@ -1266,18 +1496,18 @@ const token = (s, p, id, n, st) => {
   for (let i = 0; i < n; i++) r.push(put(s, p, id, st));
   return r.filter(Boolean);
 };
-// Takes a unit off the field. to: 'grave', 'hand' or 'die' (destroyed, so "when destroyed" effects happen)
+// Takes a card off the field. to: 'grave', 'hand', 'deck' (on top) or 'die' (destroyed, so "when destroyed" effects happen)
 function leave(s, u, to, battle) {
   const q = s.p[u.p];
   if (!q.f.includes(u) && !q.m.includes(u)) return;
   q.f = q.f.filter(x => x !== u);
   q.m = q.m.filter(x => x !== u);
-  emit({k: to === 'hand' ? 'bounce' : 'die', uid: u.uid, id: u.id, p: u.p, own: u.own, why: to});
+  emit({k: to === 'hand' || to === 'deck' ? 'bounce' : 'die', uid: u.uid, id: u.id, p: u.p, own: u.own, why: to});
   const o = s.p[u.own],
     on = live(u);
   if (isR(u)) {
     if (to === 'hand') o.rifts.push(u.id);
-  } else if (!isTk(u)) (to === 'hand' ? o.hand : o.grave).push(u.id);
+  } else if (!isTk(u)) (to === 'hand' ? o.hand : to === 'deck' ? o.deck : o.grave).push(u.id);
   const eq = u.eq;
   if (eq) {
     u.eq = null;
@@ -1317,6 +1547,7 @@ function hurt(s, p, d, why) {
     q.bd = 1;
     broke = true;
   } // the last shield stops it
+  if (s.cur !== p) q.lost = (q.lost || 0) + was - q.hp;
   emit({k: 'hp', p, n: was - q.hp, broke, both: open && !q.nb, why, left: q.nb});
   if (!q.hp) s.win = 1 - p;
   else {
@@ -1550,6 +1781,22 @@ function smash(s, p) {
     kill(s, u);
   }
 }
+// Damage comes off all of a player's units.
+const repair = (s, p) => {
+  for (const u of up(s, p))
+    if (u.dmg) {
+      emit({k: 'heal', uid: u.uid, n: u.dmg});
+      u.dmg = 0;
+    }
+};
+const tradable = (s, p) => up(s, p).filter(u => !isTk(u) && !u.ret),
+  darkSet = (s, p) => new Set(s.p[p].grave.filter(i => CARDS[i].c === 'UM' && inA(i, 'n'))).size, // different Nightglass Umbrals in the discard pile
+  walkers = (s, p) => up(s, p).filter(u => isGu(u) && inA(u.id, 'g')),
+  burgers = (s, p) => up(s, p).filter(u => u.id === 'BURG_h').length,
+  topAtk = (s, p) => Math.max(...up(s, p).map(u => atkOf(s, u))),
+  target = (s, x) => x && x.y && find(s, x.y);
+// Umbrals that only answer while you have a unit of their crew. The hidden card itself doesn't count, tokens do.
+const ally = k => (s, p) => s.p[p].f.some(u => !u.fd && inA(u.id, k));
 const FX = {
   PIKE_k: {hand: (s, p) => up(s, p).some(u => inA(u.id, 'k'))},
   LANCE_k: {hand: (s, p) => foes(s, p).length > s.p[p].f.length && cardsOf(s, p, 'k') > 0},
@@ -1589,6 +1836,7 @@ const FX = {
   CIND_n: {
     trap: {
       on: ['attack', 'direct'],
+      ok: ally('n'),
       go: (s, p) => {
         for (const u of foes(s, p).slice()) if (!u.fd && u.st === 0) harm(s, u, 60);
       }
@@ -1597,6 +1845,7 @@ const FX = {
   NEED_n: {
     trap: {
       on: ['summon'],
+      ok: ally('n'),
       go: (s, p, u, x) => {
         const t = find(s, x.u);
         if (t) harm(s, t, 60);
@@ -1764,6 +2013,7 @@ const FX = {
   HOLL_h: {
     trap: {
       on: ['attack', 'direct'],
+      ok: ally('h'),
       go: (s, p, u, x) => {
         const t = find(s, x.x);
         if (t) harm(s, t, atkOf(s, t));
@@ -1975,7 +2225,250 @@ const FX = {
   TOWEL: {},
   DINER: {},
   SAUCE: {},
-  HAT: {}
+  HAT: {},
+  // For any deck
+  POT: {
+    trap: {on: ['umbral']},
+    cut: (s, p) => {
+      const i = choose(s, p, 'foe', ids(s.p[1 - p].m), 'Dubu Knocks It Over: choose another card to destroy.');
+      if (!i) return;
+      const u = find(s, i);
+      u.neg = true;
+      emit({k: 'doom', uid: u.uid});
+      kill(s, u);
+    }
+  },
+  SUSS: {
+    ns: (s, p) => {
+      const i = choose(s, p, 'foe', ids(s.p[1 - p].m), 'Magpie Thief Piri: choose a card to put on top of its owner’s deck.');
+      if (i) leave(s, find(s, i), 'deck');
+    }
+  },
+  MIX: {
+    trap: {
+      on: ['direct'],
+      ok: (s, p) => up(s, 1 - p).length > 1,
+      go: (s, p, u, x) => {
+        const a = find(s, x.x);
+        return a ? rival(s, p, 'Choose which unit takes the hit instead.', w => w !== a, {n: hitOf(s, a)}) : null;
+      }
+    }
+  },
+  MUTE: {quick: {on: ['umbral']}},
+  AGENT: {
+    trap: {on: ['umbral']},
+    cut: (s, p, t) => {
+      if (!foes(s, p).includes(t) || s.p[p].f.length >= ZONES) return;
+      s.p[1 - p].f = foes(s, p).filter(w => w !== t);
+      t.p = p;
+      t.atkd = t.arr = false;
+      s.p[p].f.push(t);
+      emit({k: 'steal', uid: t.uid, p});
+    }
+  },
+  UNDER: {hand: (s, p) => foes(s, p).length > 0 && !s.p[p].f.length},
+  VOTE: {
+    ok: (s, p) => s.p[p].hp < s.p[1 - p].hp && up(s, 1 - p).length > 0,
+    go: (s, p) => {
+      if (!up(s, 1 - p).length) return;
+      const m = topAtk(s, 1 - p),
+        t = rival(s, p, 'It’s a tie. Choose who is voted off.', u => atkOf(s, u) === m);
+      if (t) {
+        emit({k: 'doom', uid: t.uid});
+        kill(s, t);
+      }
+    }
+  },
+  TRADE: {
+    ok: (s, p) => tradable(s, p).length > 0 && tradable(s, 1 - p).length > 0,
+    go: (s, p) => {
+      const text = 'Photocard Trade: choose the unit you give away.',
+        a = choose(s, p, 'give', ids(tradable(s, p)), text),
+        b = choose(s, 1 - p, 'give', ids(tradable(s, 1 - p)), text),
+        x = find(s, a),
+        y = find(s, b);
+      if (!x || !y) return;
+      s.p[p].f = s.p[p].f.map(w => (w === x ? y : w));
+      s.p[1 - p].f = s.p[1 - p].f.map(w => (w === y ? x : w));
+      x.p = 1 - p;
+      y.p = p;
+      y.atkd = y.arr = false;
+      y.enc = 0;
+      y.hits = null;
+      emit({k: 'trade', uid: y.uid, to: x.uid, p});
+    }
+  },
+  HONM: {},
+  LINE: {},
+  PHONES: {},
+  FOLK: {
+    rift: (s, p) => {
+      const t = rival(s, p, 'Tiger and Magpie: choose a unit to Silence.', u => !u.neg && !isTk(u), {sil: 1});
+      if (t) {
+        t.neg = true;
+        emit({k: 'silence', uid: t.uid, id: t.id});
+      }
+    }
+  },
+  // Skylark, second set
+  PATT_k: {hand: (s, p) => s.p[p].nb < SHIELDS},
+  SWAP_k: {
+    trap: {
+      on: ['attack'],
+      ok: (s, p, x) => {
+        const y = target(s, x);
+        return !!y && !isTk(y) && y.own === p && inA(y.id, 'k');
+      },
+      go: (s, p, u, x) => {
+        const y = target(s, x);
+        if (y) leave(s, y, 'hand');
+        return u;
+      }
+    }
+  },
+  KNIV_k: {
+    rift: (s, p) => {
+      for (let n = 1; n < 4; n++) {
+        const t = rival(s, p, `Knife Storm Bom: choose a unit to take 30 damage (${n} of 3).`, undefined, {n: 30});
+        if (!t) return;
+        harm(s, t, 30);
+      }
+    }
+  },
+  // Nightglass
+  BACK_n: {},
+  MIC_n: {trap: {on: ['rite'], ok: (s, p, x) => CARDS[x.id].kind === 'rite', go: () => 'copy'}},
+  DEAL: {
+    ok: (s, p) => s.p[p].hp > 80 && darkSet(s, p) > 1 && s.p[p].m.length < MZONES - 1,
+    go: (s, p) => {
+      const q = s.p[p];
+      hurt(s, p, 80, 'Price');
+      let w = '';
+      for (let n = 0; n < 2 && q.m.length < MZONES; n++) {
+        const i = pickCard(
+          s,
+          p,
+          'field',
+          q.grave,
+          (c, i) => c.c === 'UM' && inA(i, 'n') && i !== w,
+          n ? 'Taeon’s Bargain: set one more' : 'Taeon’s Bargain: set an Umbral'
+        );
+        if (!i) return;
+        w = i;
+        take(q.grave, i);
+        put(s, p, i, 2, {fd: true});
+      }
+    }
+  },
+  // Tour Crew
+  DRIL_g: {hand: (s, p) => up(s, p).some(isGu)},
+  SLAM: {
+    ok: (s, p) => walkers(s, p).length > 0,
+    go: (s, p) => {
+      const i = choose(s, p, 'slam', ids(walkers(s, p)), 'Choose a Tour Crew Guardian. Its HP becomes ATK this turn.');
+      if (!i) return;
+      const u = find(s, i),
+        n = hpOf(s, u) - u.dmg;
+      if (u.st) setPos(s, u, 0);
+      u.tmp += n;
+      emit({k: 'buff', uid: i, n});
+    }
+  },
+  SUNL_g: {rift: (s, p) => repair(s, p)},
+  // Front Row
+  COPY_f: {},
+  SURF_f: {
+    trap: {
+      on: ['attack', 'direct'],
+      ok: (s, p) => up(s, p).length > 2,
+      go: (s, p, u, x) => {
+        const a = find(s, x.x);
+        if (a) leave(s, a, 'hand');
+      }
+    }
+  },
+  VOICE: {
+    ok: (s, p) => up(s, p).length > 1,
+    go: (s, p) => {
+      const i = choose(s, p, 'buff', ids(up(s, p)), 'Choose who gains the ATK of all your other units.');
+      if (!i) return;
+      const u = find(s, i);
+      let n = 0;
+      for (const w of up(s, p)) if (w !== u) n += atkOf(s, w);
+      if (u.st) setPos(s, u, 0);
+      u.tmp += n;
+      emit({k: 'buff', uid: i, n});
+    }
+  },
+  // Sleepover
+  DRES_b: {
+    ig: {
+      t: 'Gain the ATK of an opposing unit in Guard',
+      ok: (s, p, x) => s.t > 1 && !x.atkd && foes(s, p).some(u => !u.fd && u.st === 2 && atkOf(s, u) > 0),
+      go: (s, p, x) => {
+        const u = rival(s, p, 'Choose a unit in Guard. Dress-Up Hana gains its ATK.', u => u.st === 2 && atkOf(s, u) > 0, {atk: 1});
+        if (!u || !x) return;
+        const n = atkOf(s, u);
+        x.tmp += n;
+        emit({k: 'buff', uid: x.uid, n});
+      }
+    }
+  },
+  BOO_b: {
+    trap: {
+      on: ['attack'],
+      ok: (s, p, x) => {
+        const y = target(s, x),
+          a = x && find(s, x.x);
+        return !!y && !!a && inA(y.id, 'b') && atkOf(s, a) >= 100;
+      },
+      go: (s, p, u, x) => {
+        const a = find(s, x.x);
+        if (a) leave(s, a, 'hand');
+      }
+    }
+  },
+  DARE: {
+    ok: (s, p) => {
+      if (!up(s, 1 - p).length) return false;
+      const m = topAtk(s, 1 - p);
+      return up(s, 1 - p).some(u => u.st < 2 && atkOf(s, u) === m);
+    },
+    go: (s, p) => {
+      if (!up(s, 1 - p).length) return;
+      const m = topAtk(s, 1 - p);
+      if (choose(s, 1 - p, 'dare', ['draw', 'sleep'], 'Truth or Dare: you choose what happens.', false, {m}) === 'draw') {
+        draw(s, p);
+        draw(s, p);
+        return;
+      }
+      const u = rival(s, p, 'It’s a tie. Choose which unit goes to Sleep.', u => u.st < 2 && atkOf(s, u) === m, {nap: 1});
+      if (u) nap(s, u);
+    }
+  },
+  // Night Shift
+  FOOD_h: {
+    ig: {
+      t: 'Deal 40 damage to a unit for each Burger',
+      ok: (s, p) => foes(s, p).some(u => !u.fd) && burgers(s, p) > 0,
+      go: (s, p) => {
+        const n = 40 * burgers(s, p),
+          t = rival(s, p, `Choose a unit to take ${n} damage.`, undefined, {n});
+        if (t) harm(s, t, n);
+      }
+    }
+  },
+  BILL: {ok: (s, p) => s.p[p].lost > 0 && !s.p[1 - p].bd, go: (s, p) => scorch(s, p, Math.min(100, s.p[p].lost))},
+  EYES_h: {
+    rift: (s, p) => {
+      for (const u of foes(s, p))
+        if (!u.fd) {
+          u.nap = 0;
+          setPos(s, u, 0, s.t + 1);
+        }
+      scorch(s, p, 20 * up(s, 1 - p).length);
+    }
+  }
 };
 const bare = (s, p) => up(s, p).filter(u => !u.eq);
 const MATCH = {AGAIN: 1, PEPPER: 1}; // once per match cards, remembered in done
@@ -1996,12 +2489,16 @@ const pierces = u => (u.id === 'GLASS_n' && !u.neg) || u.eq === 'SHARD',
 
 /* ---- responses: traps and quick effects of the player whose turn it isn't ---- */
 let SEE = -1; // while thinking ahead: the player doing the thinking, who can't see hidden cards
-const trapsFor = (s, p, ev) =>
+// trap.ok: a condition printed after "When your rival ...". x says what is happening: {x: attacker, y: target, u: unit, id: Rite}
+const trapsFor = (s, p, ev, x) =>
   [...s.p[p].m, ...s.p[p].f].filter(u =>
     u.ct
       ? false
       : u.fd
-        ? !u.arr && FX[u.id]?.trap?.on.includes(ev) && (SEE < 0 || SEE === p || (CH && CH.i < CH.ans.length))
+        ? !u.arr &&
+          FX[u.id]?.trap?.on.includes(ev) &&
+          (!FX[u.id].trap.ok || FX[u.id].trap.ok(s, p, x)) &&
+          (SEE < 0 || SEE === p || (CH && CH.i < CH.ans.length))
         : live(u) && FX[u.id]?.quick?.on.includes(ev) && !s.p[p].used['q' + u.id]
   );
 // t just triggered. Player p may answer it, and then the other side may answer that. Says whether t ended up Silenced.
@@ -2020,6 +2517,7 @@ function chained(s, p, t, n) {
     by(card(u), () => {
       t.neg = true;
       emit({k: 'silence', uid: t.uid, id: t.id, p: t.p});
+      FX[u.id].cut?.(s, p, t);
     });
     return true;
   });
@@ -2027,7 +2525,7 @@ function chained(s, p, t, n) {
 function respond(s, ev, x) {
   const p = 1 - s.cur;
   if (s.win >= 0) return;
-  const T = trapsFor(s, p, ev);
+  const T = trapsFor(s, p, ev, x);
   if (!T.length) return;
   const i = choose(s, p, 'trap', ids(T), x.text, true, x);
   if (!i) return;
@@ -2114,7 +2612,7 @@ function fight(s, xi, ti) {
       }
     }
   }
-  if (x.neg || (x.id !== 'TRIO_k' && x.id !== 'DIVH_k')) {
+  if (x.eq !== 'PHONES' && (x.neg || (x.id !== 'TRIO_k' && x.id !== 'DIVH_k'))) {
     const r = respond(s, y ? 'attack' : 'direct', {x: xi, y: y?.uid, text: ''});
     if (r === 'stop') {
       emit({k: 'stop', uid: xi, to: y ? y.uid : null, p: a});
@@ -2127,11 +2625,23 @@ function fight(s, xi, ti) {
   battle(s, x, y);
 }
 // Strikers in Strike can attack again after they destroy a unit, once a turn.
+const tough = u => u.id === 'SENT_g' && !u.neg && !u.sav; // survives once per turn
 const again = u => C(u).c === 'ST' && u.st === 0 && !u.neg;
 function battle(s, x, y) {
   const a = x.p,
     d = 1 - a;
-  emit({k: 'clash', uid: x.uid, to: y ? y.uid : null, p: a, past: !y && blocks(s.p[d]) && crawl2(s, x)});
+  // Yeon Strikes First: a Guardian's hit back lands first. If it destroys the attacker, the attack does nothing.
+  const first =
+    !!y && !y.fd && y.st === 2 && isGu(y) && s.p[y.p].f.some(w => w.id === 'DRIL_g' && live(w)) && x.dmg + atkOf(s, y) >= hpOf(s, x) && !tough(x);
+  if (first) emit({k: 'note', uid: y.uid, t: 'Hits back first'});
+  emit({k: 'clash', uid: x.uid, to: y ? y.uid : null, p: a, first, past: !y && blocks(s.p[d]) && crawl2(s, x)});
+  if (first) {
+    const n = atkOf(s, y);
+    x.dmg += n;
+    emit({k: 'hit', uid: x.uid, n});
+    leave(s, x, 'die', true);
+    return;
+  }
   if (y && y.fd) {
     y.fd = false;
     y.st = 2;
@@ -2147,10 +2657,10 @@ function battle(s, x, y) {
   y.dmg += dm;
   emit({k: 'hit', uid: y.uid, n: dm});
   let dead = y.dmg >= hpOf(s, y);
-  const ex = y.dmg - hpOf(s, y),
-    tough = u => u.id === 'SENT_g' && !u.neg && !u.sav && (u.sav = true);
+  const ex = y.dmg - hpOf(s, y);
   if (dead && tough(y)) {
     dead = false;
+    y.sav = true;
     y.dmg = hpOf(s, y) - 10;
     emit({k: 'note', uid: y.uid, t: 'Holds on'});
   }
@@ -2161,6 +2671,7 @@ function battle(s, x, y) {
   let xd = x.dmg >= hpOf(s, x);
   if (xd && tough(x)) {
     xd = false;
+    x.sav = true;
     x.dmg = hpOf(s, x) - 10;
   }
   if (again(x) && dead && !xd && once(s, a, 'again' + x.uid)) {
@@ -2170,7 +2681,7 @@ function battle(s, x, y) {
   const through = pierces(x) || (y.st < 2 && !isTk(y)); // before the attacker leaves, because its Equip leaves with it
   if (xd) leave(s, x, 'die', true);
   if (dead) {
-    if (through) hurt(s, d, ex, 'Extra');
+    if (through) hurt(s, y.p, ex, 'Extra'); // Choreography Mix-Up can send a hit to the attacker's own side
     leave(s, y, 'die', true);
     if (!xd && live(x) && s.win < 0 && FX[x.id]?.kill) fire(x, () => FX[x.id].kill(s, a, x));
   }
@@ -2230,7 +2741,7 @@ function actions(s, m1) {
       }
     }
   for (const u of q.f) {
-    if (live(u) && FX[u.id]?.ig && !q.used['i' + u.id] && FX[u.id].ig.ok(s, me)) v.push({k: 'ig', uid: u.uid, id: u.id});
+    if (live(u) && FX[u.id]?.ig && !q.used['i' + u.id] && FX[u.id].ig.ok(s, me, u)) v.push({k: 'ig', uid: u.uid, id: u.id});
   }
   if (room) for (const u of traps(q)) if (!u.arr) v.push({k: 'flip', uid: u.uid});
   for (const id of uniq(q.grave)) if (FX[id]?.gy && !q.used['g' + id] && FX[id].gy.ok(s, me)) v.push({k: 'gy', id});
@@ -2288,7 +2799,8 @@ function act(s, x) {
       q.grave.push(x.id);
       return;
     }
-    if (respond(s, 'rite', {id: x.id, text: `${q.n} plays ${c.n}: ${c.x}`}) === 'stop') {
+    const ans = respond(s, 'rite', {id: x.id, text: `${q.n} plays ${c.n}: ${c.x}`});
+    if (ans === 'stop') {
       q.grave.push(x.id);
       emit({k: 'negated', p: me, id: x.id});
       return;
@@ -2311,7 +2823,11 @@ function act(s, x) {
       emit({k: 'equip', uid: i, id: x.id, p: me});
     } else {
       by({id: x.id, p: me, at: 'rite'}, () => FX[x.id].go(s, me));
-      q.grave.push(x.id);
+      if (ans === 'copy' && s.win < 0) {
+        // Niko Sings It Too: the Rite goes to the other player's hand
+        s.p[1 - me].hand.push(x.id);
+        by({id: 'MIC_n', p: 1 - me}, () => emit({k: 'search', p: 1 - me, id: x.id, from: 'theirs'}));
+      } else q.grave.push(x.id);
     }
   } else if (x.k === 'rift') {
     const ms = x.mats.map(i => find(s, i)).filter(Boolean),
@@ -2349,6 +2865,7 @@ function startTurn(s) {
   const me = s.cur,
     q = s.p[me];
   Object.assign(q, {ns: 0, set: 0, rs: 0});
+  s.p[1 - me].lost = 0;
   s.noatk = false;
   s.p.forEach((z, i) => {
     z.used = {};
@@ -2378,7 +2895,20 @@ function startTurn(s) {
       emit({k: 'stagefx', p: me, id});
       f();
     });
+  if (!q.f.length && take(q.grave, 'BACK_n'))
+    by({id: 'BACK_n', p: me, at: 'grave'}, () => {
+      emit({k: 'use', id: 'BACK_n', p: me, at: 'grave'});
+      special(s, me, 'BACK_n', null, 'grave');
+    });
+  if (s.win >= 0) return;
+  const sun = up(s, me).find(u => u.id === 'SUNL_g' && !u.neg);
+  if (sun) fire(sun, () => repair(s, me));
   if (q.f.length < ZONES) st('SHOW', () => token(s, me, 'WISP_f', 1));
+  for (let n = countC(q, 'LINE'); n > 0 && s.p[1 - me].f.length > q.f.length && q.f.length < ZONES; n--)
+    by({id: 'LINE', p: me, at: 'back'}, () => {
+      emit({k: 'cont', p: me, id: 'LINE'});
+      token(s, me, 'WISP_f', 1);
+    });
   if (crewed(s, me) && !s.p[1 - me].bd) st('DINER', () => scorch(s, me, 20 * crewed(s, me), 1));
   sting(s, me, 'STACK_h', 60);
   const ns = cardsOf(s, me, 'h');
@@ -2433,7 +2963,13 @@ const WORTH = new Map(
     })
   ),
   worth = id => WORTH.get(id),
-  FROMGY = new Set(Object.keys(FX).filter(i => FX[i].gy));
+  FROMGY = new Set([...Object.keys(FX).filter(i => FX[i].gy), 'BACK_n']),
+  // Units whose effect keeps working while they stand there: the best ones to Silence
+  KEEPS = new Set([
+    ...Object.keys(FX).filter(i => FX[i].ig || FX[i].quick),
+    ...Object.keys(WALLS),
+    ...'CAPT_f GATE_b LANCE_n FULL_f RAPS ZOOM_b GLASS_n TRIO_k CHEF_h NEED_h COPY_f DRIL_g SUNL_g'.split(' ')
+  ]);
 const leftOf = (s, u) => Math.max(0, hpOf(s, u) - u.dmg),
   uval = (s, u) => 0.5 * (atkOf(s, u) - u.tmp) + 0.4 * leftOf(s, u) + (isTk(u) ? 5 : 15);
 const HW = 1.8,
@@ -2462,7 +2998,7 @@ function score(s, me, battle) {
         y += (i === me ? -1 : 1) * uval(s, u);
         continue;
       }
-      y += uval(s, u) + (u.eq ? 22 : 0);
+      y += uval(s, u) + (u.eq ? 22 : 0) + (u.eq === 'PHONES' ? 8 * Math.min(3, traps(s.p[1 - i]).length) : 0);
       if (battle && i === me && !u.atkd && u.st < 2) y += 0.4 * u.tmp;
     }
     v += i === me ? y : -y;
@@ -2531,7 +3067,8 @@ function auto(s, p, kind, opts, x) {
       const u = U(i);
       if (u.fd) return 45;
       if (u.ct) return 42;
-      const v = uval(s, u);
+      if (x.atk) return atkOf(s, u);
+      const v = uval(s, u) + (x.sil && KEEPS.has(u.id) ? 60 : 0);
       return x.n
         ? u.dmg + x.n >= hpOf(s, u)
           ? 200 + v
@@ -2539,6 +3076,13 @@ function auto(s, p, kind, opts, x) {
         : x.open
           ? leftOf(s, u) * 0.2 + (s.p[1 - p].f.filter(w => !w.fd && w.st > 0).length === 1 ? 100 : 0) + v
           : v;
+    });
+  // What a human would pick in Truth or Dare: a strong unit is worth more than 2 cards
+  if (kind === 'dare') return 0.85 * x.m - (s.p[p].hp < 200 ? 20 : 0) > 58 ? 'draw' : 'sleep';
+  if (kind === 'slam')
+    return best(opts, i => {
+      const u = U(i);
+      return hpOf(s, u) - u.dmg + C(u).a + (u.id === 'GATE_g' ? 60 : 0) - (u.atkd ? 500 : 0);
     });
   if (kind === 'buff' || kind === 'turn')
     return best(opts, i => {
@@ -2555,7 +3099,7 @@ function auto(s, p, kind, opts, x) {
   if (kind === 'give') return best(opts, i => -uval(s, U(i)));
   if (kind === 'pay') return best(opts, i => -worth(i));
   if (kind === 'stance') return x.tok ? 1 : opts.includes(2) ? 2 : opts[0];
-  if (kind === 'dump') return best(opts, i => (FX[i]?.gy ? 40 : 0) + (CARDS[i].c === 'UM' ? 20 : 0) + CARDS[i].h * 0.1);
+  if (kind === 'dump') return best(opts, i => (FROMGY.has(i) ? 40 : 0) + (CARDS[i].c === 'UM' ? 20 : 0) + CARDS[i].h * 0.1);
   const q = s.p[p];
   return best(opts, i => worth(i) - (q.hand.includes(i) ? 9 : 0) + (kind === 'field' ? CARDS[i].a * 0.5 : 0));
 }
@@ -2621,6 +3165,21 @@ function prune(s, v) {
       .forEach(a => ok.add(a));
   return v.filter(a => !a.mats || ok.has(a));
 }
+// Things the computer can't see by looking one turn ahead: a Stage lasts, Taeon's Bargain opens the Rift and pays for a Rift card, The Bill is better after a big hit, and Voted Off is too good for a small unit. Below 160 HP the Bargain breaks your own last shield, so then it has to look good by itself.
+const hunch = (s, me, id) =>
+  CARDS[id].stage
+    ? 4
+    : id === 'DEAL'
+      ? s.p[me].nb === SHIELDS
+        ? 200
+        : s.p[me].hp > 160
+          ? 100
+          : 0
+      : id === 'BILL' && s.p[me].lost < 50
+        ? -40
+        : id === 'VOTE' && topAtk(s, 1 - me) < 60
+          ? -30
+          : 0;
 function pickAction(s, m1, noise = 0) {
   const me = s.cur;
   return think(me, () => {
@@ -2631,7 +3190,7 @@ function pickAction(s, m1, noise = 0) {
       const z = clone(s);
       z.seed = 1 + Math.floor(Math.random() * 2e9);
       apply(z, a);
-      const v = judge(z, me, m1) + n() + (a.k === 'rite' && CARDS[a.id].stage ? 4 : 0);
+      const v = judge(z, me, m1) + n() + (a.k === 'rite' ? hunch(s, me, a.id) : 0);
       if (v > bv) {
         bv = v;
         b = a;
@@ -2727,6 +3286,7 @@ function work(s, fn, ans) {
   }
 }
 function solve(s, fn, ans, ask) {
+  if (ask.kind === 'dare') return think(ask.p, () => auto(s, ask.p, 'dare', ask.opts, ask.info));
   let bv = -1e18,
     b = null;
   const p = ask.p,
@@ -2770,6 +3330,13 @@ function run(s, fn) {
   }
   throw Error('too many choices');
 }
+// Cards that still wait for their real picture. They follow the rules, but the page keeps them out of packs, the collection, the list of all cards and the deck builder.
+// When a picture is there: put it in art/ID.jpg, run `npm run cards ID`, look at the card, and take its id off this list.
+const SOON = new Set(
+  'POT SUSS MIX VOTE MUTE TRADE FOLK UNDER AGENT HONM PHONES LINE PATT_k SWAP_k KNIV_k BACK_n MIC_n DEAL DRIL_g SLAM SUNL_g COPY_f SURF_f VOICE DRES_b BOO_b DARE FOOD_h BILL EYES_h'.split(
+    ' '
+  )
+);
 // Printed on the cards: rarity (1 Demo Tape to 4 Breakout Single) and the full art versions (5 Midnight Encore, 6 Lost Master).
 const RARITY = {
     'PIKE_k': 2,
@@ -2883,7 +3450,37 @@ const RARITY = {
     'SPARK_f': 1,
     'WISP_f': 1,
     'FLARE_f': 1,
-    'BURG_h': 1
+    'BURG_h': 1,
+    'POT': 2,
+    'SUSS': 1,
+    'MIX': 2,
+    'VOTE': 2,
+    'MUTE': 2,
+    'TRADE': 1,
+    'FOLK': 4,
+    'UNDER': 3,
+    'AGENT': 2,
+    'HONM': 2,
+    'PHONES': 1,
+    'LINE': 1,
+    'PATT_k': 3,
+    'SWAP_k': 2,
+    'KNIV_k': 4,
+    'BACK_n': 2,
+    'MIC_n': 2,
+    'DEAL': 2,
+    'DRIL_g': 2,
+    'SLAM': 2,
+    'SUNL_g': 4,
+    'COPY_f': 2,
+    'SURF_f': 1,
+    'VOICE': 1,
+    'DRES_b': 2,
+    'BOO_b': 2,
+    'DARE': 1,
+    'FOOD_h': 2,
+    'BILL': 1,
+    'EYES_h': 4
   },
   FULLART = [
     ['PIKE_k', 5, 'hana5'],
@@ -2916,6 +3513,9 @@ const RARITY = {
   ];
 if (typeof module !== 'undefined')
   module.exports = {
+    SOON,
+    RARITY,
+    LINEUP,
     DIVINE,
     WEAK,
     fade,

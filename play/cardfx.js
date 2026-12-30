@@ -933,6 +933,54 @@ window.cardfx = ({calm, rate}) => {
           p({x: r.x + R(h, -h) * 0.4, y: r.y + h * 0.2, vy: -R(150, 70), s: R(2.6, 1.2), l: 0.8, c: R() < 0.5 ? '#8df0b4' : '#c9a8ff', d: 0.4});
       });
     },
+    // damage comes off: a needle of light sews a crack shut, top to bottom, and the seam glows
+    mend: r => {
+      const {w, h} = card(r),
+        N = 9,
+        S = Array.from({length: N}, (_, i) => [((i % 2 ? 1 : -1) * R(0.2, 0.06) + 0.02) * w, (i / (N - 1) - 0.5) * h * 0.92]),
+        at = k => {
+          const i = Math.min(N - 2, Math.floor(k * (N - 1))),
+            f = k * (N - 1) - i;
+          return [r.x + S[i][0] + (S[i + 1][0] - S[i][0]) * f, r.y + S[i][1] + (S[i + 1][1] - S[i][1]) * f];
+        };
+      return go(0.95, 0.52, (u, t) => {
+        const k = cl(t / 0.5),
+          a = cl((1 - u) * 3),
+          left = [at(k), ...S.filter((_, i) => i / (N - 1) > k).map(q => [r.x + q[0], r.y + q[1]])];
+        if (left.length > 1) {
+          line(left, 7, '#1b1140', 0.8);
+          line(left, 2.2, '#ff8fb4', 0.9);
+        }
+        add(() => {
+          glow(r.x, r.y, h * 0.8, '#ffcf6a', 0.5 * a * cl(t * 5));
+          const L = [];
+          for (let i = 0; i <= 26 * k; i++) L.push(at(i / 26));
+          if (L.length > 1) {
+            line(L, 6, '#ffb02e', 0.45 * a);
+            line(L, 2, '#fff6d0', a);
+          }
+          for (let i = 1; i < 12; i++)
+            if (i / 12 < k) {
+              const [x, y] = at(i / 12),
+                q = w * 0.1;
+              line(
+                [
+                  [x - q, y - q * 0.45],
+                  [x + q, y + q * 0.45]
+                ],
+                2.4,
+                '#ffe08a',
+                a
+              );
+            }
+          if (k < 1) glow(...at(k), 16, '#ffffff', 1);
+        });
+        if (k < 1 && R() < 0.5) {
+          const [x, y] = at(k);
+          p({x, y, vx: R(50, -50), vy: -R(60, 10), s: R(2.4, 1.1), l: R(0.7, 0.3), c: '#ffe08a', d: 1});
+        }
+      });
+    },
     // out of the deck: a beam with cards rushing by
     call: r => {
       const N = Array.from({length: 7}, () => [R(1, -1), R(1), R(1.6, 0.9)]);

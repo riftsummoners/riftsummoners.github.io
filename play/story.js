@@ -1,8 +1,9 @@
 // Story mode, "The stolen voices": the road, its scenes, the rewards, packs and what is saved. No drawing in here. Runs in Node too.
 // Names are the original ones; names.js shows the fan names. The rules of a match are in engine.js.
 const StoryRules = (() => {
-  const ENG = typeof module !== 'undefined' && typeof require === 'function' ? require('./engine.js') : {CARDS, DECKS, RARITY, FULLART, CREW, listOf},
-    {CARDS: C, DECKS: D, RARITY: RAR, FULLART: FULL, CREW: CREWS} = ENG;
+  const ENG =
+      typeof module !== 'undefined' && typeof require === 'function' ? require('./engine.js') : {CARDS, DECKS, RARITY, FULLART, CREW, SOON, listOf},
+    {CARDS: C, DECKS: D, RARITY: RAR, FULLART: FULL, CREW: CREWS, SOON: WAIT} = ENG;
 
   /* ---- every number of the story in one place. After a change: npm run balance:story ---- */
   const NUM = {
@@ -273,7 +274,7 @@ const StoryRules = (() => {
       bg: 'f',
       crew: 'n',
       slips: 300,
-      list: 'ARCH_n3 PIKE_n3 SCOUT_n3 COUR_n3 LANCE_n2 NEED_n2 CIND_n2 HOLL_h2 SHARD3 CONC3 PASS2 CHECK2 SMASH2 CROSS2 WALLS1 HALL2 SENT_g3',
+      list: 'ARCH_n3 PIKE_n3 SCOUT_n3 COUR_n3 LANCE_n2 NEED_n3 CIND_n3 SHARD3 CONC3 PASS2 CHECK2 SMASH2 CROSS2 WALLS1 HALL2 SENT_g3',
       rifts: ['RAPS', 'AIR'],
       win: ['AGAIN', 'CONC'],
       free: 'A whole street of fans',
@@ -476,7 +477,7 @@ const StoryRules = (() => {
     DIVINE_ = ['DIVS_k', 'DIVH_k', 'DIVB_k'],
     KEY = {k: 'combo', n: 'umbral', g: 'guard', f: 'swarm', b: 'baby', h: 'burn'}, // crew -> its deck
     crewed = (i, k) => C[i].t.includes(CREWS[k]),
-    ALL = Object.keys(C).filter(i => C[i].c !== 'TK'),
+    ALL = Object.keys(C).filter(i => C[i].c !== 'TK' && !WAIT.has(i)), // a card without a picture isn't in any pack yet
     POOL = ALL.filter(i => !DIVINE_.includes(i)), // what ordinary pack slots give
     WILD = POOL.filter(i => !Object.keys(CREWS).some(k => crewed(i, k))), // fits every deck
     PICS = {}; // special picture -> its card
@@ -792,10 +793,9 @@ const StoryRules = (() => {
   const WORTH = {};
   for (const [n, l] of Object.entries({
     9: 'HOLL_g CIND_f',
-    8: 'NEED_n CIND_n HOLL_h',
     7: 'PIKE_k PIKE_f PIKE_n COUR_f TORCH CONC AGAIN LANCE_n LANCE_f CAPT_f GATE_g LANCE_k',
     6: 'HOLL_n PIKE_g SCOUT_f BROOD_f PASS ASH CROSS COUR_n SCOUT_n COUR_g CIND_k COUR_k SCOUT_k BROOD_k',
-    5: 'SMASH CHECK SENT_g NEED_f CIND_b CIND_g ARCH_n MEAL LANCE_h',
+    5: 'SMASH CHECK SENT_g NEED_f CIND_b CIND_g ARCH_n MEAL LANCE_h NEED_n CIND_n HOLL_h',
     4: 'SORI_k READ_k KEEP_g ARCH_g TOWEL PIN SHARD BROOD_h PIKE_h',
     3: 'VEST BOOST'
   }))

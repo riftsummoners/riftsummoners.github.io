@@ -1231,6 +1231,7 @@
     steal: '#ff9fd2',
     stop: '#9fe0ff',
     raise: '#8df0b4',
+    mend: '#ffe08a',
     deck: '#7de8f2',
     gone: '#ffe9a8',
     chain: '#ffd98a'
@@ -1293,9 +1294,9 @@
       g.remove();
     } else await peek(p, id, handAt(p), 'Added from the deck', FXC.find);
   }
-  // Return a card from the discard pile: it rises out of the pile.
-  async function backCard(p, id) {
-    const a = pileSpot(p),
+  // Return a card from the discard pile: it rises out of the pile. A Rite that Niko sings too comes out of the other player's.
+  async function backCard(p, id, theirs) {
+    const a = pileSpot(theirs ? 1 - p : p),
       m = showAt(p);
     play('fxraise');
     FX.raise(boxOf(a));
@@ -1310,7 +1311,7 @@
       );
     await fly(g, {...a, y: a.y - 54, w: a.w * 1.3}, 260);
     await fly(g, m, 280);
-    tagOn(g, 'Back to the hand', FXC.raise);
+    tagOn(g, theirs ? 'Added to the hand' : 'Back to the hand', FXC.raise);
     await wait(p ? 680 : 520);
     await fly(g, handAt(p), 260, 0.6, 'ease-in');
     g.remove();
@@ -1732,7 +1733,8 @@
               await done(x.animate([lean, there], {duration: Q.run, easing: 'cubic-bezier(.7,0,1,.7)', fill: 'forwards'}));
             }
           }
-          if (!late) await land({x: b.x, y: b.y, w: a.h / 1.4, h: a.h}, e.to ? t : null, d, k, c);
+          // the Guardian is faster: the attacker runs into the blow, and the next event shows it
+          if (!late && !e.first) await land({x: b.x, y: b.y, w: a.h / 1.4, h: a.h}, e.to ? t : null, d, k, c);
           if (!calm) {
             done(x.animate([there, home], {duration: 260, easing: 'cubic-bezier(.3,0,.2,1)'})).then(() => (x.style.zIndex = ''));
             x.getAnimations().forEach(a => a.effect.getTiming().fill === 'forwards' && a.playState === 'finished' && a.cancel());
@@ -1880,10 +1882,11 @@
         }
       } else if (e.k === 'bounce') {
         if (x) {
-          const t = barOf(e.own ?? e.p),
+          const top = e.why === 'deck',
+            t = top ? deckAt(e.own ?? e.p) : barOf(e.own ?? e.p),
             a = rect(x);
-          say(`${n} returns to the hand`);
-          call('Back to the hand', FXC.gust);
+          say(`${x.d.fd && x.d.p ? 'A hidden card' : n} ${top ? 'goes on top of the deck' : 'returns to the hand'}`);
+          call(top ? 'On top of the deck' : 'Back to the hand', FXC.gust);
           play('fxgust');
           FX.gust(boxOf(a));
           if (!calm) {
@@ -1936,6 +1939,23 @@
           layout();
           await wait(520);
         }
+      }
+      // two units switch sides: strings from both, then each takes the other's place
+      else if (e.k === 'trade') {
+        const y = E[e.to],
+          q = e.p;
+        call('Switch sides', FXC.steal);
+        say(x && y ? `${CARDS[x.d.id].n} and ${CARDS[y.d.id].n} switch sides` : 'Two units switch sides');
+        play('fxsteal');
+        if (x && y) {
+          await Promise.all([FX.strings(boxOf(rect(y)), boxOf(rect(x))), FX.strings(boxOf(rect(x)), boxOf(rect(y)))]);
+          pos[1 - q] = pos[1 - q].map(i => (i === e.uid ? e.to : i));
+          pos[q] = pos[q].map(i => (i === e.to ? e.uid : i));
+          x.d.p = q;
+          y.d.p = 1 - q;
+          layout();
+          await wait(620);
+        }
       } else if (e.k === 'cover') {
         if (x) {
           floatAt(x, 'Steps in', col.good);
@@ -1984,6 +2004,23 @@
           floatAt(x, '+' + e.n, col.gold);
         }
         await wait(ev[i + 1]?.up ? 60 : 200);
+      }
+      // damage comes off: golden thread closes the cracks, on all of them at once
+      else if (e.k === 'heal') {
+        if (x) {
+          if (!e.mend) {
+            const m = [];
+            for (let j = i; j < ev.length && ev[j].k === 'heal'; j++) m.push(ev[j]);
+            call('All damage removed', FXC.mend);
+            play('fxraise', 0.8, 1.25);
+            m.forEach(z => (z.mend = E[z.uid] ? FX.mend(boxOf(rect(E[z.uid]))) : 1));
+          }
+          await e.mend;
+          x.d.h += e.n;
+          dress(x, {});
+          floatAt(x, '+' + e.n + ' HP', col.good);
+        }
+        await wait(ev[i + 1]?.mend ? 60 : 320);
       } else if (e.k === 'draw') {
         if (e.src && ev[i - 1]?.k !== 'draw') call(e.p ? 'Rival draws' : 'Draw', FXC.draw);
         if (e.src) say(`${whoN(e.p, 'draw', 'draws')} a card`);
@@ -1998,7 +2035,7 @@
         }
       } else if (e.k === 'search') {
         say(`${whoN(e.p, 'add', 'adds')} ${n} to ${e.p ? 'their' : 'your'} hand`);
-        await (e.from ? backCard(e.p, e.id) : findCard(e.p, e.id));
+        await (e.from ? backCard(e.p, e.id, e.from === 'theirs') : findCard(e.p, e.id));
       } else if (e.k === 'discard') {
         say(`${whoN(e.p, 'discard', 'discards')} ${n}`);
         await tossCard(e.p, e.id);
@@ -2046,6 +2083,9 @@
           call('Extra damage goes through', '#ff9fc8');
           play('fxpierce');
           await FX.pierce(hurtAt || mid(), hpAt(e.p), blow?.c, heft(e.n));
+        } else if (e.why === 'Price') {
+          call(`The price: ${e.n} HP`, col.bad);
+          await wait(300);
         }
         // how heavy it lands, and which way
         const straight = !e.why && blow && !blow.to,
@@ -2936,7 +2976,7 @@
             : k[0] === '@'
               ? `${n} ${CREW[k[1]]} units`
               : n > 1
-                ? `${n} ${MANY[k]}`
+                ? `${n} ${MANY[k] || (k === 'any' ? 'units (no tokens)' : 'units')}`
                 : ONE[k];
       })
       .join(' + ');
@@ -3061,6 +3101,18 @@
         NAP: 'Your rival has no unit awake with 100 or more ATK.',
         PLAY: 'You need a free space and a Rank 1 Sleepover unit in your discard pile.',
         MEAL: 'Your unit zone is full.',
+        VOTE: me().hp >= foe().hp ? 'You need to have less HP than your rival.' : 'Your rival has no face-up unit.',
+        TRADE: 'Both of you need a unit that isn’t a token.',
+        DEAL:
+          me().hp <= 80
+            ? 'You need more than 80 HP to pay for it.'
+            : q.m.length > MZONES - 2
+              ? 'You need two free spaces in your Rite zone.'
+              : 'You need two different Nightglass Umbrals in your discard pile.',
+        SLAM: 'You need a face-up Tour Crew Guardian.',
+        VOICE: 'You need at least two units.',
+        DARE: 'Your rival’s strongest unit is already in Guard, or they have none.',
+        BILL: foe().bd ? 'Your rival is shielded for the rest of this turn.' : 'You lost no HP on your rival’s last turn.',
         PEPPER: crewed(G, 0) < 3 ? 'You need 3 or more Night Shift units.' : 'Your rival is shielded for the rest of this turn.'
       }[id] || 'You can’t play this right now.'
     );
@@ -3224,6 +3276,7 @@
     await doAct(v === 'ig' ? {k: 'ig', uid: id, id: u.id} : {k: 'flip', uid: id});
   }
 
+  const topOf = p => G.p[p].f.filter(u => !u.fd).sort((a, b) => atkOf(G, b) - atkOf(G, a) || a.st - b.st)[0];
   // The engine stops at every choice. You answer yours here; the computer works out its own. An undefined answer means you backed out.
   async function answer(a, first) {
     while (shut) await wait(120);
@@ -3246,6 +3299,15 @@
         false
       );
       return v ? +v : null;
+    }
+    if (a.kind === 'dare') {
+      const t = topOf(a.p);
+      const v = await sheet(
+        `<h2>Truth or Dare</h2><p>Your rival played Truth or Dare. You choose what happens.</p><div class="opts" data-must>${opt('draw', 'They draw 2 cards')}${opt('sleep', `${t ? C(t).n : 'Your strongest unit'} goes to Sleep`, 'It stays in Guard and can’t attack until the end of your next turn.', t ? small(t.id) : '', 'card')}</div>`,
+        null,
+        false
+      );
+      return v || 'draw';
     }
     if (a.kind === 'stance') {
       const v = await sheet(
@@ -3290,7 +3352,7 @@
   }
   // Plays one thing out in order. The engine stops at every choice: what happened up to then is shown first, and only then does it ask.
   // The one exception is picking a target for your own card. That comes first, so you can still back out.
-  const AIM = new Set(['foe', 'give', 'buff', 'turn', 'equip']);
+  const AIM = new Set(['foe', 'give', 'buff', 'turn', 'equip', 'slam']);
   async function step(fn) {
     const r = run,
       ans = [],
@@ -3681,7 +3743,7 @@
 <div><h3>The order things happen</h3><p>A unit always lands and locks into place first. Then your rival can answer with a hidden Umbral. Only after that does the unit’s own effect go off. A card finishes everything it says before the next effect starts, so units it brought out wait their turn.</p></div>
 <div><h3>Chains</h3><p>An answer can be answered. When an Umbral triggers, the other player may answer it with <b>News Anchor Eunbi</b>, and that answer can be answered too. When nobody adds another card, the chain goes off from the last card back to the first. So if your rival stops your attack and you Silence that card, your attack goes through. You need to have set yours on an earlier turn.</p></div>
 <div><h3>Four words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p></div>
-<div><h3>What effects look like</h3><p><b class="k1">Burn</b>: a fireball to the HP bar. <b class="k2">Damage to a unit</b>: a blade of light. <b class="k3">Destroy</b>: two red cuts. <b class="k4">Silence</b>: a sound wave goes flat. <b class="k5">Sleep</b>: a moon and Zs. <b class="k6">Draw</b>: a card slides over. <b class="k7">Add from the deck</b>: the deck fans out. <b class="k3">Discard</b>: the card is torn. <b class="k8">From the discard pile</b>: green spirits lift it. <b class="k6">Back to the hand</b>: a gust of wind. <b class="k7">More ATK</b>: golden arrows. <b class="k9">Take control</b>: pink strings. <b class="k5">Attack stopped</b>: a round shield.</p></div>
+<div><h3>What effects look like</h3><p><b class="k1">Burn</b>: a fireball to the HP bar. <b class="k2">Damage to a unit</b>: a blade of light. <b class="k3">Destroy</b>: two red cuts. <b class="k4">Silence</b>: a sound wave goes flat. <b class="k5">Sleep</b>: a moon and Zs. <b class="k6">Draw</b>: a card slides over. <b class="k7">Add from the deck</b>: the deck fans out. <b class="k3">Discard</b>: the card is torn. <b class="k8">From the discard pile</b>: green spirits lift it. <b class="k6">Back to the hand</b>: a gust of wind. <b class="k7">More ATK</b>: golden arrows. <b class="k9">Take control</b>: pink strings. ${SOON.has('SUNL_g') ? '' : '<b class="k7">Damage removed</b>: golden thread. '}<b class="k5">Attack stopped</b>: a round shield.</p></div>
 <div><h3>Black cards: units</h3><p><b>Strikers</b> in Strike can attack again after they destroy a unit, once per turn. <b>Enchanters</b> in Balance can give a teammate 40 ATK instead of attacking. <b>Guardians</b> in Guard can each take one hit per turn for a teammate, and Burns on you are halved.</p></div>
 <div><h3>White cards: Rites</h3><p>There are four kinds. A <b>Normal Rite</b> is used once. A <b>Continuous Rite</b> stays in your Rite zone, and copies of the same one add up. An <b>Equip Rite</b> attaches to a unit, one per unit. A <b>Stage Rite</b> stays on the field. Each player can have one Stage out, and playing a new one replaces your own.</p></div>
 <div><h3>Torn cards: Umbrals</h3><p>Half unit, half Rite. Set one face-down in your Rite zone. From your rival’s next turn it can answer an attack, a summon, a Rite or a Rift Summon. Then it flips up and jumps into your unit zone. It has almost no ATK or HP, so its effect is what counts.</p></div>
@@ -3689,6 +3751,7 @@
 <div><h3>The Rift</h3><p>Your Rift deck sits beside your main deck. Once your Rift is open, you can give up the units a Rift card asks for and bring it out, once per turn. Umbrals that answer a summon can answer a Rift Summon too.</p></div>
 <div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom are the strongest Rift cards, and the hardest to call. Each costs one of her Rift cards plus two more of her units. The two can be Rift cards too, but not tokens. Each card also prints a <b>weak spot</b>. If it’s true at the end of its owner’s turn, the card is destroyed, even if it’s Silenced.</p></div>
 <div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>In a match from the menu, every card is free to play with. In the story you play with the cards you own. Every match pays tickets, and ${tickets(NUM.pack)} buy a pack of any crew. Foils and rare versions you find show up on your cards in matches.</p></div><div><h3>Story</h3><p>Sixteen stops, and the first four teach you the game. After that you bring your own deck. Beating a rival for the first time brings a pack and some of their cards. After every win, even a rematch, you also pick one card from their deck.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
+  const ready = Object.keys(CARDS).filter(i => !SOON.has(i)); // cards whose picture is finished
   const FULLA = typeof FULLART === 'undefined' ? [] : FULLART,
     rarOf = id => RARITY[id] || 1;
   $('cast').onclick = async () => {
@@ -3698,8 +3761,8 @@
         `<h2>All cards</h2><h3>Rare versions</h3><div class="tiles">${FULLA.map(([i, R, f]) => tile(i, {v: 'full:' + f, src: `art/s/${f}.webp`, s: RARE[R]})).join('')}</div>${Object.keys(
           LINEUP
         )
-          .map(a => `<h3>${a}</h3>${grid(Object.keys(CARDS).filter(i => CARDS[i].t.includes(a)))}`)
-          .join('')}<h3>No archetype</h3>${grid(Object.keys(CARDS).filter(i => !CARDS[i].t.length))}${closeBtn}`
+          .map(a => `<h3>${a}</h3>${grid(ready.filter(i => CARDS[i].t.includes(a)))}`)
+          .join('')}<h3>No archetype</h3>${grid(ready.filter(i => !CARDS[i].t.length))}${closeBtn}`
       );
       $('sheet').scrollTop = y;
       const v = await (async () => {
@@ -3834,11 +3897,9 @@
   $('set').onclick = () => settings();
 
   /* ---- packs and the collection ---- */
-  // Every collectible picture: the 108 cards, plus the rarer versions of some of them. Tokens aren't collected.
+  // Every collectible picture: all finished cards, plus the rarer versions of some of them. Tokens aren't collected.
   const VERS = [
-      ...Object.keys(CARDS)
-        .filter(i => CARDS[i].c !== 'TK')
-        .map(i => ({key: i, id: i, R: RARITY[i] || 1})),
+      ...ready.filter(i => CARDS[i].c !== 'TK').map(i => ({key: i, id: i, R: RARITY[i] || 1})),
       ...FULLART.map(([id, R, f]) => ({key: f, id, R}))
     ].map(v => ({...v, sets: Object.keys(CREW).filter(k => CARDS[v.id].t.includes(CREW[k]))})), // whose packs it comes in. None: everybody's
     VER = Object.fromEntries(VERS.map(v => [v.key, v]));
@@ -5905,12 +5966,12 @@
     full = d => !!d && listLen(d) >= SIZE,
     listLen = d => (d.list ? d.list.length : SIZE);
   let mineD = store.get('decks', []).filter(d => d && d.id && Array.isArray(d.list) && Array.isArray(d.rifts));
-  const known = i => CARDS[i] && CARDS[i].c !== 'TK';
+  const known = i => CARDS[i] && CARDS[i].c !== 'TK' && !SOON.has(i);
   function reg() {
     for (const k in DECKS) if (!PRE.includes(k) && !k.startsWith('s:')) delete DECKS[k];
     for (const d of mineD) {
       d.list = d.list.filter(i => known(i) && CARDS[i].c !== 'CE');
-      d.rifts = d.rifts.filter(i => CARDS[i]?.c === 'CE').slice(0, RIFTS);
+      d.rifts = d.rifts.filter(i => known(i) && CARDS[i].c === 'CE').slice(0, RIFTS);
       DECKS[d.id] = {n: d.n, list: d.list, rifts: d.rifts, own: true};
     }
     store.set('decks', mineD);
@@ -5990,7 +6051,7 @@
 
   let bd = null,
     bf = 'all';
-  const MAKES = /^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$/,
+  const MAKES = /^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$|^LINE$/,
     isBody = i => !['RI', 'CE'].includes(CARDS[i].c);
   const POOL = Object.keys(CARDS).filter(known),
     tagOf = i => (i.includes('_') ? i.slice(-1) : '');
