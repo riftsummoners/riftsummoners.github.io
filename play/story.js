@@ -1,0 +1,920 @@
+// Story mode, "The stolen voices": the road, its scenes, the rewards, packs and what is saved. No drawing in here. Runs in Node too.
+// Names are the original ones; names.js shows the fan names. The rules of a match are in engine.js.
+const StoryRules = (() => {
+  const ENG = typeof module !== 'undefined' && typeof require === 'function' ? require('./engine.js') : {CARDS, DECKS, RARITY, FULLART, CREW, listOf},
+    {CARDS: C, DECKS: D, RARITY: RAR, FULLART: FULL, CREW: CREWS} = ENG;
+
+  /* ---- every number of the story in one place. After a change: npm run balance:story ---- */
+  const NUM = {
+    win: [6, 8, 12], // tickets for beating a rival, by part of the road
+    lesson: 5, // tickets for a lesson, only the first time
+    loss: 3, // tickets for a lost story match
+    free: {normal: 8, easy: 5, loss: 3}, // free play
+    pack: 25, // what a pack costs
+    card: [0, 6, 10, 20, 50, 150, 400], // what one exact card costs, by rarity (5 and 6 are the special pictures)
+    extra: [0, 1, 1, 2, 4, 10, 50], // what a card you have enough of turns into. Five of them must stay far below a pack
+    nopick: 4, // tickets when the rival has no card left that you need
+    big: 0.35, // chance that the last card of a pack is a Rift card
+    five: 0.1, // chance that it is a special picture (Midnight Encore)
+    six: 0.03, // or a Lost Master
+    dry5: 8, // a Midnight Encore or better at least once in this many packs
+    dry6: 25, // a Lost Master at least once in this many
+    copies: 3,
+    deck: 40,
+    rifts: 6,
+    slips: 600, // how badly the computer slips up on Easy. 0 is Normal
+    help: 2, // after this many losses in a row a rival plays on Easy until you win. If that isn't enough, it gets easier again and again:
+    easier: [600, 1500, 4000],
+    worn: [330, 240, 140], // a tired rival also starts with this much HP and no shields. Slips alone don't help against a deck that plays itself, like Roan's
+    quit: 8 // giving up before this turn earns nothing and doesn't count as a loss
+  };
+
+  const un = l => l.split(' ').flatMap(w => Array(+w.slice(-1)).fill(w.slice(0, -1)));
+
+  /* ---- the deck everybody starts with: Sori, Hana, Bom and whoever could still help ---- */
+  const START = {
+    n: 'Three Voices',
+    list: un(
+      'PIKE_k2 COUR_k2 SCOUT_k1 SORI_k3 READ_k3 BROOD_k1 CIND_k2 COUR_g2 SENT_g2 COUR_f2 NEED_f2 HOLL_g1 CONC2 PASS2 CHECK2 CROSS2 SMASH2 VEST2 PIN2 ASH1 TOWEL2'
+    ),
+    rifts: ['CHIM_k']
+  };
+
+  /* ---- the road: 16 stops. The golden line on the map is the Honmoon, and every rival holds one of its threads ----
+     id: never change it, it is saved. old: which chapter of the first, seven-chapter story this was.
+     d: the deck (one of the six crews, or the list below it). foe, face: who sits across from you. bg: whose stage the scene is on, place: its name.
+     slips: how often the rival slips up. win: the rival's cards you get for the first win. part: how far along the road, for the tickets.
+     In a scene, a line with no name is the narrator. */
+  const STOPS = [
+    {
+      id: 'three',
+      old: 1,
+      lesson: true,
+      t: 'Only three voices',
+      place: 'The stadium',
+      foe: 'Dojin’s Front Row',
+      d: 'swarm',
+      face: 'CAPT_f',
+      bg: 'f',
+      free: 'The whole front row',
+      pre: [
+        ['', 'One night in Seoul, a whole stadium sings along. Then every voice goes out at once. Only three are left.'],
+        ['COUR_k', 'Sori? Their mouths are moving. I can’t hear a thing.'],
+        ['CHIM_k', 'The Honmoon is torn. That golden shield was all that kept the demon king out of Seoul.'],
+        ['PIKE_k', 'So Muyeol is back, and he wants every voice in the city. He’s pulling our front row’s strings.'],
+        ['CHIM_k', 'Then we sing them back. Stay in time with me.']
+      ],
+      post: [
+        ['CAPT_f', '…Is this thing on? Ha! I’m back! Somebody start a clap!'],
+        ['', 'High above the city, one torn thread of the Honmoon glows gold again.'],
+        ['CHIM_k', 'The other voices left in a hurry. Muyeol’s demons packed them up and took them.'],
+        ['READ_k', 'I can smell them. This way. Mostly this way.']
+      ]
+    },
+    {
+      id: 'pass',
+      old: 2,
+      lesson: true,
+      t: 'The password',
+      place: 'The pillow fort',
+      foe: 'Pillow Fort',
+      d: 'baby',
+      face: 'DREAM_b',
+      bg: 'b',
+      free: 'Your first sleepover',
+      pre: [
+        ['READ_k', 'This one smells like you three. But very small, and covered in cake.'],
+        ['PIKE_k', 'It’s our first sleepover. Muyeol even stole that?'],
+        ['DREAM_b', 'Halt! Pillow fort rules. Nobody gets past without the password.'],
+        ['CHIM_k', 'I never told anyone that password. I also forgot it.']
+      ],
+      post: [
+        ['DREAM_b', 'Okay, you can pass. You sing like us, but taller.'],
+        ['COUR_k', 'I’m not crying. It’s dusty in here.']
+      ]
+    },
+    {
+      id: 'rift',
+      old: 3,
+      lesson: true,
+      t: 'One more lesson',
+      place: 'Backstage',
+      foe: 'Yeon’s Tour Crew',
+      d: 'guard',
+      face: 'TITAN_g',
+      bg: 'g',
+      free: 'Yeon’s blessing',
+      pre: [
+        ['TITAN_g', 'You’re going after the king tonight. With that footwork?'],
+        ['CHIM_k', 'There’s no time for a lesson, teacher.'],
+        ['TITAN_g', 'There is always time for a lesson. Lock the door, please.'],
+        ['GATE_g', 'Sorry, kids. The puppy is sorry too.']
+      ],
+      post: [
+        ['TITAN_g', 'Better. You’ve stopped hiding behind your fan.'],
+        ['ARCH_g', 'My fork just rang twice. One of the Nightglass is carrying a voice that isn’t his.']
+      ]
+    },
+    {
+      id: 'ask',
+      lesson: true,
+      t: 'The hard question',
+      place: 'The talk show',
+      foe: 'Late Night Live',
+      d: 'swarm',
+      face: 'LANCE_f',
+      bg: 'f',
+      free: 'A whole talk show',
+      pre: [
+        ['', 'A late-night talk show, live all over Seoul. The audience claps, and nobody hears it.'],
+        ['LANCE_f', 'Three voices left in the whole city. My first question: how does that make you feel?'],
+        ['PIKE_k', 'Busy.'],
+        ['COUR_k', 'Sori, look at her microphone. A demon is feeding her the questions.'],
+        ['CHIM_k', 'Then we give it an answer. The Honmoon is humming. Stay close to me.']
+      ],
+      post: [
+        ['LANCE_f', 'No further questions. I just heard my own voice. Can we go live?'],
+        ['COUR_k', 'We are live.'],
+        ['KEEP_g', 'Girls! I packed you a deck from everything I could find backstage. It isn’t much yet.'],
+        ['CHIM_k', 'It’s perfect, Daeho. Which way did the voices go?']
+      ]
+    },
+    {
+      id: 'live',
+      t: 'Row Z, live',
+      place: 'The cheap seats',
+      foe: 'Kiho',
+      face: 'SCOUT_f',
+      bg: 'f',
+      crew: 'f',
+      slips: 600,
+      list: 'SCOUT_f3 COUR_f3 BROOD_f3 PIKE_f3 NEED_f3 TOWEL3 SHOW2 CHANT2 TORCH1 CHECK3 CROSS2 SMASH2 COUR_g3 VEST2 READ_k2 PIN2 CONC1',
+      rifts: ['RIDE_f'],
+      win: ['LANCE_k', 'LANCE_k'],
+      free: 'Forty thousand live comments',
+      pre: [
+        ['SCOUT_f', 'Hi, everyone! Nobody can hear me, but the comments are going wild.'],
+        ['COUR_k', 'Your phone is off.'],
+        ['SCOUT_f', 'Then who keeps typing “more souls, please”?'],
+        ['PIKE_k', 'Demons. They never use a profile picture.']
+      ],
+      post: [
+        ['SCOUT_f', 'Forty thousand people just heard me cry. Best stream ever.'],
+        ['CHIM_k', 'Look up. That’s another thread of the Honmoon.'],
+        ['READ_k', 'The bird says the next voices went down a drain. The bird thinks this is funny.']
+      ]
+    },
+    {
+      id: 'bath',
+      t: 'The singing bucket',
+      place: 'The bathhouse',
+      foe: 'Mansu',
+      face: 'COUR_g',
+      bg: 'k',
+      crew: 'g',
+      slips: 600,
+      list: 'COUR_g3 SENT_g3 KEEP_g3 ARCH_g2 CIND_k3 HOLL_n2 READ_k3 VEST3 CASES2 DOOR1 CHECK3 PASS2 CROSS2 SMASH2 ARCH_n2 BROOD_k2 CONC2',
+      rifts: ['BATH', 'AIR'],
+      win: ['BATH', 'PASS'],
+      free: 'A choir in a bucket',
+      pre: [
+        ['COUR_g', 'My bucket has been singing since Tuesday. It’s better than me.'],
+        ['READ_k', 'That is a whole choir. In a bucket.'],
+        ['COUR_g', 'The water demons rinse them here. The king likes his voices clean.'],
+        ['COUR_k', 'Everybody out of the water! This bath is now a concert.']
+      ],
+      post: [
+        ['COUR_g', 'Take them home. Leave the bucket.'],
+        ['PIKE_k', 'Eleven voices, and all of them smell like soap.'],
+        ['COUR_k', 'Can the next one be near food? I can’t save souls on an empty stomach.']
+      ]
+    },
+    {
+      id: 'nine',
+      t: 'Order number nine',
+      place: 'The all-night diner',
+      foe: 'Cashier Roan',
+      face: 'NEED_h',
+      bg: 'h',
+      crew: 'h',
+      slips: 600,
+      list: 'NEED_h3 COUR_h3 PIKE_h3 BROOD_h3 LANCE_h1 CIND_h2 HOLL_h2 MEAL3 HAT3 SAUCE2 DINER1 CHECK3 SMASH2 VEST2 NEED_f3 PASS2 CROSS2',
+      rifts: ['SKATE_h', 'STACK_h'],
+      win: ['ASH', 'ASH'],
+      free: 'Nine voices, to go',
+      pre: [
+        ['NEED_h', 'Welcome. Would you like your voice with fries?'],
+        ['CHIM_k', 'You’re putting them in the burgers?'],
+        ['NEED_h', 'One bite, and you hum our song until the king comes to collect.'],
+        ['COUR_k', 'So that’s a no on the ramyeon?']
+      ],
+      post: [
+        ['NEED_h', 'I only took the order. The order came from the palace.'],
+        ['PIKE_k', 'Nine meals, nine voices. All of them going home.'],
+        ['COUR_k', 'I’m keeping the fries.']
+      ]
+    },
+    {
+      id: 'air',
+      old: 4,
+      t: 'Live on air',
+      place: 'The awards show',
+      foe: 'Siwan’s Studio',
+      face: 'SUN_f',
+      bg: 'f',
+      crew: 'f',
+      slips: 300,
+      list: 'LANCE_f3 CIND_f3 NEED_f3 COUR_f3 BROOD_f3 PIKE_f3 SCOUT_f3 TORCH3 CHANT2 SHOW2 CIND_g2 TOWEL2 CHECK2 SMASH2 CROSS2 CONC2',
+      rifts: ['SUN_f', 'AIR'],
+      win: ['AIR', 'CIND_f'],
+      free: 'The whole studio',
+      pre: [
+        ['SUN_f', 'And the award for best voice goes to… How odd. The envelope is whispering.'],
+        ['CIND_f', 'My buzzer won’t stop! There’s a demon in the studio!'],
+        ['NEED_f', 'I love this bit. Ten years, and he has never once broken character.'],
+        ['PIKE_k', 'It’s not a bit. Let go of that envelope! It’s holding on to you.']
+      ],
+      post: [
+        ['SUN_f', 'Thank you. I’ve been reading his words all night.'],
+        ['CIND_g', 'I checked our tapes. The same stranger is in the crowd, thirty years apart. He wears a red mask.']
+      ]
+    },
+    {
+      id: 'storm',
+      t: 'Seat 4A',
+      place: 'High above Seoul',
+      foe: 'Biseul',
+      face: 'CIND_n',
+      bg: 'k',
+      crew: 'n',
+      slips: 300,
+      list: 'CIND_n3 NEED_n3 HOLL_n2 COUR_n3 SCOUT_n3 PIKE_n3 LANCE_n1 LANCE_k2 CIND_k2 ASH3 WALLS2 HALL2 CHECK2 SMASH2 CROSS2 PASS2 COUR_g3',
+      rifts: ['THUN_n'],
+      win: ['CIND_n', 'CIND_n'],
+      free: 'Every voice in the overhead lockers',
+      pre: [
+        ['', 'The taxi has wings. And a flight attendant. And far too many teeth.'],
+        ['CIND_n', 'Please fasten your seat belts. I’m about to be upset.'],
+        ['PIKE_k', 'We didn’t book a flight.'],
+        ['CIND_n', 'Today we are serving tea, thunder and souls. The souls are yours.'],
+        ['COUR_k', 'I’ll just have the peanuts.']
+      ],
+      post: [
+        ['CIND_n', 'Thank you for flying with me. Mind the thunder on your way out.'],
+        ['CHIM_k', 'Open the overhead lockers. Careful. Voices may have shifted during the flight.']
+      ]
+    },
+    {
+      id: 'heel',
+      t: 'One heel drop',
+      place: 'The fan signing',
+      foe: 'Stampede Stopper Geon',
+      face: 'ARCH_n',
+      bg: 'f',
+      crew: 'n',
+      slips: 300,
+      list: 'ARCH_n3 PIKE_n3 SCOUT_n3 COUR_n3 LANCE_n2 NEED_n2 CIND_n2 HOLL_h2 SHARD3 CONC3 PASS2 CHECK2 SMASH2 CROSS2 WALLS1 HALL2 SENT_g3',
+      rifts: ['RAPS', 'AIR'],
+      win: ['AGAIN', 'CONC'],
+      free: 'A whole street of fans',
+      pre: [
+        ['', 'Nightglass are signing posters tonight. Every autograph costs a little bit of soul.'],
+        ['ARCH_n', 'Stand behind the line, please.'],
+        ['COUR_k', 'Or what?'],
+        ['ARCH_n', 'I do this.'],
+        ['PIKE_k', 'He moved the floor. With one shoe.']
+      ],
+      post: [
+        ['ARCH_n', 'Nobody ever gets back up that fast. Go. I didn’t see you.'],
+        ['BROOD_f', 'We’re loud again! Light sticks up, everybody!'],
+        ['CHIM_k', 'Hear that? Every shout ties another knot in the Honmoon.']
+      ]
+    },
+    {
+      id: 'word',
+      old: 5,
+      t: 'The last word',
+      place: 'The mirror stage',
+      foe: 'Word Thief Niko',
+      face: 'PIKE_n',
+      bg: 'n',
+      crew: 'n',
+      slips: 150,
+      list: 'PIKE_n3 COUR_n3 SCOUT_n3 LANCE_n3 ARCH_n2 CIND_n3 NEED_n3 HOLL_n2 HALL2 WALLS2 SHARD3 STEAL1 CHECK2 SMASH2 CROSS2 CONC2 PASS2',
+      rifts: ['RAPS', 'HARV_n', 'AIR'],
+      win: ['RAPS'],
+      free: 'Every word Niko stole',
+      pre: [
+        ['PIKE_n', 'Nice beat, Bom. Mind if I steal the last…'],
+        ['COUR_k', 'Word?'],
+        ['PIKE_n', 'See? You’re good at this.'],
+        ['COUR_k', 'Then battle me. If I win, everybody gets their words back.']
+      ],
+      post: [
+        ['PIKE_n', 'Fine. All returned. I kept one, but it’s a really good one.'],
+        ['PIKE_n', 'Go and ask Taeon why his coat sings at night.']
+      ]
+    },
+    {
+      id: 'bed',
+      t: 'Past bedtime',
+      place: 'The blanket fort, 3 a.m.',
+      foe: 'Little Hana',
+      d: 'baby',
+      face: 'ZOOM_b',
+      bg: 'b',
+      crew: 'b',
+      slips: 150,
+      rifts: ['ZOOM_b', 'WAIL_b', 'DREAM_b'],
+      win: ['MOON_k', 'CROSS'],
+      free: 'Little Hana’s bedtime',
+      pre: [
+        ['', 'The next thread runs into a blanket fort. It’s three in the morning in there. It always is.'],
+        ['ZOOM_b', 'Five more minutes!'],
+        ['PIKE_k', 'I remember her. She never once went to bed.'],
+        ['ZOOM_b', 'The big voice said if I stay up forever, nobody ever has to go home.'],
+        ['PIKE_k', 'He lied, kid. Going home is how you get to the next sleepover.']
+      ],
+      post: [
+        ['ZOOM_b', 'Okay. But tomorrow I win.'],
+        ['PIKE_k', 'I really hope you do.'],
+        ['COUR_k', 'It’s dusty in here again.']
+      ]
+    },
+    {
+      id: 'teach',
+      t: 'No more lessons',
+      place: 'The empty stage',
+      foe: 'Yeon',
+      d: 'guard',
+      face: 'TITAN_g',
+      bg: 'g',
+      crew: 'g',
+      slips: 150,
+      rifts: ['TITAN_g', 'PUPP_g', 'ARIA_g'],
+      win: ['HOLL_g', 'HOLL_g'],
+      free: 'The song Yeon never sang',
+      pre: [
+        ['TITAN_g', 'Last time I held back.'],
+        ['CHIM_k', 'I know.'],
+        ['TITAN_g', 'Good. Then so did you.'],
+        ['TITAN_g', 'I told you to hide every crack, or the Honmoon would break. It broke anyway. So today, hide nothing.'],
+        ['CHIM_k', 'Nothing at all? This is going to be loud.']
+      ],
+      post: [
+        ['TITAN_g', 'I have nothing left to teach you. Go, before I cry in front of the crew.'],
+        ['GATE_g', 'Too late. We’re all crying. Even the puppy.']
+      ]
+    },
+    {
+      id: 'copy',
+      t: 'Second voice',
+      place: 'The hall of mirrors',
+      foe: 'Yul',
+      d: 'combo',
+      face: 'SCOUT_n',
+      bg: 'n',
+      crew: 'k',
+      slips: 0,
+      rifts: ['CHIM_k', 'MOON_k', 'GREAT_k', 'RAPS'],
+      win: ['TRIO_k'],
+      free: 'Yul’s own voice',
+      pre: [
+        ['SCOUT_n', 'I learned your song.'],
+        ['CHIM_k', 'Which part?'],
+        ['SCOUT_n', 'All three.'],
+        ['', 'Three demons step out of the mirrors. They wear your faces, and they are almost in tune.'],
+        ['PIKE_k', 'My hair does not look like that.']
+      ],
+      post: [
+        ['SCOUT_n', 'You breathe before the last note. I never copied that. I should have.'],
+        ['CHIM_k', 'That’s where we get scared. Then we sing it anyway.'],
+        ['SCOUT_n', 'Taeon breathes there too. He’s on the roof, talking to his coat.']
+      ]
+    },
+    {
+      id: 'bird',
+      old: 6,
+      t: 'The paper bird',
+      place: 'The rainy rooftop',
+      foe: 'Nightglass Leader Taeon',
+      d: 'umbral',
+      face: 'LANCE_n',
+      bg: 'n',
+      crew: 'n',
+      slips: 0,
+      rifts: ['GLASS_n', 'THUN_n', 'FIVE_n', 'RAPS'],
+      win: ['GLASS_n'],
+      free: 'Dami',
+      pre: [
+        ['LANCE_n', 'Every shard on this coat is somebody’s voice. The king says I keep them safe.'],
+        ['COUR_n', 'That’s my song.'],
+        ['LANCE_n', 'That shard was empty. I checked it. I checked it every night.'],
+        ['CHIM_k', 'Look in your pocket, Taeon.']
+      ],
+      post: [
+        ['LANCE_n', 'A paper bird. She was with me the whole time.'],
+        ['COUR_n', 'You took ages.'],
+        ['LANCE_n', 'The king is in the glass palace. Go. Break everything.']
+      ]
+    },
+    {
+      id: 'king',
+      old: 7,
+      t: 'The demon king’s choir',
+      place: 'The glass palace',
+      foe: 'Demon King Muyeol',
+      d: 'umbral',
+      face: 'HARV_n',
+      bg: 'n',
+      crew: 'n',
+      slips: 0,
+      proud: 1, // the first step down only costs him one shield, so the last fight stays a fight
+      win: ['HARV_n6'],
+      packs: 3,
+      free: 'A thousand voices',
+      pre: [
+        ['HARV_n', 'Welcome, little trio. A thousand voices, and every one of them follows my baton.'],
+        ['CHIM_k', 'They aren’t following you. They’re waiting for their cue.'],
+        ['COUR_k', 'Can I say it? I really want to say it.'],
+        ['COUR_k', 'One. Two. Three!']
+      ],
+      post: [
+        ['', 'The baton cracks. A thousand voices fly home across the river.'],
+        ['READ_k', 'I know that one. And that one. And that one!'],
+        ['HOLL_g', 'Sori. You sound just like your father.'],
+        ['', 'The last thread catches. The Honmoon closes over Seoul, gold from edge to edge.'],
+        ['CHIM_k', 'One more song, everybody. This time, all of us.']
+      ]
+    }
+  ];
+  const AT = {}; // where each stop is
+  STOPS.forEach((s, i) => {
+    AT[s.id] = i;
+    s.part = i < 8 ? 0 : i < 12 ? 1 : 2;
+    s.slips = s.lesson ? NUM.slips : s.slips;
+    if (s.lesson) return;
+    // The rivals' own decks sit beside the six crews, under names that start with s:
+    s.list = s.list ? un(s.list) : ENG.listOf(s.d);
+    s.rifts = s.rifts || D[s.d].rifts.slice();
+    s.d = 's:' + s.id;
+    D[s.d] = {
+      n: s.foe,
+      list: s.list,
+      rifts: s.rifts,
+      face: s.face,
+      crew: s.crew,
+      foe: true
+    };
+  });
+  const OLD = []; // chapter of the old story -> stop
+  for (const s of STOPS) if (s.old) OLD[s.old] = s.id;
+  const CHAPTERS = OLD.length - 1;
+
+  /* ---- cards: how many you have, how many you can use ---- */
+  const isR = i => C[i].c === 'CE',
+    DIVINE_ = ['DIVS_k', 'DIVH_k', 'DIVB_k'],
+    KEY = {k: 'combo', n: 'umbral', g: 'guard', f: 'swarm', b: 'baby', h: 'burn'}, // crew -> its deck
+    crewed = (i, k) => C[i].t.includes(CREWS[k]),
+    ALL = Object.keys(C).filter(i => C[i].c !== 'TK'),
+    POOL = ALL.filter(i => !DIVINE_.includes(i)), // what ordinary pack slots give
+    WILD = POOL.filter(i => !Object.keys(CREWS).some(k => crewed(i, k))), // fits every deck
+    PICS = {}; // special picture -> its card
+  for (const [id, R, key] of FULL) PICS[key] = {id, R};
+  const real = key => !!PICS[key] || (!!C[key] && C[key].c !== 'TK'),
+    cardOf = key => PICS[key]?.id || key,
+    rarity = key => PICS[key]?.R || RAR[key] || 1,
+    need = i => (isR(i) ? 1 : NUM.copies),
+    // a special picture is a copy of its card too
+    copies = (bag, i) => FULL.reduce((n, [id, , key]) => n + (id === i ? bag.own[key] || 0 : 0), bag.own[i] || 0),
+    usable = (bag, i) => Math.min(need(i), copies(bag, i)),
+    lacksCopy = (bag, i) => copies(bag, i) < need(i);
+  // The specials of a crew: pictures with a frame of their own, and the divine cards
+  const SPECIAL = {};
+  for (const k in CREWS)
+    SPECIAL[k] = [...DIVINE_.filter(i => crewed(i, k)), ...FULL.filter(([id]) => crewed(id, k)).map(f => f[2])].map(key => ({key, R: rarity(key)}));
+
+  /* ---- what is saved ---- */
+  // n counts changes, pk unopened packs, echo the tickets (the name is from the time they were called echoes, so older saves just work),
+  // tale the chapters of the old story (still written, an older copy of the game reads it), road wins at each stop, lost losses in a row,
+  // far the furthest stop that was open when an old save came over, start 1 once the starter deck is in, deck and fav the story deck and
+  // the crew it is built toward, due three cards that wait for a choice, ask the card you chose while "Put it in your deck?" is open.
+  const fresh = () => ({
+    n: 0,
+    pk: 0,
+    half: 0,
+    opened: 0,
+    s5: 0,
+    s6: 0,
+    echo: 0,
+    tale: 0,
+    crew: 'combo',
+    own: {},
+    foil: {},
+    use: {},
+    road: {},
+    lost: {},
+    far: '',
+    start: 0,
+    deck: null,
+    fav: '',
+    due: null,
+    ask: ''
+  });
+  const whole = x => (Number.isFinite(+x) && !Array.isArray(x) ? Math.max(0, Math.floor(+x)) : 0),
+    box = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}),
+    counts = x => {
+      const o = {};
+      for (const k in box(x)) if (whole(x[k])) o[k] = whole(x[k]);
+      return o;
+    },
+    ids = x => (Array.isArray(x) ? x.filter(i => typeof i === 'string' && C[i] && C[i].c !== 'TK') : []);
+  // Any save, however old or broken, becomes one the story can use. Doing it twice changes nothing.
+  function mend(b) {
+    const o = {...fresh(), ...box(b)};
+    for (const k of ['n', 'pk', 'half', 'opened', 's5', 's6', 'echo', 'tale', 'start']) o[k] = whole(o[k]);
+    for (const k of ['own', 'foil', 'road', 'lost']) o[k] = counts(o[k]);
+    o.use = {...box(o.use)};
+    if (typeof o.crew !== 'string') o.crew = 'combo';
+    if (!CREWS[o.fav]) o.fav = '';
+    if (!(o.far in AT)) o.far = '';
+    // chapters finished in the old story, here or on a device that still runs it. The chapter after them was open too, and stays open
+    const done = Math.min(o.tale, CHAPTERS);
+    let came = false;
+    for (let k = 1; k <= done; k++)
+      if (!o.road[OLD[k]]) {
+        o.road[OLD[k]] = 1;
+        came = true;
+      }
+    // whoever played the old story goes on with the crew they had
+    if (came && !o.fav) o.fav = Object.keys(KEY).find(k => KEY[k] === o.crew) || 'k';
+    if (came) o.far = further(o.far, OLD[Math.min(done + 1, CHAPTERS)]);
+    // the starter deck, once: at least these copies
+    if (!o.start) {
+      for (const i of [...new Set([...START.list, ...START.rifts])]) o.own[i] = Math.max(o.own[i] || 0, count([...START.list, ...START.rifts], i));
+      o.start = 1;
+    }
+    const d = box(o.deck);
+    o.deck = Array.isArray(d.list) && d.list.length ? legal(o, {list: d.list, rifts: d.rifts}) : null;
+    const u = box(o.due),
+      l = [...new Set(ids(u.cards))].slice(0, 3);
+    o.due = l.length && u.stop in AT ? {stop: u.stop, cards: l} : null;
+    if (!ids([o.ask]).length || !usable(o, o.ask)) o.ask = '';
+    return o;
+  }
+  const count = (l, i) => l.filter(x => x === i).length,
+    further = (a, b) => ((AT[b] ?? -1) > (AT[a] ?? -1) ? b : a);
+  // Two devices with the same account: the newer copy wins, but no card and no finished stop is ever lost.
+  function join(a, b) {
+    a = mend(a);
+    b = mend(b);
+    const hi = a.n >= b.n ? a : b,
+      lo = hi === a ? b : a,
+      most = (x, y) => {
+        const o = {...x};
+        for (const k in y) o[k] = Math.max(o[k] || 0, y[k]);
+        return o;
+      };
+    return mend({
+      ...hi,
+      own: most(hi.own, lo.own),
+      foil: most(hi.foil, lo.foil),
+      road: most(hi.road, lo.road),
+      tale: Math.max(hi.tale, lo.tale),
+      far: further(hi.far, lo.far),
+      deck: hi.deck || lo.deck,
+      fav: hi.fav || lo.fav,
+      // three cards still waiting on the older one, but only from a win the newer one never saw. Otherwise they have been picked already
+      due: hi.due || (lo.due && (lo.road[lo.due.stop] || 0) > (hi.road[lo.due.stop] || 0) ? lo.due : null)
+    });
+  }
+  // A match saved halfway (version 9): its chapter number becomes the number of a stop. Version 10 is this story.
+  function carryTale(s) {
+    if (s?.v !== 9) return s;
+    const i = s.tale == null ? null : AT[OLD[s.tale + 1]];
+    return {...s, v: 10, tale: i ?? null};
+  }
+
+  /* ---- the road ---- */
+  const beaten = (bag, i) => (bag.road[STOPS[i]?.id] || 0) > 0,
+    furthest = bag => STOPS.reduce((m, s, i) => (bag.road[s.id] ? i : m), -1), // the last stop you have beaten, -1 for none
+    next = bag => Math.min(furthest(bag) + 1, STOPS.length - 1), // where the golden line goes on
+    open = (bag, i) => i >= 0 && i < STOPS.length && i <= Math.max(furthest(bag) + 1, AT[bag.far] ?? -1),
+    isNew = (bag, i) => !beaten(bag, i) && open(bag, i) && i !== next(bag), // came into the story after you had passed it
+    ended = bag => beaten(bag, STOPS.length - 1),
+    tired = (bag, i) => (bag.lost[STOPS[i].id] || 0) >= NUM.help, // two losses in a row: "They're getting tired"
+    slips = (bag, i) => {
+      // every two losses in a row are one step down, starting from the first step that helps
+      const l = NUM.easier.filter(n => n > STOPS[i].slips),
+        k = Math.floor((bag.lost[STOPS[i].id] || 0) / NUM.help);
+      return k ? l[Math.min(k, l.length) - 1] : STOPS[i].slips;
+    },
+    // A tired rival starts with less HP and without shields: {hp, nb}. null if it isn't tired. wear() does it to that side of a new match
+    worn = (bag, i) => {
+      const s = STOPS[i],
+        k = Math.floor((bag.lost[s.id] || 0) / NUM.help) - (s.proud || 0);
+      if (s.lesson || k < 0 || (!k && !s.proud)) return null;
+      return k ? {hp: NUM.worn[Math.min(k, NUM.worn.length) - 1], nb: 0} : {nb: 1};
+    },
+    wear = (bag, i, q) => {
+      Object.assign(q, worn(bag, i));
+    },
+    pays = i => (STOPS[i].lesson ? 0 : NUM.win[STOPS[i].part]); // tickets for every win here
+
+  // One more card. If you have enough of it, it turns into tickets as well.
+  function give(bag, key, foil) {
+    const id = cardOf(key),
+      had = bag.own[key] || 0,
+      extra = PICS[key] ? had > 0 : !lacksCopy(bag, id),
+      R = rarity(key),
+      tickets = extra ? NUM.extra[R] : 0,
+      newFoil = !!foil && !bag.foil[key];
+    bag.own[key] = had + 1;
+    if (foil) bag.foil[key] = 1;
+    bag.echo += tickets;
+    return {key, id, R, foil: !!foil, isNew: !had, newFoil, extra, tickets};
+  }
+  // What the first win at a stop brings, to show it before the match
+  const prize = i => {
+    const s = STOPS[i];
+    return {tickets: s.lesson ? NUM.lesson : pays(i), packs: s.packs || (s.lesson && s.id !== 'ask' ? 0 : 1), cards: s.win || []};
+  };
+  // You beat stop i. The tickets, packs and cards go into the bag; pick holds the cards to choose one from.
+  function win(bag, i, rnd = Math.random) {
+    const s = STOPS[i],
+      first = !beaten(bag, i),
+      p = prize(i),
+      o = {first, end: first && i === STOPS.length - 1, tickets: first ? p.tickets : pays(i), packs: 0, cards: [], pick: []};
+    bag.road[s.id] = (bag.road[s.id] || 0) + 1;
+    delete bag.lost[s.id];
+    if (s.old) bag.tale = Math.max(bag.tale, s.old);
+    if (first) {
+      bag.pk += o.packs = p.packs;
+      for (const k of p.cards) o.cards.push(give(bag, k));
+    }
+    if (!s.lesson) {
+      const l = [...new Set([...s.list, ...s.rifts])].filter(c => lacksCopy(bag, c));
+      while (o.pick.length < 3 && l.length) o.pick.push(l.splice(Math.floor(rnd() * l.length), 1)[0]);
+      if (o.pick.length) bag.due = {stop: s.id, cards: o.pick.slice()};
+      else o.tickets += NUM.nopick;
+    }
+    bag.echo += o.tickets;
+    return o;
+  }
+  // The card you chose from the three. They wait in the bag until you do.
+  function choose(bag, id) {
+    if (!bag.due?.cards.includes(id)) return null;
+    bag.due = null;
+    return give(bag, id);
+  }
+  const counted = (turn, gave) => !gave || turn >= NUM.quit; // giving up right away is no match at all
+  function lose(bag, i, turn = 99, gave = false) {
+    if (!counted(turn, gave) || STOPS[i].lesson) return {tickets: 0};
+    const id = STOPS[i].id;
+    bag.lost[id] = (bag.lost[id] || 0) + 1;
+    bag.echo += NUM.loss;
+    return {tickets: NUM.loss, tired: tired(bag, i) && bag.lost[id] === NUM.help};
+  }
+  // "I know how to play": all four lessons count as done and pay what they would have paid.
+  function skipLessons(bag) {
+    const o = {tickets: 0, packs: 0};
+    STOPS.forEach((s, i) => {
+      if (!s.lesson || beaten(bag, i)) return;
+      const w = win(bag, i);
+      o.tickets += w.tickets;
+      o.packs += w.packs;
+    });
+    return o;
+  }
+  // A match outside the story.
+  function freePlay(bag, won, level, turn = 99, gave = false) {
+    const t = won ? NUM.free[level] || NUM.free.easy : counted(turn, gave) ? NUM.free.loss : 0;
+    bag.echo += t;
+    return {tickets: t};
+  }
+
+  /* ---- packs: five cards of one crew ---- */
+  const left = (bag, k) => POOL.filter(i => crewed(i, k) && lacksCopy(bag, i)),
+    any = (l, rnd) => l[Math.floor(rnd() * l.length)],
+    rather = (l, rnd) => {
+      // common cards come more often
+      const w = l.map(i => 4 - Math.min(3, rarity(i)));
+      let x = rnd() * w.reduce((a, b) => a + b, 0),
+        j = 0;
+      while (j < l.length - 1 && (x -= w[j]) >= 0) j++;
+      return l[j];
+    };
+  function buyPack(bag) {
+    if (bag.echo < NUM.pack) return false;
+    bag.echo -= NUM.pack;
+    bag.pk++;
+    return true;
+  }
+  // Two cards of the crew, a third as a foil, one that fits every deck, and a big one.
+  // Never a card you have enough of while the crew, or the cards for every deck, still have one for you.
+  function openPack(bag, k, rnd = Math.random) {
+    if (bag.pk < 1 || !CREWS[k]) return null;
+    bag.pk--;
+    bag.opened++;
+    bag.fav ||= k; // your first pack picks your crew. The packs screen says so for as long as there is none
+    const out = [],
+      mine = i => crewed(i, k),
+      miss = f => {
+        // a card this pack doesn't have yet, if there is one
+        const l = POOL.filter(i => lacksCopy(bag, i) && f(i)),
+          m = l.filter(i => !out.some(x => x.id === i));
+        return m.length ? m : l;
+      };
+    for (let s = 0; s < 5; s++) {
+      if (s === 4) {
+        const x = special(bag, k, rnd);
+        if (x) {
+          out.push(give(bag, x));
+          continue;
+        }
+      }
+      let l =
+        s < 3
+          ? miss(i => mine(i) && !isR(i))
+          : s === 3
+            ? miss(i => WILD.includes(i) && !isR(i))
+            : rnd() < NUM.big
+              ? miss(i => isR(i) && (mine(i) || WILD.includes(i)))
+              : miss(i => mine(i) && !isR(i) && rarity(i) > 1);
+      if (!l.length) l = miss(mine);
+      if (!l.length) l = miss(i => WILD.includes(i));
+      if (!l.length) {
+        // nothing left to find: an extra, as a foil you don't have if there is one
+        l = POOL.filter(i => mine(i) && (s < 4 ? !isR(i) : rarity(i) > 1));
+        const f = l.filter(i => !bag.foil[i]);
+        if (s === 2 && f.length) l = f;
+      }
+      out.push(give(bag, rather(l, rnd), s === 2));
+    }
+    const top = out[4].R;
+    bag.s5 = top >= 5 ? 0 : bag.s5 + 1;
+    bag.s6 = top === 6 ? 0 : bag.s6 + 1;
+    return out;
+  }
+  function special(bag, k, rnd) {
+    const l = SPECIAL[k].filter(v => !bag.own[v.key]),
+      six = l.filter(v => v.R === 6),
+      five = l.filter(v => v.R === 5),
+      x = rnd();
+    if (six.length && (x < NUM.six || bag.s6 >= NUM.dry6 - 1)) return any(six, rnd).key;
+    if (x < NUM.six + NUM.five || bag.s5 >= NUM.dry5 - 1) return (any(five, rnd) || any(six, rnd))?.key;
+    return null;
+  }
+  // One exact card. Only while you can still use it.
+  const cost = key => NUM.card[rarity(key)],
+    wanted = (bag, key) => real(key) && (PICS[key] || DIVINE_.includes(key) ? !bag.own[key] : lacksCopy(bag, key));
+  function buyCard(bag, key) {
+    if (!wanted(bag, key) || bag.echo < cost(key)) return null;
+    bag.echo -= cost(key);
+    return give(bag, key);
+  }
+
+  /* ---- the story deck: only copies you own ---- */
+  // Takes out what you don't own, a fourth copy, and anything past six Rift cards.
+  function legal(bag, d) {
+    const n = {},
+      ok = i => (n[i] = (n[i] || 0) + 1) <= usable(bag, i);
+    return {
+      list: ids(d?.list).filter(i => !isR(i) && ok(i)),
+      rifts: ids(d?.rifts)
+        .filter(i => isR(i) && ok(i))
+        .slice(0, NUM.rifts)
+    };
+  }
+  // How many more copies of a card can go into this deck
+  const room = (bag, d, i) => Math.max(0, isR(i) && d.rifts.length >= NUM.rifts ? 0 : usable(bag, i) - count(isR(i) ? d.rifts : d.list, i));
+  // How much a card does on its own, for filling gaps. From 0 to 9, 2 if it isn't here.
+  const WORTH = {};
+  for (const [n, l] of Object.entries({
+    9: 'HOLL_g CIND_f',
+    8: 'NEED_n CIND_n HOLL_h',
+    7: 'PIKE_k PIKE_f PIKE_n COUR_f TORCH CONC AGAIN LANCE_n LANCE_f CAPT_f GATE_g LANCE_k',
+    6: 'HOLL_n PIKE_g SCOUT_f BROOD_f PASS ASH CROSS COUR_n SCOUT_n COUR_g CIND_k COUR_k SCOUT_k BROOD_k',
+    5: 'SMASH CHECK SENT_g NEED_f CIND_b CIND_g ARCH_n MEAL LANCE_h',
+    4: 'SORI_k READ_k KEEP_g ARCH_g TOWEL PIN SHARD BROOD_h PIKE_h',
+    3: 'VEST BOOST'
+  }))
+    for (const i of l.split(' ')) WORTH[i] = +n;
+  const worth = (i, k) => (WORTH[i] ?? 2) + (k && crewed(i, k) ? 3 : 0);
+  // Could this deck ever pay for that Rift card? The signs are the ones in engine.js: ~ a character, ^ a Rift card of one, @ a crew.
+  const TOKENS = /^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$/;
+  function payable(id, list, rifts) {
+    const body = list.filter(i => C[i].c !== 'RI');
+    return [...new Set(C[id].cost)].every(k => {
+      const n = count(C[id].cost, k),
+        w = k.slice(1);
+      if (k[0] === '^') return rifts.some(i => i !== id && !DIVINE_.includes(i) && C[i].t.includes(w));
+      if (k[0] === '~') return body.filter(i => C[i].t.includes(w)).length >= n;
+      if (k[0] === '@') return body.filter(i => crewed(i, w)).length >= n;
+      if (k === 'TK') return list.some(i => TOKENS.test(i));
+      return !['ST', 'EN', 'GU', 'UM'].includes(k) || body.filter(i => C[i].c === k).length >= n;
+    });
+  }
+  // Fills a deck up to 40 with the best cards you own, and up to six Rift cards it can pay for.
+  function fill(bag, d, k) {
+    const list = d.list.slice(),
+      rifts = d.rifts.slice();
+    const l = POOL.filter(i => !isR(i) && usable(bag, i)).sort((a, b) => worth(b, k) - worth(a, k));
+    for (const i of l) for (let n = usable(bag, i) - count(list, i); n > 0 && list.length < NUM.deck; n--) list.push(i);
+    const r = ALL.filter(i => isR(i) && usable(bag, i) && !rifts.includes(i)).sort((a, b) => (k ? crewed(b, k) - crewed(a, k) : 0));
+    for (const i of r) if (rifts.length < NUM.rifts && payable(i, list, rifts)) rifts.push(i);
+    return {list, rifts};
+  }
+  // "Make it better": every card you own from the crew's own 40-card deck, then your best other cards.
+  function better(bag, k) {
+    const all = {list: ENG.listOf(KEY[k]), rifts: D[KEY[k]].rifts};
+    return fill(bag, legal(bag, all), k);
+  }
+  // How far along a crew's own deck you are: cards of its 40, and Rift cards of its 6
+  function progress(bag, k) {
+    const d = legal(bag, {list: ENG.listOf(KEY[k]), rifts: D[KEY[k]].rifts});
+    return {cards: d.list.length, of: ENG.listOf(KEY[k]).length, rifts: d.rifts.length};
+  }
+  // The deck you take on the road. Always at least 40 cards you own.
+  function deckOf(bag) {
+    if (!bag.deck && bag.fav) return better(bag, bag.fav);
+    const d = legal(bag, bag.deck || START);
+    return d.list.length < NUM.deck ? fill(bag, d, bag.fav) : d;
+  }
+  // "Put it in your deck?": the deck with this card in it and the weakest card out, or null if that wouldn't help.
+  function swapIn(bag, id) {
+    const d = deckOf(bag),
+      k = bag.fav;
+    if (!room(bag, d, id)) {
+      if (!isR(id) || d.rifts.includes(id) || !usable(bag, id)) return null;
+    }
+    const plan = k ? ENG.listOf(KEY[k]) : [],
+      planR = k ? D[KEY[k]].rifts : [];
+    if (isR(id)) {
+      if (!payable(id, d.list, d.rifts)) return null;
+      if (d.rifts.length < NUM.rifts) return {list: d.list, rifts: [...d.rifts, id], out: null};
+      const out = planR.includes(id) && d.rifts.find(i => !planR.includes(i));
+      return out ? {list: d.list, rifts: d.rifts.map(i => (i === out ? id : i)), out} : null;
+    }
+    const val = i => worth(i, k) + (count(d.list, i) <= count(plan, i) ? 6 : 0),
+      mine = worth(id, k) + (count(d.list, id) < count(plan, id) ? 6 : 0),
+      out = [...new Set(d.list)].filter(i => i !== id).sort((a, b) => val(a) - val(b))[0];
+    if (!out || val(out) >= mine) return null;
+    const list = d.list.slice();
+    list[list.lastIndexOf(out)] = id;
+    return {list, rifts: d.rifts, out};
+  }
+
+  return {
+    NUM,
+    START,
+    STOPS,
+    AT,
+    OLD,
+    KEY,
+    PICS,
+    POOL,
+    WILD,
+    SPECIAL,
+    fresh,
+    mend,
+    join,
+    carryTale,
+    beaten,
+    furthest,
+    next,
+    open,
+    isNew,
+    ended,
+    tired,
+    slips,
+    worn,
+    wear,
+    pays,
+    prize,
+    win,
+    choose,
+    lose,
+    skipLessons,
+    freePlay,
+    left,
+    buyPack,
+    openPack,
+    cost,
+    wanted,
+    buyCard,
+    rarity,
+    cardOf,
+    need,
+    copies,
+    usable,
+    legal,
+    room,
+    payable,
+    better,
+    progress,
+    deckOf,
+    swapIn
+  };
+})();
+if (typeof module !== 'undefined') module.exports = StoryRules;

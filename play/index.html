@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#100c30">
 <meta name="apple-mobile-web-app-title" content="Rift Summoners">
 <link rel="artifact-thumbnail" href="thumb.jpg">
-<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of six crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Play a seven-chapter story, open packs and fill an album. In the side game, Hold the Stage, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
+<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of six crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Win back the stolen voices in a sixteen-stop story, open packs and fill an album. In the side game, Hold the Stage, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -32,7 +32,8 @@
  <div class="poster"><button class="ic" type="button" id="set" aria-label="Sound and music"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l11-2v13.5a3.500 3 0 1 1-2.5-2.900V7l-6 1.200v9.800A3.500 3 0 1 1 9 15.100z"/></svg></button><h1>Rift<br>Summoners</h1></div>
  <div class="goes"><button class="go2 wide" type="button" id="gostory"><img src="art/CHIM_k.jpg" alt=""><span><b>Story</b><small></small></span></button><button class="go2 wide side" type="button" id="goside"><img src="art/side.webp" alt=""><span><b>Hold the Stage</b><small></small></span></button><button class="go2" type="button" id="gopacks"><img src="art/pack/1.webp" alt=""><span><b>Packs</b><small>Open one</small></span><i>0</i></button><button class="go2" type="button" id="goalbum"><img src="art/s/CHIM_k6.webp" alt=""><span><b>Collection</b><small></small></span></button></div>
  <form id="setup">
-  <p id="lead">One night in Seoul, a whole stadium sings along. Only three voices come out.</p>
+  <h2>Free play</h2>
+  <p id="lead">Every card is free here. Pick a crew, pick a rival, and play.</p>
   <button class="btn" type="button" id="resume" hidden>Continue your last game</button>
   <fieldset><legend>Pick your crew</legend><div class="crews" id="crews"></div><button class="btn" type="button" id="newdeck">Build your own deck</button></fieldset>
   <div class="two"><div><label class="t" for="opp">Rival crew</label><select id="opp"></select></div>
@@ -57,13 +58,16 @@
  <div id="hand"></div>
  <div id="bar"></div>
 </div><div id="turn" hidden></div></section>
-<section id="packs" hidden><header><button class="btn" data-home>Back</button><h2>Packs</h2></header><p id="pkn"></p><div id="pks"></div><p id="pkhow"></p><div class="row"><button class="btn" id="pkodds">What’s inside</button><button class="btn" id="pkalbum">Your collection</button></div></section>
-<section id="album" hidden><header><button class="btn" data-home>Back</button><h2>Collection</h2></header><div id="aln"></div><div id="alc"></div><div id="all_"></div></section>
-<section id="story" hidden><header><button class="btn" data-home>Back</button><h2>The stolen voices</h2></header><p id="stn"></p><label class="as" for="stc">Play as <select id="stc"></select></label><div id="stl"></div></section>
-<div id="scene" hidden></div><div id="rip" hidden></div><div id="boss" hidden></div><canvas id="pop" aria-hidden="true"></canvas>
+<section id="packs" hidden><header><button class="btn" data-home>Back</button><h2>Packs</h2><button class="tix" type="button"></button></header>
+ <p id="pkgift" role="status"></p><div id="shelf"><button class="ic" type="button" id="pkl" aria-label="The crew before">‹</button><div id="pks"></div><button class="ic" type="button" id="pkr" aria-label="The next crew">›</button></div>
+ <div id="pkside"><div id="pkn" role="status"></div><button class="btn go" type="button" id="pkgo"></button><p id="pkhow"></p><div class="row"><button class="btn quiet" type="button" id="pkodds">What’s inside</button><button class="btn quiet" type="button" id="pkalbum">Your collection</button></div></div></section>
+<section id="album" hidden><header><button class="btn" data-home>Back</button><h2>Collection</h2><button class="tix" type="button"></button></header><div id="aln"></div><div id="alc"></div><div id="all_"></div></section>
+<section id="story" hidden><div class="sb" id="sb0"></div><div class="sb" id="sb1"></div><div class="sbd"></div><div id="road"></div><div class="top_"><button class="btn" type="button" data-home>Back</button><button class="tix" type="button"></button></div><div id="panel"></div></section>
+<section id="mydeck" hidden><header><button class="btn" data-home>Back</button><h2>Your deck</h2><button class="tix" type="button"></button></header><div id="mdb"></div></section>
+<div id="scene" hidden></div><div id="moment" hidden></div><div id="rip" hidden></div><div id="boss" hidden></div><canvas id="pop" aria-hidden="true"></canvas>
 <div id="shade"></div><div id="fx" aria-hidden="true"></div><div id="ttl" role="status"></div><div id="ban" hidden></div>
 
 <div id="side" hidden></div>
 <div id="veil" hidden></div><section id="sheet" role="dialog" aria-modal="true" hidden></section>
-<script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="cardfx.js"></script><script src="game.js"></script>
+<script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="story.js"></script><script src="cardfx.js"></script><script src="game.js"></script>
 <script src="names.js"></script></body></html>

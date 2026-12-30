@@ -39,12 +39,15 @@
       } catch {}
     }
   };
-  const SAVE = 9;
+  const SAVE = 10;
   // A match saved when there were still three shields goes on with two. An open Rift stays open.
   const carry = s => {
-    if (s?.v !== 8) return s;
-    for (const q of s.G.p) q.nb = q.hp <= LIMITS[0] ? 0 : q.hp <= LIMITS[1] || q.nb < 3 ? 1 : 2;
-    return {...s, v: SAVE};
+    if (!s?.G?.p) return null;
+    if (s.v === 8) {
+      for (const q of s.G.p) q.nb = q.hp <= LIMITS[0] ? 0 : q.hp <= LIMITS[1] || q.nb < 3 ? 1 : 2;
+      s = {...s, v: 9};
+    }
+    return StoryRules.carryTale(s); // a chapter of the old story becomes a stop on the road
   };
   let G = null,
     PG = null,
@@ -296,7 +299,7 @@
       return me().f.some(u => canAttack(G, u)) ? 'Tap a lit unit to attack.' : 'No attacks left.';
     }
     const a = actions(G, ph === 'main1');
-    if (a.some(x => x.k === 'rift')) return 'You can Rift Summon. Tap Rift.';
+    if (!LES && a.some(x => x.k === 'rift')) return 'You can Rift Summon. Tap Rift.';
     if (a.some(x => ['summon', 'hss', 'set', 'rite'].includes(x.k))) return 'Tap a raised card to play it.';
     if (a.some(x => x.k === 'ig')) return 'A glowing unit has an effect ready.';
     if (a.some(x => x.k === 'gy')) return 'Your discard pile has an effect ready.';
@@ -2338,7 +2341,7 @@
     },
     SIDE = {combo: 'k', umbral: 'n', guard: 'g', swarm: 'f', baby: 'b', burn: 'h'};
   const crewOf = k => {
-    if (SIDE[k]) return SIDE[k];
+    if (SIDE[k] || DECKS[k]?.crew) return SIDE[k] || DECKS[k].crew;
     const c = {};
     for (const i of [...(DECKS[k]?.list || []), ...(DECKS[k]?.rifts || [])]) {
       const t = tagOf(i);
@@ -2972,11 +2975,13 @@
     const L = KW.filter(k => k[0].test(CARDS[id].x + ' ' + powerOf(id)));
     return L.length ? `<div class="kw">${L.map(k => `<p><b>${k[1]}</b> ${k[2]}</p>`).join('')}</div>` : '';
   };
+  // In a lesson the coach has just one thing to say about the card, so nothing else explains itself.
+  const words = id => (LES && cStep()?.do ? '' : kwOf(id));
   const cardView = (id, u, own = !!u && u.p === 0) => {
     const c = CARDS[id],
       a = u && c.a != null ? atkOf(G, u) : 0,
       h = u && c.a != null ? hpOf(G, u) - u.dmg : 0;
-    return `<img class="big" src="${BIG(skin(id, own ? 0 : 1))}" alt="${esc(says(id))}" draggable="false">${kwOf(id)}${u && !u.fd && !u.ct ? `<div class="now"><span>${posIcon(u.st)}${STN[u.st]}</span><span>ATK <b class="${a > c.a ? 'up' : a < c.a ? 'down' : ''}">${a}</b></span><span>HP <b class="${h < c.h ? 'down' : h > c.h ? 'up' : ''}">${h}</b></span></div>${u.neg ? '<p><b>Silenced.</b> Its effects are switched off.</p>' : ''}${asleep(u) ? `<p><b>Asleep.</b> It stays in Guard and can’t attack until the end of ${u.nap > G.t ? (G.cur ? 'your' : 'your rival’s') + ' next turn' : 'this turn'}.</p>` : ''}${c.weak && u.p === G.cur && WEAK[id](G.p[u.p], u) ? `<p class="wk">Its weak spot is showing: it’s destroyed when ${u.p ? 'your rival’s' : 'your'} turn ends.</p>` : ''}${u.eq ? `<div class="eqn">${small(u.eq)}<p><b>${CARDS[u.eq].n}</b><br>${CARDS[u.eq].x}</p></div>` : ''}` : ''}`;
+    return `<img class="big" src="${BIG(skin(id, own ? 0 : 1))}" alt="${esc(says(id))}" draggable="false">${words(id)}${u && !u.fd && !u.ct ? `<div class="now"><span>${posIcon(u.st)}${STN[u.st]}</span><span>ATK <b class="${a > c.a ? 'up' : a < c.a ? 'down' : ''}">${a}</b></span><span>HP <b class="${h < c.h ? 'down' : h > c.h ? 'up' : ''}">${h}</b></span></div>${u.neg ? '<p><b>Silenced.</b> Its effects are switched off.</p>' : ''}${asleep(u) ? `<p><b>Asleep.</b> It stays in Guard and can’t attack until the end of ${u.nap > G.t ? (G.cur ? 'your' : 'your rival’s') + ' next turn' : 'this turn'}.</p>` : ''}${c.weak && u.p === G.cur && WEAK[id](G.p[u.p], u) ? `<p class="wk">Its weak spot is showing: it’s destroyed when ${u.p ? 'your rival’s' : 'your'} turn ends.</p>` : ''}${u.eq ? `<div class="eqn">${small(u.eq)}<p><b>${CARDS[u.eq].n}</b><br>${CARDS[u.eq].x}</p></div>` : ''}` : ''}`;
   };
   const opt = (v, t, s, i, cls = '') =>
     `<button class="opt ${cls}" data-v="${v}">${i ?? ''}<span>${t}${s ? `<small>${s}</small>` : ''}</span></button>`;
@@ -3322,7 +3327,9 @@
         if (r !== run || !G) return false;
         if (v !== undefined) went('pick');
       } else {
-        const w = LES && (LES.L.want?.find(o => a.opts.includes(o)) || (a.kind === 'trap' && LES.L.yes && a.opts[0]));
+        const w =
+          LES &&
+          (LES.L.want?.map(w => a.opts.find(o => o === w || find(o)?.id === w)).find(Boolean) || (a.kind === 'trap' && LES.L.yes && a.opts[0]));
         v = w || (lvl === 'easy' && a.kind === 'trap' && Math.random() < 0.4 ? null : solve(from, fn, ans, a));
       }
       if (v === undefined) {
@@ -3343,7 +3350,8 @@
       return false;
     }
     if (G.cur === 0) save();
-    return true;
+    if (!LES) await tips(w.ev);
+    return r === run;
   }
   function tell(a) {
     const n = G.cur ? 'Rival' : 'You',
@@ -3398,6 +3406,7 @@
     return !frail(G.cur).length || (await step(z => fade(z)));
   }
   async function endEarly() {
+    if (LES?.L.end === G.t) return finishTurn(); // it asks on its own
     if (me().f.some(u => canAttack(G, u))) {
       const v = await sheet(
         `<h2>End without attacking?</h2><p>You still have units that can attack this turn.</p><div class="opts">${opt('b', 'Go to battle', '', '', 'go')}${opt('e', 'End turn anyway')}</div>`
@@ -3418,7 +3427,9 @@
     }
     finishTurn();
   }
-  async function finishTurn() {
+  async function finishTurn(sure) {
+    if (LES && sure !== true && (await wasted())) return;
+    if (!G) return;
     went('end');
     const r = run;
     busy = true;
@@ -3473,12 +3484,13 @@
   async function rival() {
     const r = run,
       ok = () => r === run && G.win < 0,
-      noise = lvl === 'easy' ? 600 : 0;
+      noise = tale != null ? StoryRules.slips(bag, tale) : lvl === 'easy' ? 600 : 0;
     busy = true;
     await wait(200);
     if (!ok()) return;
     await turnCard('Rival’s turn', 1);
     if (!ok()) return;
+    stack();
     if (!(await step(z => startTurn(z)))) return;
     const plan = LES?.L.foe[G.t];
     if (plan && !(await acted(plan, ok))) return;
@@ -3530,8 +3542,15 @@
     endTurn(G);
     await beginMine();
   }
-  async function finish() {
-    if (!G) return;
+  let over = -1; // the match that has ended already, so nothing is ever paid twice
+  async function finish(gave) {
+    if (!G || over === run) return;
+    over = run;
+    if (LES && G.win) {
+      render();
+      await wait(900);
+      return LES && lostLesson();
+    }
     if (!LES) store.set('save', null);
     const r = run,
       w = G.win === 0,
@@ -3540,7 +3559,7 @@
     store.set('rec', rec);
     fast = false;
     cue(w ? 'win' : 'lose', 'main');
-    const gift = earned(w);
+    const gift = earned(w, gave);
     render();
     if (w) {
       const m = mid(),
@@ -3565,11 +3584,11 @@
       b = foe().d;
     if (v === 'packs') {
       menu();
-      return openPacks();
+      return openPacks(menu);
     }
     v === 'again' && full(DECKS[a]) && full(DECKS[b]) ? begin(a, b) : menu();
   }
-  function open_() {
+  function wipe() {
     clearBoard();
     fx.innerHTML = '';
     ghost = null;
@@ -3578,8 +3597,11 @@
     title('');
     $('ban').hidden = $('turn').hidden = true;
     $('hand')._ids = null;
-    screen('game');
     fast = false;
+  }
+  function open_() {
+    wipe();
+    screen('game');
     setHouse();
     music(matchSong(), '', songPick === 'auto' ? [THEME[house[1]]] : []);
     crowd(true);
@@ -3594,7 +3616,12 @@
     note = '';
     const f = Math.random() < 0.5 ? 0 : 1;
     G = newGame(a, b, f);
-    if (ch != null) Object.assign(G.p[1], {n: STORY[ch].foe, face: STORY[ch].face});
+    if (DECKS[b].foe) G.p[1].face = DECKS[b].face;
+    if (ch != null) {
+      Object.assign(G.p[1], {n: STORY[ch].foe, face: STORY[ch].face});
+      G.p[0].face = 'CHIM_k';
+      StoryRules.wear(bag, ch, G.p[1]); // lost here twice? Then they start tired
+    }
     ph = 'main1';
     busy = true;
     open_();
@@ -3626,8 +3653,10 @@
   }
   function menu() {
     run++;
+    rivals();
     pick = sel = null;
     shut?.(null);
+    momentOff();
     G = null;
     fast = false;
     crowd(false);
@@ -3642,7 +3671,7 @@
     $('rec').textContent = r.w + r.l ? `Your record: ${r.w} won, ${r.l} lost` : '';
   }
 
-  const RULES = `<h2>How to play</h2><div class="rules">
+  const RULES = () => `<h2>How to play</h2><div class="rules">
 <div><h3>Goal</h3><p>Take your rival’s 400 HP. Two shields stand in the way.</p></div>
 <div><h3>Shields</h3><p>Your <b>first shield</b> breaks at 320 HP and opens your Rift. It doesn’t stop the attacks. Your <b>last shield</b> breaks at 80 HP. It stops the hit, you draw 2 cards, and you can’t lose any more HP that turn. From the next turn on, nothing protects you.</p></div>
 <div><h3>Your turn</h3><p>Draw 2 cards. Play cards, battle, then play more cards. Each turn you get one Normal Summon and can set up to two Umbrals. Two-star units cost one of your units. Extra summons, the ones that come from card effects, have no limit. You can also play as many Rites as you like, even several copies of the same one, unless a card says “Once per turn”. Summon effects and “when destroyed” effects work once per turn per card name. Damage stays on a unit until it leaves the field. If you can’t draw, you lose.</p></div>
@@ -3659,7 +3688,7 @@
 <div><h3>Discard pile</h3><p>Some cards work from your discard pile. Tap the pile to look through it. Cards removed from it are gone for the rest of the game.</p></div>
 <div><h3>The Rift</h3><p>Your Rift deck sits beside your main deck. Once your Rift is open, you can give up the units a Rift card asks for and bring it out, once per turn. Umbrals that answer a summon can answer a Rift Summon too.</p></div>
 <div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom are the strongest Rift cards, and the hardest to call. Each costs one of her Rift cards plus two more of her units. The two can be Rift cards too, but not tokens. Each card also prints a <b>weak spot</b>. If it’s true at the end of its owner’s turn, the card is destroyed, even if it’s Silenced.</p></div>
-<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>Every card is free to play with from the start. Packs are for collecting: foils and rare versions you pull show up on your cards in matches. A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.</p></div><div><h3>Story</h3><p>Seven short chapters. The first three teach you the game, with cards picked for you. After that, you bring any crew you like. Finishing a chapter for the first time earns a pack, and the last one earns a Lost Master.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
+<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>In a match from the menu, every card is free to play with. In the story you play with the cards you own. Every match pays tickets, and ${tickets(NUM.pack)} buy a pack of any crew. Foils and rare versions you find show up on your cards in matches.</p></div><div><h3>Story</h3><p>Sixteen stops, and the first four teach you the game. After that you bring your own deck. Beating a rival for the first time brings a pack and some of their cards. After every win, even a rematch, you also pick one card from their deck.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
   const FULLA = typeof FULLART === 'undefined' ? [] : FULLART,
     rarOf = id => RARITY[id] || 1;
   $('cast').onclick = async () => {
@@ -3691,13 +3720,13 @@
       );
     }
   };
-  $('how').onclick = () => sheet(RULES + closeBtn);
+  $('how').onclick = () => sheet(RULES() + closeBtn);
   $('more').onclick = async () => {
     if (shut || pick) return;
     const v = await sheet(
-      `<h2>Paused</h2><div class="opts">${opt('rules', 'How to play')}${opt('log', 'What happened')}${opt('snd', 'Sound and music')}${mine() ? opt('give', 'Give up', 'Counts as a loss') : ''}${opt('quit', LES ? 'Leave the lesson' : 'Leave this game', LES ? 'It starts over next time.' : 'You can continue it from the menu.')}${closeBtn}</div>`
+      `<h2>Paused</h2><div class="opts">${opt('rules', 'How to play')}${opt('log', 'What happened')}${opt('snd', 'Sound and music')}${mine() ? opt('give', 'Give up', LES || G.t >= StoryRules.NUM.quit ? 'Counts as a loss' : 'Counts as a loss. No tickets this early') : ''}${opt('quit', LES ? 'Leave the lesson' : 'Leave this game', LES ? 'It starts over next time.' : 'You can continue it from the menu.')}${closeBtn}</div>`
     );
-    if (v === 'rules') sheet(RULES + closeBtn);
+    if (v === 'rules') sheet(RULES() + closeBtn);
     if (v === 'log')
       sheet(
         `<h2>What happened</h2><ol id="log">${
@@ -3713,13 +3742,12 @@
     if (
       v === 'give' &&
       mine() &&
-      (await sheet(`<h2>Give up this match?</h2><div class="opts">${opt('yes', 'Yes, give up', 'It counts as a loss')}${closeBtn}</div>`)) ===
-        'yes' &&
+      (await sheet(`<h2>Give up this match?</h2><div class="opts">${opt('yes', 'Yes, give up')}${closeBtn}</div>`)) === 'yes' &&
       mine()
     ) {
       busy = true;
       G.win = 1;
-      await finish();
+      await finish(true);
     }
   };
   const pile = (p, gy = []) => {
@@ -3812,17 +3840,25 @@
         .filter(i => CARDS[i].c !== 'TK')
         .map(i => ({key: i, id: i, R: RARITY[i] || 1})),
       ...FULLART.map(([id, R, f]) => ({key: f, id, R}))
-    ].map(v => ({...v, set: CARDS[v.id].t.includes('Sleepover') ? 2 : CARDS[v.id].t.includes('Night Shift') ? 3 : 1})),
+    ].map(v => ({...v, sets: Object.keys(CREW).filter(k => CARDS[v.id].t.includes(CREW[k]))})), // whose packs it comes in. None: everybody's
     VER = Object.fromEntries(VERS.map(v => [v.key, v]));
-  const SETS = {1: 'First Night', 2: 'Sleepover', 3: 'Night Shift'},
-    SKIN = {1: ['k', 'feather'], 2: ['b', 'star'], 3: ['h', 'fry']},
-    ECHO = [0, 2, 4, 8, 20, 60, 200],
-    PRICE = [0, 6, 10, 20, 50, 150, 400];
-  // bag: what you own. n counts changes, so two devices can tell which copy is newer.
-  const fresh = () => ({n: 0, pk: 3, half: 0, opened: 0, s5: 0, s6: 0, echo: 0, tale: 0, crew: 'combo', own: {}, foil: {}, use: {}});
-  let bag = {...fresh(), ...store.get('bag', {})},
+  const NUM = StoryRules.NUM,
+    tickets = n => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
+  // bag: what you own. Everything in it, and how old saves come over, is in story.js.
+  // Someone who was here before packs were saved still has the three packs everybody used to start with.
+  const visited = () => {
+    try {
+      return Object.keys(localStorage).some(k => k.startsWith('stolen-chorus-'));
+    } catch {
+      return false;
+    }
+  };
+  const kept = store.get('bag', null);
+  let bag = StoryRules.mend(kept ?? {pk: visited() ? 3 : 0}),
     cloud = null,
     sending = false;
+  if (kept && !kept.road) store.set('bag-before-story', kept); // the last copy from before the new story, just in case
+  store.set('bag', bag);
   const owned = k => bag.own[k] || 0,
     skin = (id, p) => {
       if (p !== 0) return id;
@@ -3844,30 +3880,36 @@
     badge();
     send();
   }
+  // The game is open in a second tab: what was won there counts here too, or the next save would undo it.
+  addEventListener('storage', e => {
+    if (e.key !== 'stolen-chorus-bag' || !e.newValue) return;
+    try {
+      bag = StoryRules.join(bag, JSON.parse(e.newValue));
+    } catch {
+      return;
+    }
+    badge();
+    if (!$('story').hidden) drawRoad();
+    if (!$('packs').hidden) pkText();
+  });
   function badge() {
     const b = $('gopacks');
     b.querySelector('i').textContent = bag.pk;
+    b.querySelector('i').hidden = !bag.pk;
     b.classList.toggle('some', bag.pk > 0);
-    $('gostory').querySelector('small').textContent =
-      bag.tale >= STORY.length
-        ? 'Every voice is home'
-        : bag.tale
-          ? `Chapter ${bag.tale + 1}: ${STORY[bag.tale].t}`
-          : 'New here? Start here and learn to play';
+    b.querySelector('small').textContent = bag.pk ? (bag.pk > 1 ? 'Open them' : 'Open it') : tickets(bag.echo);
+    for (const e of document.querySelectorAll('.tix')) {
+      e.innerHTML = TIX + bag.echo;
+      e.setAttribute('aria-label', `You have ${tickets(bag.echo)}. Go to the packs`);
+    }
+    $('gostory').querySelector('small').textContent = StoryRules.ended(bag)
+      ? 'Every voice is home'
+      : StoryRules.furthest(bag) < 0
+        ? 'New here? Start here and learn to play'
+        : 'Next: ' + STORY[StoryRules.next(bag)].t;
     $('goalbum').querySelector('small').textContent = `${VERS.filter(v => owned(v.key)).length} of ${VERS.length} cards`;
   }
   // Saved with your account when the page can, so your phone and computer share one collection. Otherwise it stays in this browser.
-  const join = (a, b) => {
-    const hi = a.n >= b.n ? a : b,
-      lo = hi === a ? b : a,
-      m = (x, y) => {
-        const o = {...x};
-        for (const k in y) o[k] = Math.max(+o[k] || 0, +y[k] || 0);
-        return o;
-      };
-    return {...fresh(), ...hi, own: m(hi.own, lo.own), foil: m(hi.foil, lo.foil), use: hi.use || {}, tale: Math.max(a.tale || 0, b.tale || 0)};
-  };
-  const clean = d => ({...fresh(), ...d, own: {...d.own}, foil: {...d.foil}, use: {...d.use}});
   async function send() {
     if (!cloud || sending) return;
     sending = true;
@@ -3895,9 +3937,9 @@
         await new Promise(r => setTimeout(r, 1500));
       }
       if (s.metadata?.fromCache) return;
-      const was = s.exists ? clean(s.data()) : null;
+      const was = s.exists ? StoryRules.mend(s.data()) : null;
       if (was) {
-        const j = join(bag, was);
+        const j = StoryRules.join(bag, was);
         if (JSON.stringify(j) !== JSON.stringify(bag)) {
           bag = j;
           store.set('bag', bag);
@@ -3909,73 +3951,25 @@
       if (!was || JSON.stringify(was) !== JSON.stringify(bag)) send();
     } catch {}
   })();
-  let got = 0;
-  function earned(w) {
-    got = 0;
+  // What a match pays. In the story it is what StoryRules.win gives back, and chapterEnd shows it.
+  function earned(w, gave) {
     if (w)
       try {
-        localStorage.setItem('rift-echoes', (+localStorage.getItem('rift-echoes') || 0) + (lvl === 'normal' ? 90 : 50));
+        localStorage.setItem('rift-echoes', (+localStorage.getItem('rift-echoes') || 0) + (lvl === 'normal' ? 90 : 50)); // for Hold the Stage
       } catch {}
-    if (w) got = lvl === 'normal' ? 2 : 1;
-    else if (++bag.half >= 2) {
-      bag.half = 0;
-      got = 1;
-    }
-    bag.pk += got;
+    const o = tale == null ? StoryRules.freePlay(bag, w, lvl, G.t, gave) : w ? StoryRules.win(bag, tale) : StoryRules.lose(bag, tale, G.t, gave);
     keep();
-    if (got) setTimeout(() => play('gift'), w ? 2600 : 1200);
-    return `<div class="won"><img src="art/pack/1.webp" alt=""><p><b>${got > 1 ? `You earned ${got} packs` : got ? 'You earned a pack' : 'Halfway to a pack'}</b>${got ? (tale != null ? (w ? 'Every win earns packs, even in chapters you replay.' : 'Two losses earn one too.') : w && lvl === 'easy' ? 'Win on Normal to earn two at a time.' : w ? 'Nice work on Normal.' : 'Two losses earn one too.') : 'One more match and you’ll have one, win or lose.'}</p></div>`;
+    if (w && tale == null) setTimeout(() => play('gift'), 2600);
+    return tale == null ? paid(o.tickets, w && lvl === 'easy' ? `A win on Normal pays ${NUM.free.normal}.` : '') : o;
   }
+  const paid = (n, more = '') =>
+    n ? `<div class="won">${ticket(n)}<p><b>+${tickets(n)}</b>You have ${bag.echo}. A pack costs ${NUM.pack}. ${more}</p></div>` : '';
 
-  /* what's inside a pack */
-  const pickR = o => {
-      let x = Math.random();
-      for (const r in o) if ((x -= o[r]) < 0) return +r;
-      return +Object.keys(o)[0];
-    },
-    ODDS = [
-      {1: 0.7, 2: 0.3},
-      {1: 0.7, 2: 0.3},
-      {1: 0.7, 2: 0.3},
-      {1: 0.35, 2: 0.45, 3: 0.2},
-      {3: 0.36, 4: 0.46, 5: 0.14, 6: 0.04}
-    ];
-  function rollPack(set) {
-    const P = VERS.filter(v => v.set === set),
-      out = [];
-    ODDS.forEach((o, i) => {
-      let r = pickR(o);
-      if (i === 4) {
-        if (bag.s6 >= 24) r = 6;
-        else if (bag.s5 >= 7 && r < 5) r = Math.random() < 0.2 ? 6 : 5;
-      }
-      let l = P.filter(v => v.R === r);
-      if (!l.length) l = P.filter(v => v.R === (i === 4 ? r + 1 : r - 1));
-      let v,
-        g = 0;
-      do v = l[Math.floor(Math.random() * l.length)];
-      while (out.some(x => x.v === v) && g++ < 30);
-      out.push({v, foil: i === 3});
-    });
-    const top = out[4].v.R;
-    bag.s5 = top >= 5 ? 0 : bag.s5 + 1;
-    bag.s6 = top === 6 ? 0 : bag.s6 + 1;
-    for (const x of out) {
-      const k = x.v.key,
-        had = owned(k);
-      x.isNew = !had;
-      x.newFoil = x.foil && !bag.foil[k];
-      bag.own[k] = had + 1;
-      if (x.foil) bag.foil[k] = 1;
-      if (had && !x.newFoil) {
-        x.echo = ECHO[x.v.R];
-        bag.echo += x.echo;
-      }
-    }
-    bag.pk--;
-    bag.opened++;
+  // Opens one pack of a crew: five cards, already in the bag. v is the picture to show.
+  function rollPack(k) {
+    const l = StoryRules.openPack(bag, k);
     keep();
-    return out;
+    return l && l.map(x => ({...x, v: VER[x.key]}));
   }
 
   /* a card you can hold: it leans toward your finger and the light slides across it */
@@ -4026,72 +4020,159 @@
     requestAnimationFrame(f);
   }
 
-  /* ---- the packs screen ---- */
+  /* ---- the packs screen: six packs in a row, one at a time and large ---- */
+  // Where the Back button of a screen leads. Whoever opens the screen can say so.
+  const way = {packs: menu, album: menu, story: menu, mydeck: () => openStory()};
   function screen(id) {
-    for (const k of ['menu', 'game', 'build', 'packs', 'album', 'story']) $(k).hidden = k !== id;
+    for (const k of ['menu', 'game', 'build', 'packs', 'album', 'story', 'mydeck']) $(k).hidden = k !== id;
     badge();
   }
-  let pset = 1;
-  function openPacks() {
+  const ofCrew = k => VERS.filter(v => v.sets.includes(k)),
+    // Three crews have a wrapper of their own. The others get the same foil in their colors with their star on it.
+    WRAP = {k: 1, b: 2, h: 3},
+    COVER = {n: 'FIVE_n', g: 'TITAN_g', f: 'RIDE_f'},
+    wrapOf = k =>
+      WRAP[k]
+        ? `<span class="wr"><img src="art/pack/${WRAP[k]}.webp" alt="" draggable="false"></span>`
+        : `<span class="wr own w${k}" style="--a:${HOUSE[k][0]};--b:${HOUSE[k][1]}"><img class="wf" src="art/pack/1.webp" alt="" draggable="false"><span class="wp"><img src="art/${COVER[k]}.jpg" alt="" draggable="false"></span><em>${CREW[k]}</em><strong>Rift<br>Summoners</strong><small>5 cards, 1 always foil</small></span>`;
+  let pkAt = 'k', // the pack in the middle
+    pkFirst = false; // the first pack after the lessons: the road comes next
+  function openPacks(back, first) {
+    if (back) way.packs = back;
+    pkFirst = !!first;
+    pkAt = bag.fav || 'k';
     screen('packs');
     music('main');
     drawPacks();
   }
   function drawPacks() {
-    const n = bag.pk;
-    $('pkn').innerHTML = n ? `You have <b>${n}</b> ${n > 1 ? 'packs' : 'pack'} to open` : 'No packs left right now';
-    $('pks').innerHTML = [1, 2, 3]
-      .map(
-        k =>
-          `<button class="pk${n ? '' : ' none'}" data-k="${k}" aria-label="Open a ${SETS[k]} pack"><img src="art/pack/${k}.webp" alt="" draggable="false"><b>${n ? `Open ${SETS[k]}` : SETS[k]}</b><small>${VERS.filter(v => v.set === k && owned(v.key)).length} of ${VERS.filter(v => v.set === k).length} collected</small></button>`
-      )
+    $('pks').innerHTML = Object.keys(CREW)
+      .map(k => `<button class="pk" type="button" data-k="${k}" aria-label="${CREW[k]} pack">${wrapOf(k)}</button>`)
       .join('');
     $('pks')
       .querySelectorAll('.pk')
       .forEach(
         b =>
           (b.onclick = () => {
-            if (!bag.pk) {
-              play('no');
-              return;
-            }
-            pset = +b.dataset.k;
-            ripPack(pset);
+            if (b.dataset.k === pkAt) return buyOpen();
+            play('tap');
+            toPack(b.dataset.k, true);
           })
       );
-    $('pkhow').innerHTML = n
-      ? 'Win on Normal for two packs, on Easy for one. Two losses earn one too.'
-      : '<b>Play a match to earn more.</b> A win on Normal earns two packs, a win on Easy earns one, and two losses earn one.';
+    toPack(pkAt);
+    pkText();
   }
+  function toPack(k, soft) {
+    const l = $('pks'),
+      b = l.querySelector(`[data-k="${k}"]`);
+    l.scrollTo({left: b.offsetLeft + b.offsetWidth / 2 - l.clientWidth / 2, behavior: soft && !calm ? 'smooth' : 'instant'});
+  }
+  $('pks').onscroll = () => {
+    const l = $('pks'),
+      x = l.scrollLeft + l.clientWidth / 2;
+    let best = null,
+      d = 1e9;
+    for (const b of l.children) {
+      const v = Math.abs(b.offsetLeft + b.offsetWidth / 2 - x);
+      if (v < d) {
+        d = v;
+        best = b;
+      }
+    }
+    if (best && best.dataset.k !== pkAt) {
+      pkAt = best.dataset.k;
+      pkText();
+    }
+  };
+  addEventListener('resize', () => !$('packs').hidden && toPack(pkAt));
+  function pkText() {
+    const n = bag.pk,
+      l = ofCrew(pkAt),
+      have = l.filter(v => owned(v.key)).length,
+      ks = Object.keys(CREW),
+      at = ks.indexOf(pkAt),
+      short = NUM.pack - bag.echo;
+    $('pks')
+      .querySelectorAll('.pk')
+      .forEach(b => b.classList.toggle('on', b.dataset.k === pkAt));
+    $('packs').style.setProperty('--c1', HOUSE[pkAt][0]);
+    $('pkgift').innerHTML = !bag.fav
+      ? bag.opened
+        ? 'Your next pack picks your crew'
+        : 'Your first pack picks your crew'
+      : n
+        ? `${n} ${n > 1 ? 'packs are' : 'pack is'} waiting for you`
+        : 'Pick a crew';
+    $('pkgift').classList.toggle('some', n > 0);
+    $('pkn').innerHTML = `<b>${CREW[pkAt]}</b><i><u style="width:${(have / l.length) * 100}%"></u></i><span>${have} of ${l.length} cards</span>`;
+    $('pkgo').innerHTML = n ? 'Open it' : `Buy for ${TIX}${NUM.pack}`;
+    $('pkgo').disabled = !n && short > 0;
+    $('pkhow').textContent = !n && short > 0 ? `${tickets(short)} to go. Every match pays some.` : '';
+    $('pkl').disabled = at < 1;
+    $('pkr').disabled = at >= ks.length - 1;
+  }
+  for (const [b, d] of [
+    ['pkl', -1],
+    ['pkr', 1]
+  ])
+    $(b).onclick = () => {
+      const ks = Object.keys(CREW);
+      play('tap');
+      toPack(ks[ks.indexOf(pkAt) + d], true);
+    };
+  // Packs that are waiting go first. After that one costs tickets.
+  function buyOpen() {
+    if (!$('rip').hidden) return; // one is being opened: Enter still points at the button behind it
+    if (!bag.pk && !StoryRules.buyPack(bag)) return play('no');
+    ripPack(pkAt);
+  }
+  $('pkgo').onclick = buyOpen;
   $('pkodds').onclick = () =>
     sheet(
-      `<h2>What’s in a pack</h2><div class="rules"><div><p>Every pack has five cards. The fourth is always a foil.</p></div><div><h3>First three cards</h3><p>70% Demo Tape, 30% First Spin.</p></div><div><h3>Foil card</h3><p>35% Demo Tape, 45% First Spin, 20% Double Track. Sleepover has no Double Tracks, so there it’s 65% First Spin.</p></div><div><h3>Last card</h3><p>36% Double Track, 46% Breakout Single, 14% Midnight Encore, 4% Lost Master. In Sleepover the 36% are Breakout Singles too, and Night Shift’s only Double Track is Grill Master Taeon.</p></div><div><h3>No long dry spells</h3><p>You’ll see a Midnight Encore or better at least once every 8 packs, and a Lost Master at least once every 25.</p></div><div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom only come as Lost Masters, in First Night packs. Each has a second picture to find. Tap it in your collection to play with it.</p></div><div><h3>Doubles</h3><p>A card you already own turns into echoes. Spend them in your collection on any card you’re missing.</p></div></div>${closeBtn}`
+      `<h2>What’s in a pack</h2><div class="rules"><div><p>Five cards. You pick the crew. The third card is always a foil.</p></div><div><h3>First three cards</h3><p>Cards of that crew.</p></div><div><h3>Fourth card</h3><p>A card that fits every deck.</p></div><div><h3>Last card</h3><p>The big one: about one in three is a Rift card. ${Math.round((NUM.five + NUM.six) * 100)}% are special pictures you don’t have yet, a Midnight Encore or a Lost Master.</p></div><div><h3>No wasted cards</h3><p>You never get a card you have enough of while that crew still has one for you. Enough is 3 copies, or 1 of a Rift card. After that, extra cards turn into tickets.</p></div><div><h3>No long dry spells</h3><p>You’ll see a Midnight Encore or better at least once every ${NUM.dry5} packs, and a Lost Master at least once every ${NUM.dry6}, as long as that crew has one left.</p></div><div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom only come as Lost Masters, in Skylark packs. Each has a second picture to find. Tap it in your collection to play with it.</p></div></div>${closeBtn}`
     );
   $('gopacks').onclick = () => {
     play('tap');
-    openPacks();
+    openPacks(menu);
   };
   $('goalbum').onclick = () => {
     play('tap');
-    openAlbum();
+    openAlbum(menu);
   };
+  for (const b of document.querySelectorAll('.tix'))
+    b.onclick = () => {
+      play('tap');
+      const id = b.closest('section').id;
+      if (id !== 'packs') openPacks(id === 'album' ? () => openAlbum() : id === 'mydeck' ? openDeck : () => openStory());
+    };
   for (const b of document.querySelectorAll('[data-home]'))
     b.onclick = () => {
       play('tap');
-      menu();
+      way[b.closest('section').id]();
     };
   $('pkalbum').onclick = () => {
     play('tap');
-    openAlbum();
+    openAlbum(() => openPacks());
   };
 
   /* ---- opening one ---- */
   async function ripPack(set) {
     const o = $('rip'),
-      cards = rollPack(set);
+      newCrew = !bag.fav,
+      cards = rollPack(set),
+      toRoad = pkFirst;
+    if (!cards) return;
     o.hidden = false;
-    o.className = 's' + set;
-    o.innerHTML = `<div class="rays"></div><div class="wrap"><div class="pb"><img src="art/pack/${set}.webp" alt="${SETS[set]} pack" draggable="false"></div><div class="pt"><img src="art/pack/${set}.webp" alt="" draggable="false"></div><i class="cut"></i></div><p class="tip">Swipe across the top to tear it open</p>`;
+    o.tabIndex = -1;
+    o.focus({preventScroll: true});
+    o.onkeydown = e => {
+      // Enter and the space bar work like a tap
+      if (e.target !== o || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      o.click();
+    };
+    o.className = 'of-' + set;
+    o.innerHTML = `<div class="rays"></div><div class="wrap"><div class="pb">${wrapOf(set)}</div><div class="pt">${wrapOf(set)}</div><i class="cut"></i></div><p class="tip">Swipe across the top to tear it open</p>`;
     for (const x of cards) {
       const i = new Image();
       i.src = BIG(x.v.key);
@@ -4139,7 +4220,7 @@
     cut.style.width = '100%';
     o.querySelector('.tip').textContent = '';
     const best = cards[4].v.R,
-      pal = HOUSE[SKIN[set][0]];
+      pal = HOUSE[set];
     if (!calm) {
       const a = top.animate(
         [
@@ -4151,7 +4232,7 @@
       await wait(440);
       const r = rect(w);
       flash('#fff', 0.55, 460);
-      bitsFrom(SKIN[set][1], [...pal, '#fff'], 34, {x: r.x, y: r.y - r.h * 0.4, v: 620, up: 320, life: 2});
+      bitsFrom(BIT[set], [...pal, '#fff'], 34, {x: r.x, y: r.y - r.h * 0.4, v: 620, up: 320, life: 2});
       o.classList.add('lit');
       done(
         w.animate(
@@ -4234,7 +4315,7 @@
       holdable(s.querySelector('.hold'));
       const lab = document.createElement('div');
       lab.className = 'lab';
-      lab.innerHTML = `<b>${CARDS[x.v.id].n}</b>${rare(R, x.foil ? ', foil' : '')}<em class="${x.isNew || x.newFoil ? 'nw' : ''}">${x.isNew ? 'New' : x.newFoil ? 'New foil' : `You have ${owned(x.v.key)}. +${x.echo} ${x.echo > 1 ? 'echoes' : 'echo'}`}</em>`;
+      lab.innerHTML = `<b>${CARDS[x.v.id].n}</b>${rare(R, x.foil ? ', foil' : '')}<em class="${x.isNew || x.newFoil ? 'nw' : ''}">${x.isNew ? 'New' : x.newFoil ? 'New foil' : x.extra ? `You have ${owned(x.v.key)}. +${tickets(x.tickets)}` : `You have ${owned(x.v.key)} now`}</em>`;
       o.append(lab);
       if (!calm)
         lab.animate(
@@ -4270,9 +4351,10 @@
     all.remove();
     row.remove();
     tip.remove();
-    const end = document.createElement('div');
+    const end = document.createElement('div'),
+      fresh = cards.filter(x => x.isNew).length;
     end.className = 'haul';
-    end.innerHTML = `<h2>${cards.filter(x => x.isNew).length ? `${cards.filter(x => x.isNew).length} new for your collection` : best >= 5 ? 'What a pull' : 'Five more voices'}</h2><div class="tiles">${cards.map((x, i) => tile(x.v.id, {v: i, src: `art/s/${x.v.key}.webp`, s: RARE[x.v.R] + (x.foil ? ', foil' : '') + (x.isNew ? '<b class="nw">New</b>' : x.newFoil ? '<b class="nw">New foil</b>' : '')})).join('')}</div><div class="opts">${bag.pk ? `<button class="opt go" data-d="again"><span>Open another<small>${bag.pk} left</small></span></button>` : ''}<button class="opt" data-d="album"><span>See your collection</span></button><button class="opt sub" data-d="">Done</button></div>`;
+    end.innerHTML = `<h2>${newCrew ? `Your crew: ${CREW[set]}` : fresh ? `${fresh} new for your collection` : best >= 5 ? 'What a pull' : 'Five more voices'}</h2><div class="tiles">${cards.map((x, i) => tile(x.v.id, {v: i, src: `art/s/${x.v.key}.webp`, s: `<span class="rn">${RARE[x.v.R]}${x.foil ? ', foil' : ''}</span>` + (x.isNew ? '<b class="nw">New</b>' : x.newFoil ? '<b class="nw">New foil</b>' : '')})).join('')}</div><div class="opts"></div>`;
     o.append(end);
     end.querySelectorAll('.tl').forEach(
       b =>
@@ -4281,18 +4363,43 @@
           showVer(cards[+b.dataset.v].v);
         })
     );
-    end.querySelectorAll('[data-d]').forEach(
-      b =>
-        (b.onclick = () => {
-          play('tap');
-          o.hidden = true;
-          o.innerHTML = '';
-          const d = b.dataset.d;
-          if (d === 'again') ripPack(set);
-          else if (d === 'album') openAlbum();
-          else openPacks();
-        })
-    );
+    // the story deck first, then the next pack
+    let into = '';
+    const buttons = () => {
+      const fit = StoryRules.furthest(bag) >= 0 && !into ? fitIn(cards.map(x => x.id)) : {n: 0},
+        next = bag.pk
+          ? `Open another<small>${bag.pk} left</small>`
+          : bag.echo >= NUM.pack
+            ? `Another one for ${tickets(NUM.pack)}<small>You have ${bag.echo}</small>`
+            : '',
+        b = (d, t, c = '') => `<button class="opt ${c}" type="button" data-d="${d}"><span>${t}</span></button>`;
+      end.querySelector('.opts').innerHTML =
+        (into ? `<p class="into">${into}</p>` : '') +
+        (fit.n ? b('fit', `Put ${fit.n} in your story deck`, 'go') : '') +
+        (next && !toRoad ? b('again', next, fit.n || !bag.pk ? '' : 'go') : '') +
+        b('', toRoad ? 'To the road' : 'Done', toRoad && !fit.n ? 'go' : 'sub');
+      end.querySelectorAll('[data-d]').forEach(
+        e =>
+          (e.onclick = () => {
+            const d = e.dataset.d;
+            play('tap');
+            if (d === 'fit') {
+              bag.deck = fit.deck;
+              into = `${fit.n} ${fit.n > 1 ? 'cards are' : 'card is'} in your story deck`;
+              keep();
+              play('lock');
+              return buttons();
+            }
+            o.hidden = true;
+            o.innerHTML = '';
+            if (d === 'again' && (bag.pk || StoryRules.buyPack(bag))) return ripPack(set);
+            if (!toRoad) return openPacks();
+            pkFirst = false;
+            openStory(StoryRules.next(bag));
+          })
+      );
+    };
+    buttons();
   }
 
   /* ---- the collection ---- */
@@ -4307,18 +4414,17 @@
     ['3', 'Double Track'],
     ['2', 'First Spin'],
     ['1', 'Demo Tape'],
-    ['s2', 'Sleepover'],
-    ['s3', 'Night Shift']
+    ...Object.keys(CREW).map(k => ['s' + k, CREW[k]])
   ];
-  function openAlbum() {
+  function openAlbum(back) {
+    if (back) way.album = back;
     screen('album');
     music('main');
     drawAlbum(true);
   }
   function drawAlbum(top) {
     const n = VERS.filter(v => owned(v.key)).length;
-    $('aln').innerHTML =
-      `<b>${n} of ${VERS.length}</b><i><u style="width:${(n / VERS.length) * 100}%"></u></i><span>${bag.echo} ${bag.echo === 1 ? 'echo' : 'echoes'}</span>`;
+    $('aln').innerHTML = `<b>${n} of ${VERS.length}</b><i><u style="width:${(n / VERS.length) * 100}%"></u></i>`;
     const ch = $('alc'),
       x = ch.scrollLeft;
     ch.innerHTML = AF.map(
@@ -4335,7 +4441,7 @@
         })
     );
     const l = VERS.filter(
-        v => af === 'all' || (af === 'miss' ? !owned(v.key) : af === 'foil' ? bag.foil[v.key] : af[0] === 's' ? v.set === +af[1] : v.R === +af)
+        v => af === 'all' || (af === 'miss' ? !owned(v.key) : af === 'foil' ? bag.foil[v.key] : af[0] === 's' ? v.sets.includes(af[1]) : v.R === +af)
       ),
       y = $('all_').scrollTop;
     $('all_').innerHTML = l.length
@@ -4362,17 +4468,17 @@
       const k = owned(v.key),
         alt = v.key.endsWith('_ka') || VERS.some(z => z.id === v.id && z !== v && owned(z.key)),
         using = skin(v.id, 0) === v.key,
-        cost = PRICE[v.R];
+        cost = StoryRules.cost(v.key),
+        want = al && StoryRules.wanted(bag, v.key);
       const r = await sheet(
-        `<div class="hv${k ? '' : ' un'}">${holo(v, !!bag.foil[v.key])}</div>${rare(v.R, bag.foil[v.key] ? ', foil' : '')}<p class="ownt">${k ? `You own ${k}.${alt ? (using ? ' Your deck uses this version.' : '') : ''}` : 'You don’t have this one yet.'} It comes in ${SETS[v.set]} packs.</p><div class="opts">${(k || v.key === v.id) && alt && !using ? opt('use', 'Use this version in matches', '', '', 'go') : ''}${!k && al ? (bag.echo >= cost ? opt('get', `Get it for ${cost} echoes`, `You have ${bag.echo}`, '', 'go') : `<p class="ownt">Or get it for ${cost} echoes. You have ${bag.echo}.</p>`) : ''}${closeBtn}</div>`,
+        `<div class="hv${k ? '' : ' un'}">${holo(v, !!bag.foil[v.key])}</div>${rare(v.R, bag.foil[v.key] ? ', foil' : '')}<p class="ownt">${k ? `You own ${k}.${alt ? (using ? ' Your deck uses this version.' : '') : ''}` : 'You don’t have this one yet.'} It comes in ${v.sets.length ? v.sets.map(k => CREW[k]).join(' and ') : 'all'} packs.</p><div class="opts">${(k || v.key === v.id) && alt && !using ? opt('use', 'Use this version in matches', '', '', 'go') : ''}${want ? (bag.echo >= cost ? opt('get', `${k ? 'Get one more' : 'Get it'} for ${tickets(cost)}`, `You have ${bag.echo}`, '', k ? '' : 'go') : `<p class="ownt">${k ? 'One more costs' : 'Or get it for'} ${tickets(cost)}. You have ${bag.echo}.</p>`) : ''}${closeBtn}</div>`,
         () => holdable($('sheet').querySelector('.hold'))
       );
       if (r === 'use') {
         bag.use[v.id] = v.key;
         keep();
       } else if (r === 'get') {
-        bag.echo -= cost;
-        bag.own[v.key] = 1;
+        if (!StoryRules.buyCard(bag, v.key)) continue;
         keep();
         play('r' + v.R);
         if (v.R >= 4) hush(0.2, 1.4);
@@ -4382,157 +4488,25 @@
     }
   }
 
-  /* ---- story mode: seven short scenes, seven ordinary matches ---- */
-  // d: the deck the rival plays, lv: how hard, face and foe: who sits across from you, bg: whose stage the scene is on. In a scene, a line with no name is the narrator.
-  const STORY = [
-    {
-      t: 'Only three voices',
-      foe: 'Dojin’s Front Row',
-      d: 'swarm',
-      lv: 'easy',
-      face: 'CAPT_f',
-      bg: 'f',
-      free: 'Dojin and the front row',
-      pre: [
-        ['', 'One night in Seoul, a whole stadium sings along. Then every voice goes out at once. Only three are left.'],
-        ['COUR_k', 'Sori? Their mouths are moving. I can’t hear a thing.'],
-        ['PIKE_k', 'Look at Dojin. That isn’t our front row anymore. Something is pulling their strings.'],
-        ['CHIM_k', 'Then we sing them back. Stay in time with me.']
-      ],
-      post: [
-        ['CAPT_f', '…Is this thing on? Ha! I’m back! Somebody start a clap!'],
-        ['CHIM_k', 'The other voices left in a hurry. Somebody packed them up and took them.'],
-        ['READ_k', 'I can smell them. This way. Mostly this way.']
-      ]
-    },
-    {
-      t: 'The password',
-      foe: 'Pillow Fort',
-      d: 'baby',
-      lv: 'easy',
-      face: 'DREAM_b',
-      bg: 'b',
-      free: 'Your first sleepover',
-      pre: [
-        ['READ_k', 'This one smells like you three. But very small, and covered in cake.'],
-        ['PIKE_k', 'It’s our first sleepover. He even stole that?'],
-        ['DREAM_b', 'Halt! Pillow fort rules. Nobody gets past without the password.'],
-        ['CHIM_k', 'I never told anyone that password. I also forgot it.']
-      ],
-      post: [
-        ['DREAM_b', 'Okay, you can pass. You sing like us, but taller.'],
-        ['COUR_k', 'I’m not crying. It’s dusty in here.']
-      ]
-    },
-    {
-      t: 'One more lesson',
-      foe: 'Yeon’s Tour Crew',
-      d: 'guard',
-      lv: 'easy',
-      face: 'TITAN_g',
-      bg: 'g',
-      free: 'Yeon’s blessing',
-      pre: [
-        ['TITAN_g', 'You’re going after the king tonight. With that footwork?'],
-        ['CHIM_k', 'There’s no time for a lesson, teacher.'],
-        ['TITAN_g', 'There is always time for a lesson. Jun, lock the door.'],
-        ['GATE_g', 'Sorry, kids. The puppy is sorry too.']
-      ],
-      post: [
-        ['TITAN_g', 'Better. You’ve stopped hiding behind your fan.'],
-        ['ARCH_g', 'My fork just rang twice. Someone in Nightglass is carrying a voice that isn’t his.']
-      ]
-    },
-    {
-      t: 'Live on air',
-      foe: 'Siwan’s Studio',
-      d: 'swarm',
-      lv: 'normal',
-      face: 'SUN_f',
-      bg: 'f',
-      free: 'Siwan and the studio',
-      pre: [
-        ['SUN_f', 'And the award for best voice goes to… How odd. The envelope is whispering.'],
-        ['CIND_f', 'My buzzer won’t stop! There’s a demon in the studio!'],
-        ['NEED_f', 'I love this bit. Ten years, and he has never once broken character.'],
-        ['PIKE_k', 'It’s not a bit. Let go of the envelope, Siwan. It’s holding on to you.']
-      ],
-      post: [
-        ['SUN_f', 'Thank you. I’ve been reading his words all night.'],
-        ['CIND_g', 'I checked our tapes. The same stranger is in the crowd, thirty years apart. He wears a red mask.']
-      ]
-    },
-    {
-      t: 'The last word',
-      foe: 'Niko of Nightglass',
-      d: 'umbral',
-      lv: 'normal',
-      face: 'PIKE_n',
-      bg: 'n',
-      free: 'Every word Niko stole',
-      pre: [
-        ['PIKE_n', 'Nice beat, Bom. Mind if I steal the last…'],
-        ['COUR_k', 'Word?'],
-        ['PIKE_n', 'See? You’re good at this.'],
-        ['COUR_k', 'Then battle me. If I win, everybody gets their words back.']
-      ],
-      post: [
-        ['PIKE_n', 'Fine. All returned. I kept one, but it’s a really good one.'],
-        ['PIKE_n', 'Go and ask Taeon why his coat sings at night.']
-      ]
-    },
-    {
-      t: 'The paper bird',
-      foe: 'Taeon of Nightglass',
-      d: 'umbral',
-      lv: 'normal',
-      face: 'LANCE_n',
-      bg: 'n',
-      free: 'Dami',
-      pre: [
-        ['LANCE_n', 'Every shard on this coat is somebody’s voice. The king says I keep them safe.'],
-        ['COUR_n', 'That’s my song.'],
-        ['LANCE_n', 'That shard was empty. I checked it. I checked it every night.'],
-        ['CHIM_k', 'Look in your pocket, Taeon.']
-      ],
-      post: [
-        ['LANCE_n', 'A paper bird. She was with me the whole time.'],
-        ['COUR_n', 'You took ages.'],
-        ['LANCE_n', 'The king is in the glass palace. Go. Break everything.']
-      ]
-    },
-    {
-      t: 'The demon king’s choir',
-      foe: 'Demon King Muyeol',
-      d: 'umbral',
-      lv: 'normal',
-      face: 'HARV_n',
-      bg: 'n',
-      free: 'A thousand voices',
-      pre: [
-        ['HARV_n', 'Welcome, little trio. A thousand voices, and every one of them follows my baton.'],
-        ['CHIM_k', 'They aren’t following you. They’re waiting for their cue.'],
-        ['COUR_k', 'Can I say it? I really want to say it.'],
-        ['COUR_k', 'One. Two. Three!']
-      ],
-      post: [
-        ['', 'The baton cracks. A thousand voices fly home across the river.'],
-        ['READ_k', 'I know that one. And that one. And that one!'],
-        ['HOLL_g', 'Sori. You sound just like your father.'],
-        ['CHIM_k', 'One more song, everybody. This time, all of us.']
-      ]
-    }
-  ];
-  let tale = null; // the chapter being played, or null in an ordinary match
-  const talk = i => (STAR[i] ? `art/star/${i}.webp` : `art/t/${i}.webp`),
-    first = i => (CARDS[i].t.includes('Sleepover') ? 'Little ' : '') + CARDS[i].t[CARDS[i].t.length - 1],
-    myDeck = () => (full(DECKS[bag.crew]) ? bag.crew : 'combo');
+  /* ---- story mode: the screens. The road, the scenes, the rivals and every reward are in story.js ---- */
+  const STORY = StoryRules.STOPS;
+  let tale = null; // the stop being played (its place in STORY), or null in an ordinary match
+  // Who has a talking picture of their own. Everybody else talks from the picture on their card.
+  const TALKS = new Set('ARCH_g CAPT_f CIND_f CIND_g COUR_k COUR_n DREAM_b GATE_g HOLL_g LANCE_n NEED_f PIKE_k PIKE_n READ_k'.split(' '));
+  const talk = i => (STAR[i] ? `art/star/${i}.webp` : TALKS.has(i) ? `art/t/${i}.webp` : `art/${i}.jpg`),
+    first = i => (CARDS[i].t.includes('Sleepover') ? 'Little ' : '') + CARDS[i].t[CARDS[i].t.length - 1];
+  // The story deck: only cards you own. In the story you always are Skylark.
+  function myDeck() {
+    DECKS['s:me'] = {n: 'Skylark', crew: bag.fav || 'k', ...StoryRules.deckOf(bag)};
+    return 's:me';
+  }
   // Show a scene. A tap finishes the line, the next tap moves on.
-  async function scene(lines, bg, song = 'story') {
-    const o = $('scene');
+  async function scene(lines, c, song = 'story') {
+    const o = $('scene'),
+      own = CORNER[c.id] && cornerOf(c.id, innerWidth, innerHeight);
     music(song);
     for (const [i] of lines) if (i) new Image().src = talk(i);
-    o.innerHTML = `<div class="scb" style="background-image:url(art/bg/${bg}.webp)"></div><div class="scp"></div><div class="scd"></div><div class="sct"><b></b><p></p><i aria-hidden="true"></i></div><button class="btn skipit">Skip</button>`;
+    o.innerHTML = `<div class="scb${own ? ' soft' : ''}" style="background:url(${own ? own[0] : `art/bg/${c.bg}.webp`}) ${own ? own[1] : '50% 40%/cover'}"></div><div class="scp"></div><div class="scd"></div><div class="sct"><b></b><p></p><i aria-hidden="true"></i></div><p class="plc">${c.place}</p><button class="btn skipit">Skip</button>`;
     o.hidden = false;
     const pic_ = o.querySelector('.scp'),
       nm = o.querySelector('b'),
@@ -4598,379 +4572,856 @@
     o.hidden = true;
     o.innerHTML = '';
   }
-  function openStory() {
+  /* ---- the road: the golden thread of the Honmoon, and the place of the next rival behind it ---- */
+  // Where the face is in a picture (from 0 to 1) and how close to go.
+  const FACE = {
+    CAPT_f: [0.57, 0.12, 2.8],
+    DREAM_b: [0.62, 0.3, 2.1],
+    TITAN_g: [0.71, 0.31, 2.4],
+    LANCE_f: [0.61, 0.28, 2],
+    SCOUT_f: [0.66, 0.31, 1.8],
+    COUR_g: [0.77, 0.42, 2.4],
+    NEED_h: [0.55, 0.3, 1.9],
+    SUN_f: [0.46, 0.22, 2.3],
+    CIND_n: [0.65, 0.34, 2.1],
+    ARCH_n: [0.55, 0.24, 2.3],
+    PIKE_n: [0.42, 0.22, 2.2],
+    ZOOM_b: [0.76, 0.25, 2.1],
+    SCOUT_n: [0.63, 0.24, 2.1],
+    LANCE_n: [0.54, 0.28, 2.1],
+    HARV_n: [0.5, 0.32, 1.35],
+    TRIO_k: [0.5, 0.42, 2.6],
+    CHEF_h: [0.5, 0.3, 2.1]
+  };
+  const faceBg = id => {
+    const [x, y, z] = FACE[id] || [0.5, 0.3, 1.6],
+      at = p => (Math.max(0, Math.min(1, (p * z - 0.5) / (z - 1))) * 100).toFixed(1);
+    return `background:#2a1650 url(art/${id}.jpg) ${at(x)}% ${at(y)}%/${z * 100}%`;
+  };
+  // The place behind each stop: whose venue, which part of it (0 left, 100 right), and a picture of the place itself where there is one. Those are small, so big screens keep the venue.
+  const PLACE = {
+    three: ['f', 88],
+    pass: ['b', 0],
+    rift: ['g', 100],
+    ask: ['f', 12],
+    live: ['f', 100],
+    bath: ['k', 0],
+    nine: ['h', 0],
+    air: ['f', 0],
+    storm: ['k', 50],
+    heel: ['f', 100, 'ARENA'],
+    word: ['n', 0],
+    bed: ['b', 100],
+    teach: ['g', 0],
+    copy: ['n', 100, 'HALL'],
+    bird: ['k', 100, 'ROOF'],
+    king: ['n', 50]
+  };
+  // No venue looks like these two, but a corner of a card picture does: tiles and warm windows, the windows of the airplane.
+  // The picture, then which corner on an upright screen and on a wide one (percent from the left and the top).
+  const CORNER = {bath: ['COUR_g', '26% 100%', '100% 0%'], storm: ['CIND_n', '7% 100%', '0% 95%']},
+    cornerOf = (id, w, h) => {
+      const [k, up, wide] = CORNER[id];
+      return w > h ? [`art/${k}.jpg`, wide + '/240% auto'] : [`art/${k}.jpg`, up + '/auto 220%'];
+    };
+  const TIX =
+    '<svg class="tk" viewBox="0 0 30 22" aria-hidden="true"><path d="M3 1h24a2 2 0 0 1 2 2v4.500a3.500 3.500 0 0 0 0 7V19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-4.500a3.500 3.500 0 0 0 0-7V3a2 2 0 0 1 2-2z"/><path d="M20 4v14" class="pf"/></svg>';
+  const STARI =
+      '<svg class="bdg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.600l3.100 6.600 7.200.9-5.300 5 1.400 7.100L12 17.700l-6.400 3.500L7 14.100l-5.300-5 7.200-.9z" fill="#fddd77" stroke="#3b2500" stroke-width="1.600" stroke-linejoin="round"/></svg>',
+    LOCKI =
+      '<svg class="bdg lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#fff4e4" stroke-width="2.600"/><rect x="4" y="10.500" width="16" height="11" rx="3" fill="#fff4e4"/></svg>',
+    ticket = n => `<i class="tik"><b>${n}</b></i>`,
+    // a big concert ticket. The number counts up
+    bigTicket = `<div class="tkt"><small>Skylark, live in Seoul</small><b class="cnt">0</b><span>tickets</span></div>`,
+    pile_ = `<span class="pile"><img src="art/m/back.webp" alt=""><img src="art/m/back.webp" alt=""><img src="art/m/back.webp" alt=""></span>`;
+  const LESSONS_DONE = STORY.filter(s => s.lesson).length - 1, // the place of the last lesson
+    atSchool = () => StoryRules.furthest(bag) < LESSONS_DONE;
+  let stop_ = -1, // the stop in the panel
+    newly = -1, // just beaten: its thread turns gold when the road opens
+    placed = '',
+    front = 0,
+    roadY = [];
+  function openStory(i) {
+    if (!deckSeen && !atSchool() && !bag.fav && bag.pk) return firstDeck(); // the page was closed before the first deck
     screen('story');
     music('main');
-    const at = bag.tale,
-      ok = Object.keys(DECKS).filter(k => full(DECKS[k]));
-    $('stn').innerHTML =
-      at >= STORY.length ? '<b>Every voice is home.</b> Play any chapter again.' : `<b>${at} of ${STORY.length}</b> chapters finished`;
-    $('stc').innerHTML = ok.map(k => `<option value="${k}">${esc(DECKS[k].n)}</option>`).join('');
-    $('stc').value = myDeck();
-    $('stl').innerHTML = STORY.map((c, i) => {
-      const s = i < at ? 'done' : i === at ? 'cur' : 'lock';
-      return `<button class="chp ${s}" data-i="${i}"${s === 'lock' ? ' disabled' : ''} style="--p:url(art/bg/${c.bg}.webp)"><img src="${s === 'lock' ? 'art/m/back.webp' : `art/${c.face}.jpg`}" alt=""><span><small>Chapter ${i + 1}</small><b>${s === 'lock' ? 'Locked' : c.t}</b><small>${s === 'done' ? `Freed: ${c.free}` : s === 'cur' ? `Against ${c.foe}` : 'Finish the chapter before it'}</small>${LESSONS[i] ? `<small class="les">Lesson: ${['the basics', 'how to defend', 'the Rift'][i]}</small>` : ''}</span><em>${s === 'done' ? 'Replay' : s === 'cur' ? 'Play' : ''}</em></button>`;
-    }).join('');
-    $('stl')
-      .querySelectorAll('.chp')
+    stop_ = i ?? (newly >= 0 || stop_ < 0 ? StoryRules.next(bag) : stop_);
+    placed = '';
+    drawRoad();
+    const n = newly;
+    newly = -1;
+    if (n >= 0) turnGold(n);
+    if (bag.due || bag.ask) choice().then(() => momentOff()); // a question may still be open from last time
+  }
+  const linkOf = (P, i) => {
+    // a smooth piece of thread from stop i to the next one
+    const a = P[i],
+      b = P[i + 1],
+      z = P[i - 1] || a,
+      y = P[i + 2] || b,
+      k = 0.3;
+    return `C${(a[0] + (b[0] - z[0]) * k).toFixed(1)} ${(a[1] + (b[1] - z[1]) * k).toFixed(1)} ${(b[0] - (y[0] - a[0]) * k).toFixed(1)} ${(b[1] - (y[1] - a[1]) * k).toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+  };
+  function drawRoad() {
+    panel();
+    const box = $('road'),
+      W = box.clientWidth,
+      H = box.clientHeight;
+    if (!H) return;
+    const d = Math.round(Math.min(W * 0.215, H * 0.19, 104)),
+      step = Math.round(d * 1.36),
+      amp = Math.min(W * 0.25, d * 2.3),
+      sway = [-0.95, 0.85, -0.8, 1, -1, 0.8, -0.85, 0.95],
+      low = Math.round(H * 0.34),
+      top = Math.round(H * 0.4),
+      T = top + low + step * (STORY.length - 1),
+      P = STORY.map((s, i) => [W / 2 + (i === STORY.length - 1 ? 0 : amp * sway[i % 8]), T - low - i * step]),
+      now = StoryRules.next(bag);
+    roadY = P.map(p => p[1]);
+    const all = [[W * 0.5, T + 60], ...P],
+      seg = (a, b) =>
+        `M${all[a].map(v => v.toFixed(1)).join(' ')}` +
+        all
+          .slice(a, b)
+          .map((p, k) => linkOf(all, a + k))
+          .join(''),
+      gold = seg(0, now + 1);
+    box.innerHTML = `<div class="way" style="height:${T}px;--d:${d}px"><svg width="${W}" height="${T}" aria-hidden="true"><path class="w1" d="${gold}"/><path class="w2" d="${gold}"/>${now < STORY.length - 1 ? `<path class="w3" d="${seg(now + 1, STORY.length)}"/>` : ''}${newly >= 0 && newly < STORY.length - 1 && newly + 1 <= now ? `<path class="w4" pathLength="1" d="${seg(newly + 1, newly + 2)}"/>` : ''}</svg>${STORY.map(
+      (c, i) => {
+        const s = StoryRules.beaten(bag, i) ? 'done' : StoryRules.open(bag, i) ? 'open' : 'lock';
+        return `<button class="spot ${s}" type="button" data-i="${i}" style="left:${P[i][0].toFixed(1)}px;top:${P[i][1]}px" aria-label="${esc(`Stop ${i + 1}: ${c.t}, against ${c.foe}. ${s === 'done' ? 'Beaten' : s === 'open' ? 'Open' : 'Locked'}`)}"><i class="fa" style="${faceBg(c.face)}"></i>${s === 'done' ? STARI : s === 'lock' ? LOCKI : StoryRules.isNew(bag, i) ? '<em class="bdg nw_">New</em>' : ''}</button>`;
+      }
+    ).join('')}</div>`;
+    box.querySelectorAll('.spot').forEach(
+      b =>
+        (b.onclick = () => {
+          play('tap');
+          choose_(+b.dataset.i);
+        })
+    );
+    lightSpot();
+    box.scrollTop = restAt(stop_);
+    seePlace();
+  }
+  function lightSpot() {
+    $('road')
+      .querySelectorAll('.spot')
+      .forEach((b, i) => {
+        b.classList.toggle('on', i === stop_);
+        i === stop_ ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+      });
+  }
+  function choose_(i) {
+    if (i === stop_ && StoryRules.open(bag, i) && !StoryRules.beaten(bag, i)) return playStop(i); // tapping the big face starts it
+    stop_ = i;
+    lightSpot();
+    panel();
+    $('road').scrollTo({top: restAt(i), behavior: calm ? 'auto' : 'smooth'});
+  }
+  // Where the road stands when stop i is the chosen one
+  const restAt = i => Math.max(0, Math.min($('road').scrollHeight - $('road').clientHeight, roadY[i] - $('road').clientHeight * 0.62));
+  // The place behind the road is that of the nearest stop, so it changes as you scroll up.
+  let seeing = 0;
+  function seePlace() {
+    const up = $('road').scrollTop,
+      far = i => Math.abs(restAt(i) - up) - (i === stop_ ? 1 : 0); // near the ends several stops share one position: the chosen one goes first
+    let k = 0;
+    roadY.forEach((v, i) => far(i) <= far(k) && (k = i));
+    const [bg, x, own] = PLACE[STORY[k].id],
+      wide = $('road').clientWidth > 620,
+      corner = CORNER[STORY[k].id] && cornerOf(STORY[k].id, $('road').clientWidth, $('road').clientHeight),
+      f = corner ? corner[0] : own && !wide ? `art/${own}.jpg` : `art/bg/${bg}.webp`,
+      key = f + x;
+    if (key === placed) return;
+    const fresh = !placed,
+      n = ++seeing,
+      im = new Image();
+    placed = key;
+    im.src = f;
+    im.decode()
+      .catch(() => {})
+      .then(() => {
+        if (n !== seeing) return;
+        front = 1 - front;
+        const e = $('sb' + front);
+        e.style.transition = fresh ? 'none' : '';
+        e.className = corner ? 'sb soft' : 'sb';
+        e.style.background = `url(${f}) ${corner ? corner[1] : `${x}% 40%/cover`}`;
+        e.style.opacity = 1;
+        const old = $('sb' + (1 - front));
+        old.style.transition = ''; // or the first picture blinks out instead of fading
+        old.style.opacity = 0;
+      });
+  }
+  $('road').onscroll = () => requestAnimationFrame(seePlace);
+  addEventListener('resize', () => {
+    if (!$('story').hidden) {
+      placed = '';
+      drawRoad();
+    }
+  });
+  // The panel: what the stop is, what it brings, and one big button.
+  function panel() {
+    const i = stop_,
+      c = STORY[i],
+      L = c.lesson && LESSONS[i],
+      won = StoryRules.beaten(bag, i),
+      can = StoryRules.open(bag, i),
+      p = StoryRules.prize(i),
+      weak = StoryRules.tired(bag, i);
+    const pack = `<img src="art/pack/1.webp" alt="A pack">`,
+      cards = p.cards.map(k => `<img src="art/s/${k}.webp" alt="${esc(CARDS[VER[k].id].n)}">`).join('');
+    let pics, say;
+    if (won && c.lesson) {
+      pics = '';
+      say = `Freed: ${c.free}`;
+    } else if (won) {
+      pics = ticket(StoryRules.pays(i)) + `<img src="art/m/back.webp" alt="">`;
+      say = 'and a card from their deck';
+    } else if (c.lesson) {
+      pics = ticket(p.tickets) + (p.packs ? pack : '') + (i === LESSONS_DONE && !bag.fav ? pile_ : '');
+      say = i === LESSONS_DONE && !bag.fav ? 'and your own deck' : 'for finishing';
+    } else {
+      pics = ticket(p.tickets) + (p.packs > 1 ? `<span class="many">${pack}<b>×${p.packs}</b></span>` : pack) + `<span class="cds">${cards}</span>`;
+      say = 'for your first win';
+    }
+    const know = atSchool() && c.lesson && !won,
+      learn = know || (atSchool() && !bag.fav); // nothing to do with a deck or packs yet
+    $('panel').innerHTML = `<div class="pt_"><small class="plc">${c.place}</small><h1>${c.t}</h1><p>${
+      !can ? `Beat ${STORY[i - 1].foe} first` : L ? `Lesson ${i + 1}: ${L.about.split(':')[0]}` : `Against ${c.foe}`
+    }</p>${can && !won && weak ? '<p class="weak">They’re getting tired</p>' : ''}</div><div class="win_">${pics}<span>${say}</span></div><div class="acts${learn ? ' few' : ''}${know ? '' : ' solo'}">${
+      learn
+        ? know
+          ? '<button class="btn" type="button" data-p="know">I know how to play</button>'
+          : ''
+        : `<button class="btn" type="button" data-p="deck">Deck</button><button class="btn" type="button" data-p="packs">Packs${bag.pk ? `<b>${bag.pk}</b>` : ''}</button>`
+    }<button class="btn go" type="button" data-p="play"${can ? '' : ' disabled'}>${!can ? 'Locked' : won ? (c.lesson ? 'Play again' : 'Rematch') : 'Play'}</button></div>`;
+    $('panel')
+      .querySelectorAll('[data-p]')
       .forEach(
         b =>
           (b.onclick = () => {
+            const v = b.dataset.p;
             play('tap');
-            playChapter(+b.dataset.i);
+            if (v === 'play') playStop(stop_);
+            else if (v === 'deck') openDeck();
+            else if (v === 'packs') openPacks(() => openStory());
+            else knowIt();
           })
       );
-    if (at && at < STORY.length) $('stl').children[at].scrollIntoView({block: 'center'});
   }
-  async function playChapter(i) {
-    const c = STORY[i],
-      L = LESSONS[i];
-    let v = '';
-    if (L) {
-      const old = store.get('plain', false);
-      v = await sheet(
-        `<h2>Chapter ${i + 1}: ${c.t}</h2><p>This chapter teaches you ${L.about}.</p><div class="opts">${opt('learn', 'Play the lesson', 'A short match with a coach. The cards are picked for you.', '', old ? '' : 'go')}${opt('plain', 'I know how to play', 'An ordinary match with your own crew.', '', old ? 'go' : '')}${closeBtn}</div>`
+  // A thread of the Honmoon turns gold: the star lands on the rival you beat, the line runs on to the next one.
+  function turnGold(i) {
+    const at = k => $('road').querySelector(`.spot[data-i="${k}"]`),
+      a = at(i),
+      b = at(StoryRules.next(bag)),
+      l = $('road').querySelector('.w4'),
+      s = a?.querySelector('.bdg');
+    if (calm || !a) return;
+    s?.animate([{transform: 'scale(0) rotate(-200deg)'}, {transform: 'scale(1.5) rotate(10deg)', offset: 0.7}, {transform: 'none'}], {
+      duration: 520,
+      delay: 220,
+      fill: 'backwards',
+      easing: 'ease-out'
+    });
+    setTimeout(() => play('r2', 0.7), 420);
+    if (!l) return;
+    l.animate([{strokeDashoffset: 1}, {strokeDashoffset: 0}], {duration: 760, delay: 620, fill: 'both', easing: 'ease-in-out'});
+    if (b && b !== a)
+      b.animate(
+        [
+          {filter: 'brightness(.45) saturate(.4)', transform: 'translate(-50%,-50%) scale(.95)'},
+          {filter: 'brightness(1.6)', transform: 'translate(-50%,-50%) scale(1.95)', offset: 0.6},
+          {filter: 'none', transform: 'translate(-50%,-50%) scale(1.74)'}
+        ],
+        {duration: 460, delay: 1300, fill: 'backwards', easing: 'ease-out'}
       );
-      if (!v) return;
-      store.set('plain', v === 'plain');
-    }
-    await scene(c.pre, c.bg, c.bg === 'n' ? 'mirrors' : 'story');
-    lvl = c.lv;
-    v === 'learn' ? teach(i) : begin(myDeck(), c.d, i);
+    setTimeout(() => {
+      if ($('story').hidden || !b.isConnected) return;
+      play('gift', 0.7);
+      const r = rect(b);
+      rings(r, col.gold, 2, 1.5);
+      sparks(r, '#ffd25e', 18, 130);
+      if (bag.pk)
+        $('panel')
+          .querySelector('[data-p=packs]')
+          ?.animate([{scale: 1}, {scale: 1.14}, {scale: 1}], {duration: 360, iterations: 2});
+    }, 1480);
   }
-  $('stc').onchange = () => {
-    bag.crew = $('stc').value;
+  async function playStop(i) {
+    const c = STORY[i];
+    if (!StoryRules.open(bag, i)) return play('no');
+    // a rematch goes straight to the stage
+    if (c.lesson || !StoryRules.beaten(bag, i)) await scene(c.pre, c, c.bg === 'n' ? 'mirrors' : 'story');
+    toStage(i);
+  }
+  function toStage(i) {
+    if (STORY[i].lesson) return teach(i);
+    lvl = StoryRules.slips(bag, i) >= NUM.slips ? 'easy' : 'normal';
+    begin(myDeck(), STORY[i].d, i);
+  }
+  // "I know how to play": all the lessons are done and pay what they would have paid.
+  async function knowIt() {
+    const v = await sheet(
+      `<h2>Skip the lessons?</h2><p>You still get everything they pay: tickets, your own deck and a pack.</p><div class="opts">${opt('y', 'Yes, I know how to play', '', '', 'go')}${opt('', 'Not yet', '', '', 'sub')}</div>`
+    );
+    if (!v) return;
+    const o = StoryRules.skipLessons(bag);
     keep();
-  };
-  // After a story match: the closing scene and the reward, then on to the next one.
-  async function chapterEnd(w, gift, r) {
+    newly = LESSONS_DONE;
+    await gains('Straight to the stage', '', o);
+    await firstDeck();
+  }
+
+  /* ---- big moments: what a match brought, a card to pick, your first deck, the end ---- */
+  // Fills the screen until a button with data-g is tapped, and gives back what it says. The next moment takes its place.
+  function moment(html, cls = '', wire) {
+    const o = $('moment');
+    o.className = cls;
+    o.innerHTML = `<div class="rays"></div><div class="mm">${html}</div>`;
+    o.hidden = false;
+    o.scrollTop = 0;
+    const t0 = performance.now();
+    return new Promise(res => {
+      const ok = v => {
+        o.onclick = null;
+        o.querySelectorAll('button').forEach(b => (b.onclick = null));
+        res(v);
+      };
+      o.querySelectorAll('[data-g]').forEach(
+        b =>
+          (b.onclick = e => {
+            e.stopPropagation();
+            if (performance.now() - t0 < 400) return; // the second half of a double tap on the moment before
+            play('tap');
+            ok(b.dataset.g);
+          })
+      );
+      wire?.(o, ok);
+    });
+  }
+  function momentOff() {
+    $('moment').hidden = true;
+    $('moment').innerHTML = '';
+  }
+  const pop_ = (e, i = 0) =>
+    e &&
+    !calm &&
+    e.animate(
+      [
+        {opacity: 0, transform: 'translateY(26px) scale(.7)'},
+        {opacity: 1, transform: 'translateY(-5px) scale(1.06)', offset: 0.7},
+        {opacity: 1, transform: 'none'}
+      ],
+      {
+        duration: 380,
+        delay: i * 130,
+        fill: 'backwards',
+        easing: 'ease-out'
+      }
+    );
+  // The number on the ticket runs up. A tap anywhere jumps to the end.
+  function countUp(o, n) {
+    const e = o.querySelector('.cnt');
+    if (!e) return;
+    const t0 = performance.now(),
+      ms = calm ? 0 : Math.min(900, 300 + n * 45);
+    let end = !ms;
+    o.addEventListener('click', () => (end = true), {once: true});
+    const f = t => {
+      const k = end ? 1 : Math.min(1, Math.max(0, (t - t0) / ms));
+      e.textContent = '+' + Math.round(n * k);
+      if (k < 1) requestAnimationFrame(f);
+    };
+    f(t0);
+  }
+  // What you won: tickets first, then packs and cards. o is what StoryRules gave.
+  function gains(head, text, o, more = '', btn = 'Continue') {
+    const n = o.tickets + (o.cards || []).reduce((a, x) => a + x.tickets, 0),
+      l = [...Array(o.packs || 0)]
+        .map(() => `<img src="art/pack/1.webp" alt="A pack">`)
+        .concat((o.cards || []).map(x => `<img class="cd" src="art/c/${x.key}.webp" alt="${esc(CARDS[x.id].n)}">`)),
+      names_ = [...new Set((o.cards || []).map(x => x.id))].map(k => CARDS[k].n + ((o.cards || []).filter(x => x.id === k).length > 1 ? ' ×2' : ''));
+    if (o.packs) names_.unshift(o.packs > 1 ? `${o.packs} packs` : 'A pack');
+    return moment(
+      `<h2>${head}</h2>${text ? `<p>${text}</p>` : ''}${bigTicket}${l.length ? `<div class="got">${l.join('')}</div><p class="gn">${names_.join(', ')}</p>` : ''}${more}<button class="btn go" type="button" data-g="1">${btn}</button>`,
+      'gain',
+      e => {
+        play('gift');
+        countUp(e, n);
+        pop_(e.querySelector('.tkt'));
+        e.querySelectorAll('.got img').forEach((x, i) => pop_(x, i + 4));
+      }
+    );
+  }
+  // After a story win: three cards from the rival's deck turn over, you keep one, and it goes into your deck if it helps.
+  async function choice(n = 0) {
+    if (bag.due) await threeCards(n);
+    if (bag.ask) await putIn(bag.ask);
+  }
+  async function threeCards(n) {
+    const l = bag.due.cards.slice(),
+      c = STORY[StoryRules.AT[bag.due.stop]],
+      few = l.length;
+    const id = await moment(
+      `<h2>${few > 1 ? 'Pick a card to keep' : 'A card for you'}</h2><p>${n ? `${TIX}<b class="cnt">+${n}</b> tickets, and a card from their deck` : `From the deck of ${esc(c.foe)}`}</p><div class="trio">${l
+        .map(
+          k =>
+            `<button class="pc r${RARITY[k] || 1}" type="button" data-k="${k}" aria-label="${esc(says(k))}"><span class="turn"><img class="fr" src="art/c/${k}.webp" alt=""><i class="bk"></i></span></button>`
+        )
+        .join('')}</div><button class="btn go" type="button" id="take" disabled>${few > 1 ? 'Tap a card' : 'Take it'}</button>`,
+      'pick',
+      (o, ok) => {
+        const b = [...o.querySelectorAll('.pc')],
+          go = o.querySelector('#take');
+        let sel_ = '';
+        const mark = k => {
+          sel_ = k;
+          b.forEach(x => x.classList.toggle('on', x.dataset.k === k));
+          o.querySelector('.trio').classList.add('sel');
+          go.disabled = false;
+          go.textContent = 'Keep this one';
+        };
+        if (n) {
+          play('gift');
+          countUp(o, n);
+        }
+        b.forEach((x, i) => {
+          setTimeout(
+            () => {
+              if (!x.isConnected) return;
+              x.querySelector('.turn').classList.add('up');
+              play('r' + Math.min(3, RARITY[x.dataset.k] || 1), 0.7);
+              if (few === 1) mark(x.dataset.k);
+            },
+            calm ? 0 : (n ? 700 : 350) + i * 260
+          );
+          x.onclick = () => {
+            if (!x.querySelector('.turn').classList.contains('up')) return;
+            play('tap');
+            mark(x.dataset.k);
+          };
+        });
+        go.onclick = () => sel_ && ok(sel_);
+      }
+    );
+    bag.deck ||= StoryRules.deckOf(bag);
+    if (!StoryRules.choose(bag, id)) return;
+    bag.ask = StoryRules.swapIn(bag, id) ? id : '';
+    keep();
+    play('r' + (RARITY[id] || 1));
+    bitsFrom('star', ['#ffe39a', '#fff', '#b9a6ff'], 26, {x: innerWidth / 2, y: innerHeight * 0.4, v: 560});
+  }
+  // The question waits in the save too, until it is answered.
+  async function putIn(id) {
+    const d = StoryRules.swapIn(bag, id),
+      v =
+        d &&
+        (await moment(
+          `<h2>Put it in your deck?</h2><div class="swap"><img src="art/c/${id}.webp" alt="${esc(CARDS[id].n)}">${d.out ? `<span><small>It takes the place of</small><img src="art/c/${d.out}.webp" alt=""><small>${CARDS[d.out].n}</small></span>` : ''}</div><button class="btn go" type="button" data-g="y">Yes, put it in</button><button class="btn quiet" type="button" data-g="">Not now</button>`,
+          'pick'
+        ));
+    bag.ask = '';
+    if (v) {
+      bag.deck = {list: d.list, rifts: d.rifts};
+      play('lock');
+    }
+    keep();
+  }
+  // After the lessons: your own deck, and the first pack picks your crew.
+  let deckSeen = false;
+  async function firstDeck() {
+    deckSeen = true;
+    if (bag.far) {
+      // came in with the old story: they have a deck
+      momentOff();
+      return openStory(StoryRules.next(bag));
+    }
+    bag.deck ||= StoryRules.deckOf(bag);
+    keep();
+    await moment(
+      `<h2>Your first deck</h2>${fan(['COUR_k', 'READ_k', 'CHIM_k', 'SORI_k', 'PIKE_k'])}<p>Sori, Hana, Bom, and whoever could still help. It isn’t much yet. Every rival you beat makes it better.</p><button class="btn go" type="button" data-g="1">${bag.fav ? 'To the road' : 'Open your first pack'}</button>`,
+      'gain',
+      o => {
+        play('open', 0.6);
+        o.querySelectorAll('.fan img').forEach((x, i) => pop_(x.parentNode, i));
+      }
+    );
+    momentOff();
+    if (bag.fav) return openStory(StoryRules.next(bag)); // a pack from Hold the Stage picked the crew already
+    openPacks(() => openStory(), true);
+  }
+  const fan = l =>
+    `<div class="fan" style="--n:${l.length}">${l.map((k, i) => `<span style="--i:${i - (l.length - 1) / 2}"><img src="art/c/${k}.webp" alt=""></span>`).join('')}</div>`;
+  // The end of the story: every thread of the Honmoon lights up over Seoul, and everybody you freed is there.
+  function theEnd() {
+    const th = [];
+    for (let i = 0; i < 9; i++) {
+      const y = 60 + i * 46,
+        b = 90 - i * 9;
+      th.push(`M-20 ${y}Q200 ${y + b} 420 ${y}`, `M${-60 + i * 62} -20Q${90 + i * 28} 250 ${-20 + i * 55} 520`);
+    }
+    return moment(
+      `<svg class="hon" viewBox="0 0 400 500" preserveAspectRatio="none" aria-hidden="true">${th.map((d, i) => `<path d="${d}" style="animation-delay:${i * 90}ms"/>`).join('')}</svg><h2>Every voice is home</h2><p>The Honmoon closes over Seoul, gold from edge to edge. Can you hear them singing?</p><div class="crowd">${STORY.slice(
+        0,
+        -1
+      )
+        .map(c => `<i style="${faceBg(c.face)}"></i>`)
+        .join('')}<i class="us" style="${faceBg('TRIO_k')}"></i></div><button class="btn go" type="button" data-g="1">One more song</button>`,
+      'end',
+      o => {
+        play('star_CHIM_k', 0.6);
+        o.querySelectorAll('.crowd i').forEach((x, i) => pop_(x, i * 0.7 + 5));
+        bitsFrom('paper', ['#ffd25e', '#ff9ecb', '#7de8d2', '#fff'], 110, {life: 5});
+        setTimeout(() => play('cheer', 0.5), 1500);
+      }
+    );
+  }
+  // After a story match: the closing scene and the rewards, then back to the road, where the next stop waits. o is what StoryRules gave.
+  async function chapterEnd(w, o, r) {
     const i = tale,
       c = STORY[i],
-      last = i === STORY.length - 1,
-      first_ = w && bag.tale <= i;
-    let v;
-    if (w) {
-      let more = '';
-      if (first_) {
-        bag.tale = i + 1;
-        bag.pk += last ? 3 : 1;
-        if (last) {
-          bag.own.HARV_n6 = (bag.own.HARV_n6 || 0) + 1;
-        }
-        keep();
-        more = `<div class="won"><img src="${last ? 'art/s/HARV_n6.webp' : 'art/pack/1.webp'}" alt=""><p><b>${last ? 'Demon King Muyeol is yours' : `You earned ${got + 1} packs`}</b>${last ? `His Lost Master card, and ${got + 3} packs, for finishing the story.` : `Freed: ${c.free}.`}</p></div>`;
-      }
-      const book =
-        taught && LESSONS[i]
-          ? `<div class="learned"><h3>What you learned</h3><ul>${LESSONS[i].got.map(t => `<li>${t}</li>`).join('')}</ul>${i === LESSONS.length - 1 ? '<p>From the next chapter on, you play with your own crew. How to play on the menu has all the rules.</p>' : ''}</div>`
-          : '';
-      crowd(false);
-      await scene(c.post, c.bg, 'story');
-      if (r !== run) return;
-      v = await sheet(
-        `<h2>${last ? 'The end' : `Chapter ${i + 1} complete`}</h2>${more || gift}${book}<div class="opts" data-must>${last ? '' : opt('next', 'Next chapter', STORY[i + 1].t, '', 'go')}${bag.pk ? opt('packs', bag.pk > 1 ? `Open your ${bag.pk} packs` : 'Open your pack', '', '', last ? 'go' : '') : ''}<button class="opt sub" data-v="story">Back to the story</button></div>`,
-        null,
-        false
-      );
-    } else
-      v = await sheet(
-        `<h2>${esc(c.foe)} wins this one</h2><p>The voices are still out there. Try again, or bring a different crew.</p>${gift}<div class="opts" data-must>${opt('retry', 'Try again', '', '', 'go')}<button class="opt sub" data-v="story">Back to the story</button></div>`,
-        null,
-        false
-      );
-    if (r !== run) return;
-    if (v === 'retry') {
-      lvl = c.lv;
-      return taught ? teach(i) : begin(myDeck(), c.d, i);
-    }
+      L = taught && LESSONS[i],
+      gone = () => r !== run;
+    crowd(false);
+    if (!w) return lostTo(i, o, r);
+    if (o.first || L) await scene(c.post, c);
+    if (gone()) return;
+    if (o.end) await theEnd();
+    if (gone()) return;
+    if (o.first || L) {
+      const book = L ? `<div class="learned"><h3>What you learned</h3><ul>${L.got.map(t => `<li>${t}</li>`).join('')}</ul></div>` : '';
+      if (o.first)
+        await gains(
+          o.end ? 'Demon King Muyeol is yours' : 'Another thread turns gold',
+          o.end ? 'His Lost Master card, and packs for the whole crew.' : `Freed: ${c.free}`,
+          o,
+          book
+        );
+      else await moment(`<h2>You still have it</h2>${book}<button class="btn go" type="button" data-g="1">Continue</button>`, 'gain');
+      if (gone()) return;
+    } else if (!o.pick.length) await gains('You win the rematch', 'You have every card they play.', o);
+    await choice(o.first ? 0 : o.tickets);
+    if (gone()) return;
+    if (o.first) newly = i;
     menu();
-    if (v === 'next') playChapter(i + 1);
-    else if (v === 'packs') openPacks();
-    else openStory();
+    if (o.first && i === LESSONS_DONE) return firstDeck();
+    momentOff();
+    openStory(o.first ? StoryRules.next(bag) : i);
+  }
+  async function lostTo(i, o, r) {
+    const c = STORY[i],
+      worn = StoryRules.worn(bag, i),
+      weak = StoryRules.tired(bag, i),
+      other = STORY.reduce((m, s, k) => (!s.lesson && k !== i && StoryRules.beaten(bag, k) ? k : m), -1);
+    const v = await moment(
+      `<i class="who_" style="${faceBg(c.face)}"></i><h2>${esc(c.foe)} wins this one</h2>${o.tickets ? bigTicket : ''}<p>${weak ? '<b class="weak">They’re getting tired.</b> They’ll start with ' + (worn.hp ? worn.hp + ' HP and no shields' : 'only one shield') + ' until you win.' : o.tickets ? 'You keep the tickets. The voices are still out there.' : 'The voices are still out there.'}</p><button class="btn go" type="button" data-g="again">Try again</button><button class="btn" type="button" data-g="other">${other < 0 ? 'Back to the road' : 'Rematch someone else'}</button>`,
+      'gain lost',
+      e => {
+        if (!o.tickets) return;
+        play('r1');
+        countUp(e, o.tickets);
+        pop_(e.querySelector('.tkt'));
+      }
+    );
+    if (r !== run) return;
+    momentOff();
+    if (v === 'again') return toStage(i);
+    menu();
+    openStory(other < 0 ? i : other);
   }
   $('gostory').onclick = () => {
     play('tap');
+    stop_ = -1;
     openStory();
   };
-  /* ---- the lessons: the first three chapters teach the game ---- */
-  // Every lesson is a real match with fixed cards. foe: what the rival does on each turn. steps: what the coach says and what you do.
+
+  /* ---- your story deck ---- */
+  const LEAD = {k: 'TRIO_k', n: 'LANCE_n', g: 'TITAN_g', f: 'CAPT_f', b: 'DREAM_b', h: 'CHEF_h'}, // the face of each crew
+    more_ = (a, b) => {
+      // the cards deck b has and deck a doesn't
+      const l = [...a.list, ...a.rifts];
+      return [...b.rifts, ...b.list].filter(i => {
+        const k = l.indexOf(i);
+        if (k >= 0) l.splice(k, 1);
+        return k < 0;
+      });
+    };
+  let undo = null;
+  function openDeck() {
+    undo = null;
+    screen('mydeck');
+    drawDeck();
+  }
+  function drawDeck(fresh) {
+    const d = StoryRules.deckOf(bag),
+      k = bag.fav,
+      b = k && StoryRules.better(bag, k),
+      can = b ? more_(d, b).length : 0,
+      star = i => (CARDS[i].c === 'CE' ? 100 : 0) + (RARITY[i] || 1) * 10 + (CARDS[i].a || 0) / 100,
+      show = [...new Set(fresh?.length ? fresh : [...d.rifts, ...d.list])].sort((x, y) => star(y) - star(x));
+    $('mdb').innerHTML =
+      `${fan([3, 1, 0, 2, 4].map(n => show[n]).filter(Boolean))}<div class="mdi"><h3>${fresh ? `${fresh.length} new ${fresh.length > 1 ? 'cards' : 'card'} in your deck` : k ? `Your ${CREW[k]} deck` : 'Three voices'}</h3><p>${d.list.length} cards and ${d.rifts.length} Rift ${d.rifts.length === 1 ? 'card' : 'cards'}</p></div><div class="six" role="radiogroup" aria-label="Which crew do you want to build?">${Object.keys(
+        CREW
+      )
+        .map(
+          c =>
+            `<button type="button" role="radio" aria-checked="${c === k}" class="${c === k ? 'on' : ''}" data-c="${c}"><i style="${faceBg(LEAD[c])}"></i><span><b>${CREW[c]}</b><small>${StoryRules.progress(bag, c).cards} of 40</small></span></button>`
+        )
+        .join(
+          ''
+        )}</div><div class="mda"><button class="btn go" type="button" id="mdbest"${can ? '' : ' disabled'}>${!k ? 'Pick a crew to build' : can ? 'Make it better' : 'Best deck for now'}</button>${undo ? '<button class="btn" type="button" id="mdundo">Undo</button>' : ''}<button class="btn" type="button" id="mdown">Change it myself</button></div>`;
+    $('mdb')
+      .querySelectorAll('[data-c]')
+      .forEach(
+        e =>
+          (e.onclick = () => {
+            play('tap');
+            bag.deck ||= d; // picking a crew changes nothing yet
+            bag.fav = e.dataset.c;
+            undo = null;
+            keep();
+            drawDeck();
+          })
+      );
+    // every card you own from that crew's own deck, then your best other cards
+    $('mdbest').onclick = () => {
+      undo = d;
+      bag.deck = b;
+      keep();
+      play('gift');
+      drawDeck(more_(d, b));
+      $('mdb')
+        .querySelectorAll('.fan span')
+        .forEach((e, i) => pop_(e.firstChild, i));
+    };
+    if ($('mdundo'))
+      $('mdundo').onclick = () => {
+        play('tap');
+        bag.deck = undo;
+        undo = null;
+        keep();
+        drawDeck();
+      };
+    $('mdown').onclick = () => {
+      play('tap');
+      openBuild('s:me');
+    };
+  }
+  // Which of these cards make the story deck better: the deck with them in it, and how many got in.
+  function fitIn(ids) {
+    const was = StoryRules.deckOf(bag),
+      b = {...bag, deck: was};
+    for (const id of ids) {
+      const d = StoryRules.swapIn(b, id);
+      if (d) b.deck = {list: d.list, rifts: d.rifts};
+    }
+    return {deck: b.deck, n: more_(was, b.deck).length};
+  }
+
+  /* ---- the lessons: four short matches that teach the game ---- */
+  // Every lesson is a real match with fixed cards that starts in the middle, so there is something to do from the first tap. See docs/LESSONS.md.
+  // t: the turn it starts on, cur: whose turn that is, end: the last turn, where you win alone.
+  // foe: what the rival does on each turn. steps: what the coach says and what you do. last: the winning moves, for the nudge when somebody is stuck.
   // Step kinds: next (read, then Next), do (only that tap works), watch (the rival is busy), free (you play on alone). say2 is for when the card is open, say3 for the last window.
   let LES = null,
     taught = false;
-  const cName = id => CARDS[id].n,
-    LESSONS = [
-      {
-        about: 'the basics: units, attacks, shields and Rites',
-        hp: [400, 2, 200, 1],
-        hand: ['PIKE_k', 'CONC', 'CROSS'],
-        draw: {1: ['SORI_k'], 3: ['COUR_k', 'PASS'], 5: ['READ_k', 'CHECK']},
-        fhand: ['PIKE_f', 'COUR_f', 'CRY', 'TORCH'],
-        foe: {2: [{k: 'summon', id: 'PIKE_f'}, {hit: 'PIKE_f'}], 4: [{k: 'summon', id: 'COUR_f'}]},
-        got: [
-          'You get one Normal Summon each turn.',
-          'Destroy whatever is blocking, then attack your rival directly.',
-          'Extra damage hits your rival’s HP, unless the unit is a token or in Guard.',
-          'The last shield stops the hit. Its owner draws 2 cards, and their HP is safe until the turn ends.',
-          'Rites are the white cards. Play as many as you like.'
-        ],
-        steps: [
-          {who: 'CHIM_k', say: 'Welcome to your first battle! I’ll show you every step. Ready?', next: 1},
-          {
-            who: 'CHIM_k',
-            say: 'This is your rival. In a full match they start with 400 HP and two shields. Tonight they only have 200 HP and one shield left.',
-            at: () => $('p1'),
-            next: 1
-          },
-          {who: 'PIKE_k', say: 'These are your cards. The black ones are units. They do the fighting.', at: () => $('hand'), next: 1},
-          {
-            who: 'PIKE_k',
-            say: 'Start with me. Tap my card.',
-            say2: 'I’m a Striker, so I stand in Strike. That’s full power, but I can’t block. Tap Normal Summon.',
-            do: ['summon', 'PIKE_k']
-          },
-          {who: 'PIKE_k', say: 'That’s me! The left number is my ATK, the right one is my HP.', at: () => cEl('PIKE_k'), next: 1},
-          {who: 'CHIM_k', say: 'You get one Normal Summon each turn, and nobody can attack on turn 1. So end your turn.', do: ['end']},
-          {who: 'COUR_k', say: 'Now it’s their turn. Watch what they do.', watch: 'turn'},
-          {who: 'COUR_k', say: 'Ow! Hana can’t block in Strike, so they hit us directly. That cost us 60 HP.', at: () => $('p0'), next: 1},
-          {
-            who: 'COUR_k',
-            say: 'You draw 2 cards every turn, and you can summon again. My turn! Tap my card.',
-            say2: 'Read my text: when I’m Normal Summoned, you get a card from your deck. Tap Normal Summon.',
-            do: ['summon', 'COUR_k']
-          },
-          {who: 'COUR_k', say: 'That’s my effect. Pick Hana. Two of her are better than one!', do: ['pick', 'PIKE_k']},
-          {
-            who: 'CHIM_k',
-            say: 'White cards are Rites. You can play as many as you like. Tap this one.',
-            say2: 'It gives one of your units 80 ATK this turn. Play it.',
-            do: ['rite', 'CONC']
-          },
-          {who: 'COUR_k', say: 'Give it to me!', do: ['pick', 'COUR_k']},
-          {who: 'CHIM_k', say: 'Now go to battle.', do: ['battle']},
-          {who: 'PIKE_k', say: 'Tap me first.', say2: 'Now tap their unit.', do: ['attack', 'PIKE_k', 'PIKE_f']},
-          {
-            who: 'PIKE_k',
-            say: 'Got one! I hit for 60 and it only had 40 HP. The other 20 is extra damage, and it hits your rival.',
-            at: () => $('p1'),
-            next: 1
-          },
-          {
-            who: 'PIKE_k',
-            say: 'A Striker attacks again after destroying a unit, once per turn. Tap me.',
-            say2: 'Nothing is blocking now. Tap your rival’s HP to attack directly.',
-            do: ['attack', 'PIKE_k', null]
-          },
-          {who: 'COUR_k', say: 'My turn, with 120 ATK! Tap me.', say2: 'Straight at them. Tap their HP.', do: ['attack', 'COUR_k', null]},
-          {
-            who: 'CHIM_k',
-            say: 'You broke their last shield! It stops the hit, and their HP is safe until the turn ends. They also draw 2 cards.',
-            at: () => $('p1'),
-            next: 1
-          },
-          {who: 'CHIM_k', say: 'That’s all for this turn. End your turn.', do: ['end']},
-          {who: 'COUR_k', say: 'Let’s see who they bring out next.', watch: 'turn'},
-          {
-            who: 'COUR_k',
-            say: 'A plushie! It stands at an angle. That’s Balance, and units in Balance block direct attacks.',
-            at: () => cEl('SPARK_f', 1),
-            next: 1
-          },
-          {
-            who: 'PIKE_k',
-            say: 'Remember the card Bom found? Tap it.',
-            say2: 'With another Skylark unit on your side, she can join as an extra summon. You keep your Normal Summon.',
-            do: ['hss', 'PIKE_k']
-          },
-          {
-            who: 'CHIM_k',
-            say: 'They have 80 HP left and no shield. The plushie is a token, so it soaks up a whole hit. Destroy it first, then attack directly until they’re out. You can do this one alone!',
-            free: 1
-          }
+  const LESSONS = [
+    {
+      about: 'how to attack',
+      rival: {n: 'Dojin’s Front Row', face: 'CAPT_f', d: 'swarm'},
+      t: 3,
+      cur: 0,
+      end: 5,
+      hp: [400, 2, 80, 0],
+      field: [[], ['SPARK_f']],
+      hand: ['PIKE_k'],
+      fhand: ['TORCH'],
+      deck: ['PIKE_k', 'SCOUT_k'], // what Bom can look for
+      draw: {3: ['SORI_k', 'CONC'], 4: ['CRY', 'PIKE_f'], 5: ['COUR_k', 'READ_k']},
+      foe: {4: [{k: 'rite', id: 'TORCH'}]},
+      got: [
+        'You get one Normal Summon each turn.',
+        'Units standing at an angle or lying sideways block for their owner.',
+        'Strikers attack again after destroying a unit.'
+      ],
+      steps: [
+        {
+          who: 'CHIM_k',
+          say: 'A demon is pulling their strings, but they only have 80 HP left. Let’s sing them free!',
+          at: () => $('p1'),
+          next: 1
+        },
+        {
+          who: 'PIKE_k',
+          say: 'Black cards are units. Tap mine.',
+          say2: 'Left is my attack, right is my health. Tap Normal Summon.',
+          do: ['summon', 'PIKE_k']
+        },
+        {who: 'PIKE_k', say: 'Go to battle.', do: ['battle']},
+        {who: 'PIKE_k', say: 'Tap me.', say2: 'The plushie is in the way. Tap it!', do: ['attack', 'PIKE_k', 'SPARK_f']},
+        {
+          who: 'PIKE_k',
+          say: 'Strikers go again after destroying a unit. Tap me.',
+          say2: 'Nobody is in the way. Tap their HP.',
+          do: ['attack', 'PIKE_k', null]
+        },
+        {who: 'COUR_k', say: 'Only 20 HP left! End your turn.', do: ['end']},
+        {who: 'COUR_k', say: 'What will they do now?', watch: 'turn'},
+        {who: 'COUR_k', say: 'Three flags to hide behind. Every Striker goes again, so bring me in too. Finish it!', free: 1}
+      ],
+      last: [
+        [['summon', 'COUR_k'], 'COUR_k', 'Bring me in too!'],
+        [['battle'], 'PIKE_k', 'Go to battle.'],
+        [['attack', 'PIKE_k', 'FLARE_f'], 'PIKE_k', 'Tap me, then a flag.'],
+        [['attack', 'COUR_k', 'FLARE_f'], 'COUR_k', 'My turn! Tap me, then the last flag.'],
+        [['attack', 'COUR_k', null], 'COUR_k', 'The way is clear. Tap me, then their HP!'],
+        [['attack', 'PIKE_k', null], 'PIKE_k', 'The way is clear. Tap me, then their HP!']
+      ]
+    },
+    {
+      about: 'how to hide a card',
+      rival: {n: 'Pillow Fort', face: 'DREAM_b', d: 'baby'},
+      t: 3,
+      cur: 0,
+      end: 5,
+      hp: [80, 0, 80, 0],
+      field: [[], ['GATE_b']],
+      hand: ['PIKE_k', 'HOLL_g'],
+      fhand: ['COUR_b', 'PIKE_b', 'BOOST'],
+      deck: ['COUR_k', 'PIN', 'STITCH'],
+      fdeck: ['BROOD_b'],
+      draw: {3: ['READ_k', 'PASS'], 4: ['NAP', 'PLAY'], 5: ['SORI_k', 'CHECK']},
+      want: ['BROOD_b', 'PIKE_b'], // Bom looks for the first, the hammer goes to the second
+      foe: {4: [{k: 'summon', id: 'COUR_b'}, {k: 'hss', id: 'PIKE_b'}, {k: 'rite', id: 'BOOST'}, {hit: 'PIKE_b'}, {hit: 'COUR_b'}]},
+      got: [
+        'Umbrals wait face-down and answer on your rival’s turn.',
+        'Damage stays on a unit.',
+        'Enchanters can give a teammate 40 ATK instead of attacking.'
+      ],
+      steps: [
+        {who: 'CHIM_k', say: 'Careful. We’re down to 80 HP. One big hit and it’s over.', at: () => $('p0'), next: 1},
+        {
+          who: 'CHIM_k',
+          say: 'This torn card is an Umbral. Tap it.',
+          say2: 'It stops one attack. Set it face-down, so they can’t see it.',
+          do: ['set', 'HOLL_g']
+        },
+        {who: 'PIKE_k', say: 'Now me.', say2: 'Tap Normal Summon.', do: ['summon', 'PIKE_k']},
+        {who: 'PIKE_k', say: 'Go to battle.', do: ['battle']},
+        {who: 'PIKE_k', say: 'Tap me.', say2: 'The fort has to go first. Crack it!', do: ['attack', 'PIKE_k', 'GATE_b']},
+        {who: 'PIKE_k', say: 'It’s cracked, and damage stays. End your turn.', do: ['end']},
+        {who: 'COUR_k', say: 'Here they come. Pots, pans and all.', watch: () => foe().f.some(u => u.eq)},
+        {who: 'COUR_k', say: 'Uh oh. That is a very big hammer.', watch: 'sheet'},
+        {who: 'COUR_k', say: 'Now! Use your hidden card!', do: ['trap', 'HOLL_g']},
+        {who: 'COUR_k', say: 'Stopped!', watch: 'turn'},
+        {
+          who: 'CHIM_k',
+          say: 'They all ran out to attack, so only the cracked fort is in the way. Summon me and I’ll give Hana 40 ATK. Finish it!',
+          free: 1
+        }
+      ],
+      last: [
+        [['summon', 'SORI_k'], 'CHIM_k', 'Summon me first.'],
+        [['battle'], 'CHIM_k', 'Go to battle.'],
+        [['boost', 'SORI_k', 'PIKE_k'], 'CHIM_k', 'Tap me, then Hana. I’ll give her 40 ATK.'],
+        [['attack', 'PIKE_k', 'GATE_b'], 'PIKE_k', 'Tap me, then the cracked fort.'],
+        [['attack', 'PIKE_k', null], 'PIKE_k', 'Again! Tap me, then their HP.']
+      ]
+    },
+    {
+      about: 'how to open the Rift',
+      rival: {n: 'Yeon’s Tour Crew', face: 'TITAN_g', d: 'guard'},
+      t: 4,
+      cur: 1,
+      end: 5,
+      hp: [360, 2, 80, 0],
+      field: [['PIKE_k'], ['GATE_g']],
+      hand: ['SMASH'],
+      fhand: ['PIKE_g'],
+      rifts: ['CHIM_k'],
+      deck: ['PASS', 'CONC'],
+      draw: {4: ['DOOR', 'CASES'], 5: ['READ_k', 'CIND_k', 'PIN']}, // Dubu draws the third one when he is given up
+      foe: {4: [{k: 'summon', id: 'PIKE_g'}, {hit: 'PIKE_g'}]},
+      got: ['Your Rift opens when your first shield breaks.', 'Rift cards cost units you control.', 'You can Rift Summon once per turn.'],
+      steps: [
+        {who: 'TITAN_g', say: 'My turn. Stand up straight.', watch: 'turn'},
+        {
+          who: 'TITAN_g',
+          say: 'I broke your first shield. Don’t be sad about it. Look what it opened: the Rift.',
+          at: () => $('rift'),
+          next: 1
+        },
+        {
+          who: 'TITAN_g',
+          say: 'Your leader costs an Enchanter and a Striker. You have the Striker. Tap Dubu.',
+          say2: 'He’s an Enchanter. Tap Normal Summon.',
+          do: ['summon', 'READ_k']
+        },
+        {who: 'TITAN_g', say: 'Now tap Rift.', say2: 'Pick your leader.', say3: 'Pick Strike, for full power.', do: ['rift', 'CHIM_k', 0]},
+        {who: 'TITAN_g', say: 'Discard this card, and she destroys one of my units.', do: ['pick', 'SMASH']},
+        {who: 'TITAN_g', say: 'Who is blocking the door?', do: ['pick', 'GATE_g']},
+        {who: 'TITAN_g', say: 'The door is open. Finish the lesson.', free: 1}
+      ],
+      last: [
+        [['summon', 'READ_k'], 'TITAN_g', 'You need an Enchanter. Summon Dubu.'],
+        [['rift', 'CHIM_k', 0], 'TITAN_g', 'Your Rift is open. Call your leader.'],
+        [['battle'], 'TITAN_g', 'Go to battle.'],
+        [['attack', 'CHIM_k', null], 'TITAN_g', 'Tap your leader, then my HP.']
+      ]
+    },
+    {
+      about: 'how to break the last shield',
+      rival: {n: 'Late Night Live', face: 'LANCE_f', d: 'swarm'},
+      t: 5,
+      cur: 0,
+      end: 7,
+      hp: [270, 1, 140, 1],
+      field: [['PIKE_k', 'SORI_k'], ['LANCE_f']],
+      hand: [],
+      fhand: ['COUR_f', 'CIND_f'],
+      rifts: ['CHIM_k'],
+      deck: ['PASS', 'COUR_k'],
+      fdeck: ['TOWEL', 'CHANT'], // the two cards her last shield draws
+      draw: {5: ['SMASH', 'ASH'], 6: ['CRY', 'SCOUT_f'], 7: ['READ_k', 'CONC']},
+      yes: 1, // she always uses her hidden card
+      foe: {
+        6: [
+          {k: 'summon', id: 'COUR_f'},
+          {k: 'set', id: 'CIND_f'}
         ]
       },
-      {
-        about: 'how to defend: Guardians, Umbrals and Enchanters',
-        hp: [400, 2, 200, 1],
-        hand: ['KEEP_g', 'SORI_k', 'CROSS'],
-        deck: ['HOLL_g'], // his effect finds it. The starter deck doesn't have to hold it
-        draw: {1: ['SMASH'], 3: ['PIKE_k', 'CONC'], 5: ['CHECK', 'PASS']},
-        fhand: ['BROOD_b', 'GATE_b', 'CIND_b', 'PLAY'],
-        want: ['PIKE_b'],
-        foe: {
-          2: [{k: 'summon', id: 'BROOD_b'}, {hit: 'PIKE_b'}],
-          4: [
-            {k: 'summon', id: 'GATE_b'},
-            {k: 'set', id: 'CIND_b'},
-            {hit: 'PIKE_b', on: 'SORI_k'}
-          ]
+      got: ['The last shield stops the hit. Then their HP is safe until the turn ends.', 'Get rid of a hidden card before your big attack.'],
+      steps: [
+        {
+          who: 'COUR_k',
+          say: 'She still has one shield, so nobody can beat her this turn. But we can break it. Go to battle.',
+          do: ['battle']
         },
-        got: [
-          'Guardians block, take half damage and hit back. Once per turn they can take a hit for a teammate.',
-          'Umbrals hide face-down and can answer from your rival’s next turn.',
-          'Enchanters can give a teammate 40 ATK instead of attacking.',
-          'Get rid of hidden cards before a big attack.'
-        ],
-        steps: [
-          {who: 'PIKE_k', say: 'Tiny rivals, big pranks. This time you learn to defend.', next: 1},
-          {
-            who: 'CHIM_k',
-            say: 'Start with a Guardian. Tap this card.',
-            say2: 'Guardians lie sideways, in Guard. They can’t attack, but they block, take half damage and hit back. Tap Normal Summon.',
-            do: ['summon', 'KEEP_g']
-          },
-          {
-            who: 'CHIM_k',
-            say: 'His effect found you a new card. It looks torn, so it’s an Umbral: a hidden answer to what your rival does. Tap it.',
-            say2: 'When your rival attacks, it stops that attack. Set it face-down.',
-            do: ['set', 'HOLL_g']
-          },
-          {who: 'CHIM_k', say: 'It can answer from your rival’s next turn on. End your turn.', do: ['end']},
-          {who: 'COUR_k', say: 'Here they come. Careful, some of these kids run right past blockers.', watch: 'sheet'},
-          {who: 'COUR_k', say: 'She ran past our Guardian! Quick, answer with your hidden card.', do: ['trap', 'HOLL_g']},
-          {who: 'COUR_k', say: 'Stopped! She didn’t see that coming.', watch: 'turn'},
-          {
-            who: 'CHIM_k',
-            say: 'Now we hit back. Tap my card.',
-            say2: 'I’m an Enchanter. I stand in Balance: half power, but I block. And I can give a teammate 40 ATK. Tap Normal Summon.',
-            do: ['summon', 'SORI_k']
-          },
-          {
-            who: 'PIKE_k',
-            say: 'I’m coming too, as an extra summon. Tap my card.',
-            say2: 'You already have another Skylark unit, so I don’t use up your Normal Summon.',
-            do: ['hss', 'PIKE_k']
-          },
-          {who: 'CHIM_k', say: 'Go to battle.', do: ['battle']},
-          {
-            who: 'CHIM_k',
-            say: 'Don’t attack with me. Tap me, and I’ll help Hana.',
-            say2: 'Now tap Hana.',
-            say3: 'Give her the 40 ATK.',
-            do: ['boost', 'SORI_k', 'PIKE_k']
-          },
-          {
-            who: 'PIKE_k',
-            say: '100 ATK! Tap me.',
-            say2: 'This one stands in Balance, so she’s the blocker. Tap her.',
-            do: ['attack', 'PIKE_k', 'BROOD_b']
-          },
-          {who: 'PIKE_k', say: 'Clear! And I get to attack again. Tap me.', say2: 'Straight at them. Tap their HP.', do: ['attack', 'PIKE_k', null]},
-          {who: 'CHIM_k', say: 'There goes their shield. End your turn.', say2: 'Now end your turn.', do: ['end']},
-          {who: 'COUR_k', say: 'They’re building a pillow fort. And hiding something behind it.', watch: 'sheet'},
-          {
-            who: 'CHIM_k',
-            say: 'They’re attacking me! Once per turn, a Guardian can take a hit for a teammate. Let him step in.',
-            do: ['cover', 'KEEP_g']
-          },
-          {who: 'COUR_k', say: 'Half damage for him, and he hits back. Good trade.', watch: 'turn'},
-          {
-            who: 'PIKE_k',
-            say: 'She’s guarding the fort. While she’s in Guard, she’s the only one we can attack.',
-            at: () => cEl('GATE_b', 1),
-            next: 1
-          },
-          {who: 'PIKE_k', say: 'And this hidden card is waiting for our next attack. Let’s deal with both.', at: () => cEl('CIND_b', 1), next: 1},
-          {
-            who: 'PIKE_k',
-            say: 'Hidden card first. Tap this Rite.',
-            say2: 'It destroys a card in their Rite zone, even a hidden one. Play it.',
-            do: ['rite', 'SMASH']
-          },
-          {who: 'PIKE_k', say: 'Now the fort. Tap this one.', say2: 'It sends a unit back to your rival’s hand. Play it.', do: ['rite', 'CROSS']},
-          {who: 'PIKE_k', say: 'Send her home.', do: ['pick', 'GATE_b']},
-          {
-            who: 'CHIM_k',
-            say: 'The way is clear, and they have 80 HP left. Go to battle, use me to boost Hana, and attack directly with her!',
-            free: 1
-          }
-        ]
-      },
-      {
-        about: 'the Rift, the discard pile and chains',
-        hp: [360, 2, 200, 1],
-        hand: ['PIKE_k', 'READ_k', 'CIND_g'],
-        draw: {1: ['ASH'], 3: ['BROOD_k', 'PASS'], 5: ['CHECK', 'STITCH']},
-        fhand: ['PIKE_g', 'KEEP_g', 'DOOR', 'CASES'],
-        want: ['HOLL_g'],
-        yes: 1,
-        foe: {
-          2: [{k: 'summon', id: 'PIKE_g'}, {hit: 'PIKE_g'}],
-          4: [
-            {k: 'summon', id: 'KEEP_g'},
-            {k: 'set', id: 'HOLL_g'}
-          ]
+        {who: 'PIKE_k', say: 'Tap me.', say2: 'Her first.', do: ['attack', 'PIKE_k', 'LANCE_f']},
+        {who: 'PIKE_k', say: 'And again!', say2: 'Tap her HP.', do: ['attack', 'PIKE_k', null]},
+        {
+          who: 'CHIM_k',
+          say: 'The last shield always stops the hit at 80 HP. She draws 2 cards, and her HP is safe until your turn ends.',
+          at: () => $('p1'),
+          next: 1
         },
-        got: [
-          'Your Rift opens when your first shield breaks. You can Rift Summon once per turn.',
-          'Rift cards cost units you control.',
-          'Some cards bring units back from your discard pile.',
-          'Answers can be answered. In a chain, the last card goes off first.'
-        ],
-        steps: [
-          {who: 'TITAN_g', say: 'You know how to fight. Tonight I teach you about the Rift.', next: 1},
-          {
-            who: 'TITAN_g',
-            say: 'This is your Rift deck. Your strongest cards wait in there. It’s still closed. It opens when your first shield breaks.',
-            at: () => $('rift'),
-            next: 1
-          },
-          {who: 'TITAN_g', say: 'First, put Hana on the stage.', say2: 'You know this part.', do: ['summon', 'PIKE_k']},
-          {
-            who: 'TITAN_g',
-            say: 'And hide this Umbral. You’ll need it later.',
-            say2: 'It Silences a Rite or another Umbral, so that card does nothing. Set it face-down.',
-            do: ['set', 'CIND_g']
-          },
-          {who: 'TITAN_g', say: 'End your turn. I won’t go easy on you.', do: ['end']},
-          {who: 'TITAN_g', say: 'My turn. Stand up straight.', watch: 'turn'},
-          {
-            who: 'TITAN_g',
-            say: 'I broke your first shield, and the hit still went through. Don’t be sad about it. Look what else it did.',
-            at: () => $('p0'),
-            next: 1
-          },
-          {who: 'TITAN_g', say: 'Your Rift is open. From now on you can Rift Summon once per turn.', at: () => $('rift'), next: 1},
-          {
-            who: 'TITAN_g',
-            say: 'The one you want costs an Enchanter and a Striker. You have a Striker. Tap Dubu.',
-            say2: 'He’s an Enchanter. Tap Normal Summon.',
-            do: ['summon', 'READ_k']
-          },
-          {
-            who: 'TITAN_g',
-            say: 'Now tap Rift.',
-            say2: 'Lit cards are ready. Pick your leader.',
-            say3: 'You give up both units, and she takes their place. She can stand any way you like. Pick Strike for full power.',
-            do: ['rift', 'CHIM_k', 0]
-          },
-          {who: 'TITAN_g', say: 'Her effect: discard a card, and she destroys one of my units. This one will do.', do: ['pick', 'ASH']},
-          {who: 'TITAN_g', say: 'My side is empty. Go to battle.', do: ['battle']},
-          {who: 'TITAN_g', say: 'Come on, then. Tap your leader.', say2: 'Attack me directly.', do: ['attack', 'CHIM_k', null]},
-          {who: 'TITAN_g', say: 'Better. My last shield is gone. End your turn.', say2: 'Now end your turn.', do: ['end']},
-          {who: 'TITAN_g', say: 'Now I hide something too.', watch: 'turn'},
-          {who: 'TITAN_g', say: 'This is your discard pile. Everything you use up lands here, but it isn’t gone.', at: () => $('pile0'), next: 1},
-          {
-            who: 'TITAN_g',
-            say: 'Some cards bring units back from it. Tap this one.',
-            say2: 'When Normal Summoned, he brings back a Rank 1 Skylark unit. Tap Normal Summon.',
-            do: ['summon', 'BROOD_k']
-          },
-          {who: 'TITAN_g', say: 'Bring Hana back.', do: ['pick', 'PIKE_k']},
-          {who: 'TITAN_g', say: 'Go to battle.', do: ['battle']},
-          {who: 'TITAN_g', say: 'Tap your leader.', say2: 'Attack my Guardian. See what happens.', do: ['attack', 'CHIM_k', 'KEEP_g']},
-          {
-            who: 'TITAN_g',
-            say: 'I stop your attack! But you can answer my answer. That’s a chain, and the last card goes off first. Use yours.',
-            do: ['trap', 'CIND_g']
-          },
-          {
-            who: 'TITAN_g',
-            say: 'My card did nothing, and your attack went through. One blocker is left, and I have 80 HP. Use your Enchanter to boost Hana, then finish the lesson.',
-            free: 1
-          }
-        ]
-      }
-    ];
+        {who: 'CHIM_k', say: 'So stop here, and end your turn.', say2: 'Now end your turn.', do: ['end']},
+        {who: 'COUR_k', say: 'She’s hiding something.', watch: 'turn'},
+        {who: 'COUR_k', say: 'One hidden card, one plushie, 80 HP. You can win this turn. No more hints!', free: 1}
+      ],
+      last: [
+        [['rite', 'SMASH'], 'COUR_k', 'That hidden card has to go first.'],
+        [['battle'], 'CHIM_k', 'Go to battle.'],
+        [['boost', 'SORI_k', 'PIKE_k'], 'CHIM_k', 'Tap me, then Hana. I’ll give her 40 ATK.'],
+        [['attack', 'PIKE_k', 'SPARK_f'], 'PIKE_k', 'Tap me, then the plushie.'],
+        [['attack', 'PIKE_k', null], 'PIKE_k', 'Again! Tap me, then her HP.']
+      ]
+      // This rival is new in the story, so the lesson brings her scene along.
+    }
+  ];
+  // A won lesson ends in chapterEnd() with tale = 0 to 3 and taught = true. For trying one: LESSON.start(1) to LESSON.start(4).
+  window.LESSON = {count: LESSONS.length, list: LESSONS.map(({about, got, rival}) => ({about, got, rival})), start: n => teach(n - 1)};
   // where things are on the screen
   const cAt = (id, p = 0, ok) => {
       const q = G.p[p],
@@ -4984,8 +5435,7 @@
     cIn = s => $('sheet').querySelector(s),
     cBtn = t => [...$('bar').children].find(b => b.textContent === t);
   // What has to be tapped for this step right now. Gives [element, which of the step's lines to say].
-  function cAim(st) {
-    const [k, a, b] = st.do || [];
+  function cAim([k, a, b] = []) {
     if (shut) {
       if (['summon', 'hss', 'set', 'rite'].includes(k)) return [cIn(`[data-v="${k}"]`) || cIn('[data-v="go"]'), 2];
       if (k === 'boost') return [cIn('[data-v="b"]'), 3];
@@ -5026,6 +5476,8 @@
   const cStep = () => LES && LES.L.steps[LES.i];
   function went(k) {
     const s = cStep();
+    if (LES) LES.idle = 0;
+    if (s?.free) LES.i++; // you've started, so the coach goes quiet
     if (s?.do && (s.do[0] === k || (k === 'pick' && ['trap', 'cover'].includes(s.do[0])))) {
       LES.i++;
       LES.half = false;
@@ -5049,19 +5501,22 @@
     play('tap');
     LES.i++;
     LES.lost = 0;
-    if (s.free) LES.i = LES.L.steps.length;
     cTick();
   };
   coach.querySelector('.cs').onclick = async () => {
     if (!LES) return;
     play('tap');
     LES.i = LES.L.steps.length;
+    LES.alone = true;
     cTick();
     call('Play on by yourself', col.gold);
   };
   function cTick() {
-    const s = cStep();
+    const s = cStep(),
+      quiet = !!G && !shut && !busy && !G.cur && $('ban').hidden && $('turn').hidden;
+    if (LES && LES.run === run && quiet && G.win < 0) keepTurn(s);
     if (!LES || LES.run !== run || !G || G.win >= 0 || !s) {
+      if (LES && LES.run === run && G && G.win < 0) return nudge(quiet);
       coach.hidden = true;
       cSeen = '';
       if (LES && (LES.run !== run || !G)) LES = null;
@@ -5077,9 +5532,8 @@
     let e = null,
       line = 1,
       on = true;
-    const quiet = !shut && !busy && !G.cur && $('ban').hidden && $('turn').hidden;
     if (s.watch) {
-      if ((s.watch === 'sheet' && shut) || (s.watch === 'turn' && quiet)) {
+      if ((s.watch === 'turn' && quiet) || (s.watch !== 'turn' && shut) || (typeof s.watch === 'function' && s.watch())) {
         LES.i++;
         return cTick();
       }
@@ -5089,17 +5543,22 @@
         LES.i++;
         return cTick();
       }
-      [e, line] = cAim(s);
+      [e, line] = cAim(s.do);
       if (s.do[0] === 'end' && e?.textContent === 'Stop attacking') LES.half = true;
       on = !!e;
       // something unexpected happened: after a few seconds the coach steps back instead of leaving you stuck
       if (!e && (quiet || shut)) {
         if (++LES.lost > 60) {
           LES.i = LES.L.steps.length;
+          LES.alone = true;
           call('Play on by yourself', col.gold);
         }
       } else LES.lost = 0;
     } else {
+      if (s.free && ph === 'battle') {
+        LES.i++;
+        return cTick();
+      }
       on = quiet;
       e = on && s.at ? s.at() : null;
     }
@@ -5110,16 +5569,22 @@
     }
     const t = line === 3 ? s.say3 || s.say2 || s.say : line === 2 ? s.say2 || s.say : s.say,
       key = LES.i + '|' + line;
-    coach.className = s.watch ? 'watch' : s.do ? 'do' : s.free ? 'free' : 'read';
+    cSay(s.watch ? 'watch' : s.do ? 'do' : s.free ? 'free' : 'read', key, s.who, t, e, s.free ? 'Got it' : s.next ? 'Next' : '');
+    cPlace(e, s);
+  }
+  // Fill the speech box. It only moves in again when there is something new to say.
+  function cSay(kind, key, who, t, e, btn) {
+    coach.className = kind;
     if (key !== cSeen) {
       cSeen = key;
-      cBox.querySelector('img').src = `art/${{CHIM_k: 'SORI_k'}[s.who] || s.who}.jpg`;
-      cBox.querySelector('b').textContent = first(s.who);
+      const face = who === 'CHIM_k' ? 'SORI_k' : who;
+      cBox.querySelector('img').src = `art/${face}.jpg`;
+      cBox.querySelector('b').textContent = first(who);
       cBox.querySelector('p').textContent = t;
       const g = coach.querySelector('.cg');
-      g.hidden = !(s.next || s.free);
-      g.textContent = s.free ? 'Got it' : 'Next';
-      cBox.querySelector('span').textContent = `Lesson ${tale + 1}`;
+      g.hidden = !btn;
+      g.textContent = btn;
+      cBox.querySelector('span').textContent = `Lesson ${LES.n + 1}`;
       if (!calm)
         cBox.animate(
           [
@@ -5133,7 +5598,102 @@
     // cards in the hand overlap: the one to tap comes to the front
     for (const x of document.querySelectorAll('.hc.aim')) if (x !== e) x.classList.remove('aim');
     if (e?.classList.contains('hc')) e.classList.add('aim');
-    cPlace(e, s);
+  }
+  // The first winning move that can still be made on the last turn.
+  function nextMove() {
+    if (G.t !== LES.L.end || G.cur || ph === 'main2') return null; // every lesson is won with an attack, so after the battle it's too late
+    const can = (k, id) => ph !== 'battle' && actions(G, ph === 'main1').some(a => a.k === k && a.id === id),
+      unit = id => ph === 'battle' && me().f.find(u => u.id === id && canAttack(G, u));
+    return (
+      LES.L.last.find(([[k, a, b]]) => {
+        if (k === 'battle') return ph === 'main1' && me().f.some(u => canAttack(G, u));
+        if (k === 'boost') {
+          const x = unit(a);
+          return x && canBoost(G, x) && unit(b);
+        }
+        if (k !== 'attack') return can(k, a);
+        const x = unit(a),
+          y = b && foe().f.find(u => u.id === b);
+        return x && (!b || y) && legalTarget(G, y || null, x);
+      }) || null
+    );
+  }
+  // The last turn is quiet. Only after a long wait does the light show the next good tap, and any touch puts it away.
+  const STUCK = 22000,
+    TICK = 90;
+  function nudge(quiet) {
+    if (busy || G.cur || LES.alone || G.t !== LES.L.end || !(quiet || shut || pick)) LES.idle = 0;
+    LES.idle += TICK;
+    const m = LES.idle > STUCK && nextMove(),
+      e = m && cAim(m[0])[0];
+    if (e) {
+      cSay('nudge', 'nudge|' + m[0], m[1], m[2], e, '');
+      coach.hidden = false;
+      return cPlace(e, {});
+    }
+    coach.hidden = true;
+    cSeen = '';
+    // every winning move is gone: don't let them sit there
+    if (LES.idle > STUCK / 2 && quiet && !nextMove() && !me().f.some(u => ph !== 'main2' && canAttack(G, u))) {
+      LES.idle = 0;
+      endLast();
+    }
+  }
+  addEventListener('pointerdown', () => LES && (LES.idle = 0), true);
+  // "Try that turn again": a copy of the table from the start of the turn, or from where the coach went quiet.
+  function keepTurn(s) {
+    const k = LES.keep;
+    if (G.t > LES.L.end || (k && k.t === G.t && !(s?.free && k.i !== LES.i))) return;
+    LES.keep = {t: G.t, i: LES.i, G: clone(G), ph, log: log.slice()};
+  }
+  function turnBack() {
+    const k = LES.keep;
+    run++;
+    Object.assign(LES, {run, i: LES.alone ? LES.L.steps.length : k.i, half: false, lost: 0, idle: 0, menu: false});
+    G = clone(k.G);
+    ph = k.ph;
+    log = k.log.slice();
+    pick = sel = null;
+    note = '';
+    busy = false;
+    wipe();
+    render();
+    play('gift');
+    rings(mid(), col.gold, 3, 1.4);
+    call('Once more, from the top', col.gold);
+  }
+  const againBtn = () => opt('back', 'Try that turn again', 'The table goes back to how it was.', '', 'go');
+  // The last turn is about to end without a win. Says whether the turn starts over.
+  async function wasted() {
+    const r = run;
+    if (G.t !== LES.L.end || !LES.keep) return false;
+    const v = await sheet(
+      `<h2>So close!</h2><p>They have ${foe().hp} HP left. The Honmoon still holds your last note, so you can sing that part again.</p><div class="opts" data-must>${againBtn()}${opt('on', 'Keep playing', 'Your rival goes next.')}</div>`,
+      null,
+      false
+    );
+    if (r !== run || !G) return true;
+    if (v === 'back') turnBack();
+    return v === 'back';
+  }
+  async function endLast() {
+    if (await wasted()) return;
+    if (G && LES && !busy) finishTurn(true);
+  }
+  // A lost lesson costs nothing and counts nowhere.
+  async function lostLesson() {
+    const r = run,
+      i = LES.n;
+    const v = await sheet(
+      `<h2>They got us this time</h2><p>Nobody loses their voice in a lesson. Shake it off and go again.</p><div class="opts" data-must>${LES.keep ? againBtn() : ''}${opt('new', 'Start the lesson again', '', '', LES.keep ? '' : 'go')}<button class="opt sub" data-v="out">Back to the story</button></div>`,
+      null,
+      false
+    );
+    if (r !== run) return;
+    if (v === 'back') return turnBack();
+    if (v === 'new') return teach(i);
+    menu();
+    openStory(i);
   }
   function cPlace(e, s) {
     const W = innerWidth,
@@ -5144,6 +5704,8 @@
     cLit.hidden = !e;
     let y,
       x = (W - w) / 2;
+    const low = H < 480 && W > H, // a phone held sideways
+      card = low && e?.closest('#sheet') && $('sheet').querySelector('.big')?.getBoundingClientRect();
     if (e) {
       let r = e.getBoundingClientRect();
       const n = e.classList.contains('u') && e.querySelector('.ah')?.getBoundingClientRect();
@@ -5162,6 +5724,15 @@
           : t > H - B
             ? Math.max(8, t - h - 14)
             : Math.min(H - h - 8, B + 14);
+      // left of the card it talks about, not on top of it
+      if (card && card.left > 246) {
+        cBox.style.width = Math.min(w, card.left - 16) + 'px';
+        x = 8;
+        y = Math.max(8, Math.min(card.top, t - cBox.offsetHeight - 10));
+        cBox.style.left = x + 'px';
+        cBox.style.top = y + 'px';
+        return;
+      }
       // no room above or below: stand beside it, narrower if it has to be
       const side = Math.max(W - R, l) - 16;
       if (t < h + 16 && H - B < h + 16 && side >= 230) {
@@ -5173,11 +5744,21 @@
         x = W - R >= l ? R + 8 : l - w - 8;
         y = Math.max(8, Math.min(H - h - 8, (t + B) / 2 - h / 2));
       }
+    } else if (s.free) {
+      // the last thing said before you play alone, kept off the middle of the table: over your name on an upright phone, at the right edge on a wide screen
+      const q = $('hand').getBoundingClientRect();
+      y = Math.max(8, q.top - h - 2);
+      if (q.left > W / 2 || W > 900) x = W - w - 8;
+      if (low && q.left > W / 2) {
+        // a phone held sideways: over your own row, so their side stays in sight
+        x = Math.max(8, q.left - w - 8);
+        y = H - h - 8;
+      }
     } else y = s.watch ? H - h - Math.max(10, H * 0.03) : (H - h) / 2;
     cBox.style.left = x + 'px';
     cBox.style.top = y + 'px';
   }
-  setInterval(() => LES && cTick(), 90);
+  setInterval(() => LES && cTick(), TICK);
   // While a step waits for one tap, only that tap works. The menu button and the coach always do.
   addEventListener(
     'click',
@@ -5189,7 +5770,7 @@
         LES.menu = true;
         return;
       }
-      const e = s.do ? cAim(s)[0] : null;
+      const e = s.do ? cAim(s.do)[0] : null;
       if (e && e.contains(v.target)) return;
       if (s.do?.[0] === 'attack' && !s.do[2] && sel && v.target.closest('#bar .go')) return;
       v.stopPropagation();
@@ -5198,11 +5779,11 @@
     },
     true
   );
-  // The cards you draw in a lesson are fixed too, whatever shuffled the deck in between.
+  // The cards both sides draw in a lesson are fixed too, whatever shuffled the deck in between.
   function stack() {
     const l = LES?.L.draw[G.t],
-      d = me().deck;
-    if (l && !cStep()?.free)
+      d = G.p[G.cur].deck;
+    if (l)
       for (const id of l.slice().reverse()) {
         const i = d.lastIndexOf(id);
         if (i >= 0) d.splice(i, 1);
@@ -5232,27 +5813,32 @@
     }
     return ok();
   }
+  // Starts lesson i, counted from 0.
   async function teach(i) {
-    const c = STORY[i],
-      L = LESSONS[i];
+    const L = LESSONS[i];
     tale = i;
     taught = true;
+    lvl = 'easy';
     run++;
     pick = sel = null;
     log = [];
     note = '';
-    G = newGame('combo', c.d, 0, 4242);
+    G = newGame('combo', L.rival.d, L.cur, 4242);
     const [a, b] = G.p,
       rest = q => [...q.deck, ...q.hand];
-    a.deck = [...rest(a), ...(L.deck || [])];
-    b.deck = rest(b);
+    // the lesson brings every card it needs, so the starter decks can change
+    a.deck = [...(L.deck || []), ...rest(a)];
+    b.deck = [...rest(b), ...(L.fdeck || [])];
     a.hand = L.hand.slice();
     b.hand = L.fhand.slice();
+    a.rifts = (L.rifts || []).slice();
     [a.hp, a.nb, b.hp, b.nb] = L.hp;
-    Object.assign(b, {n: c.foe, face: c.face});
+    Object.assign(b, {n: L.rival.n, face: L.rival.face});
+    G.t = L.t;
+    L.field.forEach((f, p) => f.forEach(id => (put(G, p, id, null, {}).arr = false)));
     ph = 'main1';
     busy = true;
-    LES = {L, i: 0, run, lost: 0, half: false, menu: false};
+    LES = {L, n: i, i: 0, run, lost: 0, idle: 0, half: false, menu: false, alone: false, keep: null};
     open_();
     render();
     const r = run;
@@ -5260,10 +5846,60 @@
       `<div class="vs">${G.p.map((q, p) => `<img src="${BIG(skin(q.face, p))}" alt="">`).join('<b>vs</b>')}</div><h2>Lesson ${i + 1}</h2><p>You learn ${L.about}.</p>`,
       2100
     );
-    if (r === run) beginMine();
+    if (r === run) L.cur ? rival() : beginMine();
   }
+  /* ---- first-time tips: what the lessons leave out, in one line, the first time it happens in a real match ---- */
+  const TIPS = {
+    cover: [e => e.k === 'cover', 'A Guardian can take one hit each turn for a teammate.'],
+    chain: [e => e.k === 'trap' && e.link > 1, 'You can answer an answer. The last card goes off first.'],
+    back: [e => e.k === 'ss' && e.from === 'grave', 'Units can come back from the discard pile.'],
+    over: [e => e.k === 'hp' && e.why === 'Extra' && e.n, 'That hit was too big for one unit. The rest costs HP.'],
+    extra: [e => e.k === 'ss' && e.from === 'hand', 'Extra summons don’t use up the Normal Summon.'],
+    rite: [e => e.k === 'rite' && !e.p, 'White cards are Rites. Play as many as you like.']
+  };
+  const tipBox = document.createElement('div');
+  tipBox.id = 'tip';
+  tipBox.hidden = true;
+  tipBox.setAttribute('role', 'status');
+  tipBox.innerHTML = `<img src="art/READ_k.jpg" alt=""><p></p>`;
+  $('mid').prepend(tipBox);
+  let tipT = 0,
+    tipAt = 0;
+  function tipOff() {
+    clearTimeout(tipT);
+    tipBox.hidden = true;
+    $('mid').classList.remove('tipped');
+  }
+  // It sits in the strip between the two sides, where no card ever is. Each tip shows once, ever, and only one at a time.
+  async function tips(ev) {
+    const seen = store.get('tips', {}),
+      k = tipBox.hidden && G && G.win < 0 && Object.keys(TIPS).find(k => !seen[k] && ev.some(TIPS[k][0]));
+    if (!k) return;
+    seen[k] = 1;
+    store.set('tips', seen);
+    tipBox.querySelector('p').textContent = TIPS[k][1];
+    tipBox.hidden = false;
+    $('mid').classList.add('tipped');
+    tipAt = performance.now();
+    clearTimeout(tipT);
+    tipT = setTimeout(tipOff, 7000);
+    if (!calm)
+      tipBox.animate(
+        [
+          {opacity: 0, translate: '-12px 0'},
+          {opacity: 1, translate: '0 0'}
+        ],
+        {duration: 260, easing: 'ease-out'}
+      );
+    // on the rival's turn the match waits a moment, so there is time to read
+    if (G.cur) {
+      await wait(3600);
+      tipOff();
+    }
+  }
+  addEventListener('pointerdown', () => !tipBox.hidden && performance.now() - tipAt > 1200 && tipOff(), true);
   /* ---- crews on the menu, and the deck builder ---- */
-  const PRE = Object.keys(DECKS),
+  const PRE = Object.keys(DECKS).filter(k => !k.startsWith('s:')), // the six crews. s: is the story's: its rivals, and the deck you take on the road
     SIZE = 40, // the smallest deck. Bigger ones are fine
     RIFTS = 6,
     full = d => !!d && listLen(d) >= SIZE,
@@ -5271,7 +5907,7 @@
   let mineD = store.get('decks', []).filter(d => d && d.id && Array.isArray(d.list) && Array.isArray(d.rifts));
   const known = i => CARDS[i] && CARDS[i].c !== 'TK';
   function reg() {
-    for (const k in DECKS) if (!PRE.includes(k)) delete DECKS[k];
+    for (const k in DECKS) if (!PRE.includes(k) && !k.startsWith('s:')) delete DECKS[k];
     for (const d of mineD) {
       d.list = d.list.filter(i => known(i) && CARDS[i].c !== 'CE');
       d.rifts = d.rifts.filter(i => CARDS[i]?.c === 'CE').slice(0, RIFTS);
@@ -5281,10 +5917,9 @@
   }
   const pref = store.get('pref', {d: 'combo', o: 'any', l: 'easy'});
   function crews() {
-    const ks = Object.keys(DECKS),
+    const ks = Object.keys(DECKS).filter(k => !k.startsWith('s:')),
       ok = ks.filter(k => full(DECKS[k]));
     if (!ok.includes(pref.d)) pref.d = 'combo';
-    if (!ok.includes(pref.o)) pref.o = 'any';
     $('crews').innerHTML = ks
       .map(k => {
         const d = DECKS[k],
@@ -5296,9 +5931,22 @@
     $('crews')
       .querySelectorAll('[data-ed]')
       .forEach(b => (b.onclick = () => openBuild(b.dataset.ed)));
-    $('opp').innerHTML = '<option value="any">Surprise me</option>' + ok.map(k => `<option value="${k}">${esc(DECKS[k].n)}</option>`).join('');
-    $('opp').value = pref.o;
+    rivals();
     $('lvl').value = pref.l;
+  }
+  // Who you can play against: every full deck, and the story rivals you have beaten
+  function rivals() {
+    const o = (k, n) => `<option value="${k}">${esc(n)}</option>`,
+      met = STORY.filter((c, i) => !c.lesson && StoryRules.beaten(bag, i));
+    $('opp').innerHTML =
+      o('any', 'Surprise me') +
+      Object.keys(DECKS)
+        .filter(k => !k.startsWith('s:') && full(DECKS[k]))
+        .map(k => o(k, DECKS[k].n))
+        .join('') +
+      (met.length ? `<optgroup label="From the story">${met.map(c => o(c.d, c.foe)).join('')}</optgroup>` : '');
+    $('opp').value = pref.o;
+    if ($('opp').selectedIndex < 0) $('opp').value = pref.o = 'any';
   }
   $('setup').onchange = e => {
     if (e.target.name === 'crew') pref.d = e.target.value;
@@ -5376,12 +6024,14 @@
     ...Object.keys(LINEUP).map(a => ['#' + a, a])
   ];
   function openBuild(id) {
-    bd = mineD.find(d => d.id === id);
+    // the story deck takes only copies you own, and has no name to change
+    bd = id === 's:me' ? {story: true, n: 'Your story deck', ...StoryRules.deckOf(bag)} : mineD.find(d => d.id === id);
     if (!bd) return;
     bf = bd.list.length ? 'in' : 'all';
-    $('menu').hidden = true;
-    $('build').hidden = false;
+    screen('build');
     $('dn').value = bd.n;
+    $('dn').readOnly = !!bd.story;
+    $('bdel').hidden = !!bd.story;
     drawBuild(true);
   }
   const countOf = i => (CARDS[i].c === 'CE' ? bd.rifts : bd.list).filter(x => x === i).length;
@@ -5406,14 +6056,17 @@
         })
     );
     const y = $('blist').scrollTop,
-      show = POOL.filter(i => bf === 'all' || (bf === 'in' ? countOf(i) : bf[0] === '#' ? CARDS[i].t.includes(bf.slice(1)) : CARDS[i].c === bf));
+      most = i => (bd.story ? StoryRules.usable(bag, i) : 3),
+      show = POOL.filter(i => !bd.story || most(i)).filter(
+        i => bf === 'all' || (bf === 'in' ? countOf(i) : bf[0] === '#' ? CARDS[i].t.includes(bf.slice(1)) : CARDS[i].c === bf)
+      );
     const row = i => {
       const c = CARDS[i],
         k = countOf(i),
         ce = c.c === 'CE',
-        no = ce ? k || bd.rifts.length >= RIFTS : k >= 3,
+        no = ce ? k || bd.rifts.length >= RIFTS : k >= most(i),
         m = ce ? lacks(i, L) : '';
-      return `<div class="brow ${c.c}${k ? ' has' : ''}"><button class="bi" data-i="${i}">${small(i)}<span><b>${c.w}${c.v ? ` <em>${c.v}</em>` : ''}</b><small class="bk">${kindOf(c)}${c.r === 2 ? ' ★★' : ''}${c.a != null ? ` ${c.a}/${c.h}` : ''}</small>${c.t.length ? `<small class="ba">${c.t.join(' / ')}</small>` : ''}<small>${ce ? 'Costs ' + costOf(c.cost) + '. ' : ''}${c.x}${c.weak ? ` <b>Weak spot:</b> ${c.weak}` : ''}</small>${m && k ? `<small class="bw">Your deck needs ${m} to summon this.</small>` : ''}</span></button><div class="stp"><button data-a="${i}" aria-label="Add ${c.n}"${no ? ' disabled' : ''}>+</button><output>${k}</output><button data-r="${i}" aria-label="Remove ${c.n}"${k ? '' : ' disabled'}>−</button></div></div>`;
+      return `<div class="brow ${c.c}${k ? ' has' : ''}"><button class="bi" data-i="${i}">${small(i)}<span><b>${c.w}${c.v ? ` <em>${c.v}</em>` : ''}</b><small class="bk">${kindOf(c)}${c.r === 2 ? ' ★★' : ''}${c.a != null ? ` ${c.a}/${c.h}` : ''}</small>${c.t.length ? `<small class="ba">${c.t.join(' / ')}</small>` : ''}<small>${ce ? 'Costs ' + costOf(c.cost) + '. ' : ''}${c.x}${c.weak ? ` <b>Weak spot:</b> ${c.weak}` : ''}</small>${bd.story && !ce ? `<small class="own">You own ${StoryRules.copies(bag, i)}</small>` : ''}${m && k ? `<small class="bw">Your deck needs ${m} to summon this.</small>` : ''}</span></button><div class="stp"><button data-a="${i}" aria-label="Add ${c.n}"${no ? ' disabled' : ''}>+</button><output>${k}</output><button data-r="${i}" aria-label="Remove ${c.n}"${k ? '' : ' disabled'}>−</button></div></div>`;
     };
     $('blist').innerHTML =
       (bf[0] === '#' ? [bf.slice(1)] : [...Object.keys(LINEUP), ''])
@@ -5447,12 +6100,15 @@
             saveBuild();
           })
       );
-    $('bfill').disabled = n >= SIZE && bd.rifts.length >= RIFTS;
+    $('bfill').disabled = n >= SIZE && (bd.story || bd.rifts.length >= RIFTS);
   }
   const CARDS_C = new Set(['ST', 'GU', 'EN', 'UM', 'RI', 'CE']);
   function saveBuild(top) {
     play('tap');
-    reg();
+    if (bd.story) {
+      bag.deck = {list: bd.list.slice(), rifts: bd.rifts.slice()};
+      keep();
+    } else reg();
     drawBuild(top);
   }
   // Finish the deck: named characters the Rift cards ask for first, then cards that match the crews already in it.
@@ -5486,16 +6142,29 @@
     while (bd.rifts.length < RIFTS && fit.length) bd.rifts.push(fit.pop());
   }
   $('bfill').onclick = () => {
-    fillDeck();
+    if (bd.story) Object.assign(bd, StoryRules.deckOf({...bag, deck: {list: bd.list, rifts: bd.rifts}}));
+    else fillDeck();
     bf = 'in';
     saveBuild(true);
   };
   $('dn').oninput = () => {
+    if (bd.story) return;
     bd.n = $('dn').value.trim().slice(0, 22) || 'My deck';
     reg();
   };
-  $('bdone').onclick = () => {
+  $('bdone').onclick = async () => {
     play('tap');
+    if (bd?.story) {
+      if (bd.list.length < SIZE) {
+        const v = await sheet(
+          `<h2>${bd.list.length} of ${SIZE} cards</h2><p>A deck needs at least ${SIZE}. Your best other cards can fill it up.</p><div class="opts">${opt('y', 'Fill the rest for me', '', '', 'go')}${opt('', 'Keep building', '', '', 'sub')}</div>`
+        );
+        if (!v) return;
+        $('bfill').onclick();
+      }
+      bd = null;
+      return openDeck();
+    }
     if (bd && full(DECKS[bd.id])) {
       pref.d = bd.id;
       store.set('pref', pref);
@@ -5516,6 +6185,7 @@
     menu();
   };
   reg();
+  myDeck();
   crews();
   badge();
   menu();
@@ -5667,7 +6337,7 @@
       return bag;
     },
     set bag(v) {
-      bag = v;
+      bag = StoryRules.mend(v);
       badge();
     },
     ripPack,
