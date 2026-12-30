@@ -4792,6 +4792,7 @@
         about: 'how to defend: Guardians, Umbrals and Enchanters',
         hp: [400, 2, 200, 1],
         hand: ['KEEP_g', 'SORI_k', 'CROSS'],
+        deck: ['HOLL_g'], // his effect finds it. The starter deck doesn't have to hold it
         draw: {1: ['SMASH'], 3: ['PIKE_k', 'CONC'], 5: ['CHECK', 'PASS']},
         fhand: ['BROOD_b', 'GATE_b', 'CIND_b', 'PLAY'],
         want: ['PIKE_b'],
@@ -5243,7 +5244,7 @@
     G = newGame('combo', c.d, 0, 4242);
     const [a, b] = G.p,
       rest = q => [...q.deck, ...q.hand];
-    a.deck = rest(a);
+    a.deck = [...rest(a), ...(L.deck || [])];
     b.deck = rest(b);
     a.hand = L.hand.slice();
     b.hand = L.fhand.slice();

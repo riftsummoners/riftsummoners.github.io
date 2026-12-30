@@ -929,43 +929,43 @@ const DECKS = {
   combo: {
     n: 'Skylark',
     plan: 'Chain summons together, then swap your team for Rift cards.',
-    l: 'PIKE3 COUR3 SCOUT3 BROOD3 LANCE2 READ1 SORI2 CIND3 PASS2 STITCH2 ROOF2 RESO2 PIN2 CONC1 CROSS1 ASH1 SMASH1 CHECK1 AGAIN1 HOLL_g2 CIND_f1 HOLL_n1',
+    l: 'PIKE3 COUR3 SCOUT3 BROOD3 LANCE2 READ3 SORI2 CIND3 PASS3 STITCH2 ROOF2 RESO3 PIN1 CROSS1 ASH1 SMASH1 CIND_f2 AGAIN1 CHECK1',
     rifts: ['CHIM_k', 'MOON_k', 'GREAT_k', 'TRIO_k', 'BATH', 'RAPS']
   },
   umbral: {
     n: 'Nightglass',
     plan: 'Fill your discard pile, hide Umbrals and call the demon king.',
-    l: 'PIKE3 COUR3 SCOUT3 LANCE2 ARCH3 CIND3 NEED3 HOLL2 STEAL1 HALL2 WALLS2 SHARD2 CROSS2 ASH2 CONC1 SMASH2 CHECK1 AGAIN1 PASS2',
-    rifts: ['HARV_n', 'GLASS_n', 'THUN_n', 'FIVE_n', 'AIR', 'RAPS']
+    l: 'PIKE3 COUR3 SCOUT3 LANCE3 ARCH2 CIND3 NEED3 HOLL3 HALL3 WALLS3 SHARD2 STEAL2 CHECK1 SMASH2 CONC2 AGAIN1 ASH1',
+    rifts: ['HARV_n', 'GLASS_n', 'THUN_n', 'FIVE_n', 'RAPS', 'SKATE_h']
   },
   guard: {
     n: 'Tour Crew',
     plan: 'Hold the line, hit back from Guard and replace whoever falls.',
-    l: 'PIKE3 COUR3 SENT3 ARCH3 KEEP3 GATE2 CIND2 HOLL3 DOOR2 VEST1 CASES2 CROSS2 ASH1 CONC2 SMASH2 CHECK1 AGAIN1 PASS2 NEED_n2',
+    l: 'PIKE3 COUR3 SENT3 ARCH3 KEEP3 GATE2 CIND3 HOLL3 DOOR3 CASES3 VEST1 CHECK1 CROSS1 CONC1 ASH1 SMASH3 PASS2 AGAIN1',
     rifts: ['TITAN_g', 'PUPP_g', 'ARIA_g', 'CREW_g', 'AIR', 'RAPS']
   },
   swarm: {
     n: 'Front Row',
     plan: 'Fill the stage with fans and get everyone singing.',
-    l: 'PIKE3 COUR3 SCOUT2 BROOD3 CAPT3 LANCE2 CIND3 NEED1 TORCH3 CRY2 SHOW2 CHANT2 TOWEL1 CROSS1 ASH1 CONC1 SMASH2 CHECK1 AGAIN1 PASS2 NEED_n1',
+    l: 'PIKE3 COUR3 SCOUT3 BROOD3 CAPT3 LANCE2 CIND3 NEED3 TORCH3 CRY3 SHOW3 CHANT2 TOWEL1 CROSS1 ASH1 SMASH2 AGAIN1',
     rifts: ['SUN_f', 'ROAR_f', 'RIDE_f', 'FULL_f', 'RAPS', 'AIR']
   },
   baby: {
     n: 'Sleepover',
     plan: 'Put the big units to sleep, then sneak right past them.',
-    l: 'PIKE3 COUR3 BROOD3 GATE3 CIND3 HOLL2 NAP2 PLAY3 CRIB2 HANDS1 BOOST2 CROSS3 ASH2 SMASH2 AGAIN1 PASS2 CONC2 CHECK1',
-    rifts: ['ZOOM_b', 'WAIL_b', 'DREAM_b', 'PILE_b', 'AIR', 'BATH']
+    l: 'PIKE2 COUR3 BROOD3 GATE2 CIND3 HOLL2 NAP3 PLAY3 CRIB3 HANDS3 BOOST3 CROSS2 CHECK1 SMASH2 ASH2 CONC2 AGAIN1',
+    rifts: ['ZOOM_b', 'WAIL_b', 'DREAM_b', 'PILE_b', 'BATH', 'RAPS']
   },
   burn: {
     n: 'Night Shift',
     plan: 'Nobody here hits hard. Hide behind Burgers and Burn your rival down.',
-    l: 'PIKE3 COUR3 BROOD3 NEED2 LANCE2 CIND3 HOLL3 MEAL3 PEPPER1 DINER3 SAUCE2 HAT1 ASH1 SMASH1 CROSS1 CHECK1 AGAIN1 PASS1 CIND_n2 NEED_n2 HOLL_g1',
-    rifts: ['CHEF_h', 'SKATE_h', 'STACK_h', 'RUSH_h', 'BATH', 'AIR']
+    l: 'PIKE3 COUR3 BROOD3 NEED3 LANCE2 CIND3 HOLL3 MEAL3 PEPPER1 DINER3 SAUCE2 HAT1 CIND_f3 CIND_g1 PASS2 SMASH1 ASH2 AGAIN1',
+    rifts: ['CHEF_h', 'SKATE_h', 'STACK_h', 'RUSH_h', 'BATH', 'CREW_g']
   }
 };
 // A ready-made deck to copy in the deck builder: Skylark and Sleepover together, built to call the divine cards. In tests it wins about half its games against the six starter decks.
 const DIVINE = {
-  list: 'PIKE_k3 COUR_k3 SORI_k3 PIKE_b3 COUR_b2 BROOD_b3 GATE_b3 CIND_b3 HOLL_b3 PLAY2 PASS2 ROOF2 CROSS2 ASH1 CONC2 SMASH1 CHECK1 AGAIN1'
+  list: 'PIKE_k3 COUR_k3 SORI_k3 SCOUT_k2 PIKE_b2 COUR_b3 BROOD_b3 GATE_b3 CIND_b2 HOLL_b2 PLAY2 PASS3 ROOF2 STITCH2 CROSS1 ASH2 SMASH1 AGAIN1'
     .split(' ')
     .flatMap(w => Array(+w.slice(-1)).fill(w.slice(0, -1))),
   rifts: ['TRIO_k', 'CHIM_k', 'MOON_k', 'DIVS_k', 'DIVH_k', 'DIVB_k']
