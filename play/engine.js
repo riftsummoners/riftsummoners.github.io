@@ -1284,7 +1284,7 @@ function leave(s, u, to, battle) {
     s.p[u.eqo].grave.push(eq);
     if (to === 'die' && eq === 'TOWEL') by({id: eq, p: u.eqo, at: 'grave'}, () => token(s, u.eqo, 'WISP_f', 1));
   }
-  if (to === 'die' && on && FX[u.id]?.die)
+  if (to === 'die' && on && s.win < 0 && FX[u.id]?.die)
     by({id: u.id, p: u.own, uid: u.uid, at: 'grave'}, () => {
       emit({k: 'use', id: u.id, uid: u.uid, p: u.own, soft: 1, at: 'grave'});
       FX[u.id].die(s, u.own, u, battle);
@@ -1317,14 +1317,13 @@ function hurt(s, p, d, why) {
     q.bd = 1;
     broke = true;
   } // the last shield stops it
-  emit({k: 'hp', p, n: was - q.hp, broke, why, left: q.nb});
+  emit({k: 'hp', p, n: was - q.hp, broke, both: open && !q.nb, why, left: q.nb});
   if (!q.hp) s.win = 1 - p;
   else {
     if (open) emit({k: 'open', p});
     if (q.bd)
       by(null, () => {
-        draw(s, p);
-        draw(s, p);
+        for (let i = 0; i < 2 && q.deck.length; i++) draw(s, p); // the shield's own cards never run you out
       });
   }
   return true;
@@ -2168,9 +2167,10 @@ function battle(s, x, y) {
     x.atkd = false;
     emit({k: 'note', uid: x.uid, t: 'Attacks again'});
   }
+  const through = pierces(x) || (y.st < 2 && !isTk(y)); // before the attacker leaves, because its Equip leaves with it
   if (xd) leave(s, x, 'die', true);
   if (dead) {
-    if (pierces(x) || (y.st < 2 && !isTk(y))) hurt(s, d, ex, 'Extra');
+    if (through) hurt(s, d, ex, 'Extra');
     leave(s, y, 'die', true);
     if (!xd && live(x) && s.win < 0 && FX[x.id]?.kill) fire(x, () => FX[x.id].kill(s, a, x));
   }

@@ -494,8 +494,128 @@ window.cardfx = ({calm, rate}) => {
         }
       );
     },
+    /* a Rift Summon: every unit given up is one light. The lights fly onto a circle and close it together, then the ring folds into a slit.
+       from: where they stood, m: the middle and size of the big card and half the length of the slit, c: two colours, p: whose units */
+    rift: (from, m, [c, c2], p) => {
+      const n = from.length || 1,
+        R0 = Math.min(m.h * 0.48, innerWidth * 0.42),
+        w = Math.max(5, R0 * 0.065),
+        base = p ? 0 : Math.PI,
+        round = a => (Math.atan2(a.y - m.y, a.x - m.x) - base + TAU * 2) % TAU,
+        // each light takes the entry nearest to it, in order around the circle, so their paths don't cross
+        turn = (from.length ? from : [{x: m.x, y: p ? 0 : innerHeight}]).slice().sort((a, b) => round(a) - round(b)),
+        far = k =>
+          turn.reduce(
+            (s, a, i) =>
+              s + Math.hypot(...((q = base + (((i + k) % n) * TAU) / n) => [m.x + Math.cos(q) * R0 - a.x, m.y + Math.sin(q) * R0 - a.y])()),
+            0
+          ),
+        k0 = turn.map((_, k) => k).sort((a, b) => far(a) - far(b))[0],
+        list = turn.map((_, i) => turn[(i - k0 + n) % n]),
+        [T0, T1, T2, T] = [0.13, 0.36, 0.5, 0.64];
+      const ink = (path, k = 1) => {
+        A(0.9);
+        g.strokeStyle = '#0b0822';
+        g.lineWidth = w * 2.1 * k;
+        path();
+        A(1);
+        g.strokeStyle = c;
+        g.lineWidth = w * 1.4 * k;
+        path();
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = w * 0.55 * k;
+        path();
+      };
+      return go(
+        T + 0.16,
+        T,
+        (u, t) => {
+          g.lineCap = 'round';
+          if (t < T2) {
+            const o = cl((t - T1) / (T2 - T1));
+            if (o > 0)
+              ink(() =>
+                list.forEach((_, i) => {
+                  g.beginPath();
+                  g.arc(m.x, m.y, R0, base + (i * TAU) / n, base + ((i + o) * TAU) / n + 0.01);
+                  g.stroke();
+                })
+              );
+            list.forEach((a, i) => {
+              const th = base + (i * TAU) / n,
+                ex = m.x + Math.cos(th) * R0,
+                ey = m.y + Math.sin(th) * R0,
+                tx = -Math.sin(th),
+                ty = Math.cos(th),
+                h = card(a).h,
+                y0 = a.y - h * 0.15,
+                q = cl((t - T0) / (T1 - T0)),
+                at = z => {
+                  const k = 1 - z,
+                    f = [k * k * k, 3 * k * k * z, 3 * k * z * z, z * z * z];
+                  return [
+                    f[0] * a.x + f[1] * a.x + f[2] * (ex - tx * R0) + f[3] * ex,
+                    f[0] * y0 + f[1] * (y0 + (p ? 1 : -1) * h * 0.5) + f[2] * (ey - ty * R0) + f[3] * ey
+                  ];
+                };
+              // the unit itself lights up in the crew's colour
+              if (t < 0.3) add(() => glow(a.x, a.y - h * 0.12, h * 0.85, c, 0.85 * Math.sin(Math.PI * cl(t / 0.3))));
+              if (q <= 0) return;
+              const z1 = q ** 1.6,
+                z0 = Math.max(o, z1 - 0.45 * Math.min(1, z1 * 2));
+              for (const [col, k] of [
+                ['#0b0822', 2.1],
+                [c, 1.5],
+                ['#ffffff', 0.6]
+              ])
+                for (let s = 0; s < 14; s++) {
+                  const s0 = z0 + ((z1 - z0) * s) / 14,
+                    s1 = z0 + ((z1 - z0) * (s + 1)) / 14;
+                  if (s1 > s0) line([at(s0), at(s1)], w * 1.25 * k * ((s + 1) / 14), col, 1);
+                }
+              const hd = o > 0 ? [m.x + Math.cos(th + (TAU / n) * o) * R0, m.y + Math.sin(th + (TAU / n) * o) * R0] : at(z1);
+              add(() => glow(hd[0], hd[1], w * 5, c, 0.9));
+              A(1);
+              g.fillStyle = '#ffffff';
+              g.beginPath();
+              g.arc(hd[0], hd[1], w * 1.05, 0, TAU);
+              g.fill();
+            });
+          } else if (t < T) {
+            const v = (t - T2) / (T - T2),
+              rx = Math.max(1, R0 * (1 - inn(v))),
+              ry = R0 + (m.slit - R0) * inn(v);
+            add(() => glow(m.x, m.y, R0 * 1.5, c, 0.7 * v));
+            ink(() => {
+              g.beginPath();
+              g.ellipse(m.x, m.y, rx, ry, 0, 0, TAU);
+              g.stroke();
+            });
+          } else add(() => glow(m.x, m.y, R0 * 2.2, c, 0.8 * (1 - (t - T) / 0.16)));
+        },
+        () => burst(9, m.x, m.y, m.h * 2.3, i => ({k: 'glass', s: R(11, 6), c: i % 2 ? c : c2, l: R(0.6, 0.4), d: 2, vr: R(8, -8)}))
+      );
+    },
+    // the card from the Rift lands: one thick ring of ink runs out from under it
+    slam: (r, [c, c2]) => {
+      const {h} = card(r);
+      return go(
+        0.4,
+        0.05,
+        (u, t) => {
+          const v = out(cl((t - 0.03) / 0.37)),
+            q = h * (0.62 + 1.05 * v),
+            w = h * 0.17 * (1 - v);
+          add(() => glow(r.x, r.y, h * 1.3, c, 0.35 * (1 - v)));
+          ring(r.x, r.y, q, w * 1.7, '#0b0822', 0.8);
+          ring(r.x, r.y, q, w, c, 1);
+          ring(r.x, r.y, q, w * 0.4, '#ffffff', 1);
+        },
+        () => burst(9, r.x, r.y, 520, i => ({k: 'spark', s: R(5, 3), c: i % 3 ? c : c2, l: R(0.42, 0.25), d: 3}))
+      );
+    },
     // a player's shield breaks: a big pane of glass, one cut, two halves
-    crest: (r, s, c, ang) =>
+    crest: (r, s, c, ang, fall = 0.75) =>
       go(1, 0.12, (u, t, dt) => {
         const z = 1 + 0.35 * (1 - out(cl(t / 0.1))),
           v = cl((t - 0.17) / 0.75),
@@ -505,7 +625,7 @@ window.cardfx = ({calm, rate}) => {
           g.save();
           g.translate(
             r.x - Math.sin(ang) * m * s * 0.34 * out(v) + Math.cos(ang) * m * s * 0.16 * out(v),
-            r.y + Math.cos(ang) * m * s * 0.34 * out(v) + s * 0.75 * v * v
+            r.y + Math.cos(ang) * m * s * 0.34 * out(v) + s * fall * v * v
           );
           g.rotate(m * 0.42 * v);
           g.scale(z, z);

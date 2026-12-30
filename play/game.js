@@ -263,16 +263,15 @@
     e.innerHTML = g.length ? `<img src="${IMG(g[g.length - 1])}" alt="" draggable="false"><b>${g.length}</b>` : '<i>Discard</i>';
   }
 
-  function who(p, hp) {
+  function who(p, hp, nb = G.p[p].nb) {
     const q = G.p[p];
     hp = hp ?? q.hp;
-    const nb = q.nb,
-      segs = [0, ...LIMITS]
-        .map(
-          (lo, i) =>
-            `<i class="${i ? 'sh' : 'last'}${i > nb ? ' gone' : ''}"><b style="width:${Math.max(0, Math.min(100, ((hp - lo) / ((LIMITS[i] || 400) - lo)) * 100))}%"></b>${i === 2 ? cls('CE') : i ? ico('card') : ''}</i>`
-        )
-        .join('');
+    const segs = [0, ...LIMITS]
+      .map(
+        (lo, i) =>
+          `<i class="${i ? 'sh' : 'last'}${i > nb ? ' gone' : ''}"><b style="width:${Math.max(0, Math.min(100, ((hp - lo) / ((LIMITS[i] || 400) - lo)) * 100))}%"></b>${i === 2 ? cls('CE') : i ? ico('card') : ''}</i>`
+      )
+      .join('');
     return `<span class="av">${pic(q.face)}</span><div><div class="nm"><span>${esc(q.n)}</span><span>${p ? `${q.hand.length} in hand, ` : ''}${q.deck.length} in deck</span></div><div class="hp">${segs}</div></div><output aria-label="HP">${hp}</output>`;
   }
   function hintText() {
@@ -389,7 +388,7 @@
           s.className = 'pv';
           s.innerHTML = pv.unknown
             ? '?'
-            : `<b>${pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.wins ? '<i>You win</i>' : pv.shield ? '<i>Breaks a shield</i>' : pv.foe ? `<i>−${pv.foe} HP</i>` : ''}${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
+            : `<b>${pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.wins ? '<i>You win</i>' : pv.foe ? `<i>−${pv.foe} HP</i>${pv.shield ? '<i>Breaks a shield</i>' : ''}` : ''}${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
           e.append(s);
         }
         e.setAttribute(
@@ -512,7 +511,7 @@
         });
         if (legalTarget(G, null, find(sel))) {
           const v = preview(G, sel, null);
-          B(`Attack directly: ${v.wins ? 'you win' : v.shield ? 'break a shield' : v.foe}`, () => doAttack(find(sel), null), true);
+          B(`Attack directly: ${v.wins ? 'you win' : v.foe + (v.shield ? ', breaks a shield' : '')}`, () => doAttack(find(sel), null), true);
         }
       } else
         B('Stop attacking', () => {
@@ -899,7 +898,9 @@
       pile = (o.from === 'grave' || o.from === 'theirs') && !ghost,
       g = ghost || spawn(d.id, from, deck, d.p);
     ghost = null;
+    if (o.big && !calm) return crash(e, g, q, o.big);
     dim(false);
+    title('');
     if (pile) {
       play('fxraise');
       FX.raise(boxOf(from));
@@ -931,10 +932,9 @@
       play('fxpop');
       FX.pop(boxOf(q));
     } else play('slam');
-    rings(q, c, o.big ? 3 : 1, o.big ? 1.1 : 0.6);
-    sparks(q, c, o.big ? 26 : 12, o.big ? 170 : 90);
-    if (o.big) shake(zone, 8);
-    else shake(e, 3);
+    rings(q, c, 1, 0.6);
+    sparks(q, c, 12, 90);
+    shake(e, 3);
     await wait(calm ? 0 : o.quick ? 60 : 190);
     d.up = false;
     state(e);
@@ -970,74 +970,218 @@
     await wait(calm ? 0 : 140);
   }
   const CRACK = 'M50 -6L44 14L56 27L42 42L58 55L45 70L55 84L49 106';
+  /* A Rift Summon: the units given up turn into light, the lights close into a ring, the ring folds into a crack,
+     and the card bursts out of it. summon() then slams it into its place. A tap skips all of it.
+     Crew bosses do the lights and then their own entrance. */
+  const riftPal = (id, p) => STAR[id]?.pal || HOUSE[id.includes('_') ? id.slice(-1) : house[p]];
+  const riftH = m => Math.max(innerHeight * 1.02, m.w * 2.2);
+  // half the width of the crack at each height, on the right and on the left
+  const RIP = [
+    [0, 0, 0],
+    [9, 9, 5],
+    [14, 6, 12],
+    [23, 22, 10],
+    [29, 17, 27],
+    [40, 42, 22],
+    [46, 35, 45],
+    [54, 49, 37],
+    [61, 32, 47],
+    [70, 37, 21],
+    [77, 14, 26],
+    [86, 18, 7],
+    [92, 5, 10],
+    [100, 0, 0]
+  ];
+  function rip(m, [c, c2]) {
+    const k = document.createElement('div'),
+      edge = z => [
+        ...RIP.map(([y, r]) => `${50 + Math.max(0, r - z)},${y}`),
+        ...RIP.slice()
+          .reverse()
+          .map(([y, , l]) => `${50 - Math.max(0, l - z)},${y}`)
+      ];
+    k.className = 'crk';
+    k.style.cssText = `left:${m.x}px;top:${m.y}px;width:${m.w * 1.75}px;height:${riftH(m)}px`;
+    k.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${[
+      [-1.5, '#0b0822'],
+      [0, c2],
+      [2.2, c],
+      [5.5, '#fff'],
+      [7.5, '#1c0d42']
+    ]
+      .map(([z, f]) => `<polygon points="${edge(z).join(' ')}" fill="${f}"/>`)
+      .join('')}</svg>`;
+    fx.append(k);
+    return k;
+  }
+  // Watches for a tap anywhere but the buttons.
+  function skipper() {
+    let go;
+    const s = {on: false, tap: new Promise(z => (go = z))},
+      f = x => {
+        if (x.target.closest?.('#bar,#coach,#top')) return;
+        s.on = true;
+        go();
+      };
+    addEventListener('pointerdown', f, true);
+    s.nap = ms => Promise.race([wait(ms), s.tap]);
+    s.end = () => removeEventListener('pointerdown', f, true);
+    return s;
+  }
   async function riftShow(e) {
-    const boss = STAR[e.id] && stars && !fast;
-    if (!boss) setTimeout(() => play('rift'), calm ? 0 : 330);
-    dim(true);
-    const m = mid(),
-      ms = (e.mats || []).map(i => E[i]).filter(Boolean);
-    if (!boss) title(e.p ? 'Your rival Rift Summons' : 'Rift Summon');
-    if (!calm)
-      await Promise.all(
-        ms.map(async x => {
-          const r = rect(x);
-          x.style.zIndex = 30;
-          await done(x.animate([{filter: 'brightness(1)'}, {filter: 'brightness(3)'}], {duration: 200}));
-          await done(
-            x.animate(
-              [
-                {translate: '0 0', scale: 1, opacity: 1, filter: 'brightness(3)'},
-                {translate: `${m.x - r.x}px ${m.y - r.y}px`, scale: 0.1, opacity: 0.6, filter: 'brightness(4)'}
-              ],
-              {duration: 340, easing: 'ease-in', fill: 'forwards'}
-            )
-          );
-        })
-      );
-    ms.forEach(x => {
-      x.style.opacity = 0;
-      x.gone = true;
-    });
-    if (boss && (await entrance(e.id, e.p))) {
+    const r = run,
+      boss = !!STAR[e.id] && stars && !fast,
+      pal = riftPal(e.id, e.p),
+      m = mid(),
+      out = {pal, boss, skip: false, k: null},
+      ms = (e.mats || []).map(i => E[i]).filter(Boolean),
+      from = ms.map(x => boxOf(rect(x)));
+    const vanish = () =>
+      ms.forEach(x => {
+        x.style.opacity = 0;
+        x.gone = true;
+      });
+    const card = () => {
       const g = (ghost = spawn(e.id, m, false, e.p));
       g.classList.add('prl');
-      await wait(420);
-      return;
+      g.style.setProperty('--c', pal[0]);
+      return g;
+    };
+    const im = new Image();
+    im.src = boss ? `art/star/${big(e.id, e.p)}.webp` : BIG(skin(e.id, e.p));
+    const ready = Promise.race([im.decode().catch(() => {}), wait(1500)]);
+    dim(true);
+    if (!boss) title(e.p ? 'Your rival Rift Summons' : 'Rift Summon');
+    if (calm) {
+      vanish();
+      if (boss && (await entrance(e.id, e.p))) return (r === run && card(), out);
+      play('rift', 0.7);
+      cheer(e.p, 0.8, 'cheer');
+      card();
+      await wait(480);
+      return out;
     }
-    if (boss) play('rift');
-    const k = document.createElement('div');
-    k.className = 'crk';
-    k.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${CRACK}" class="a"/><path d="${CRACK}" class="b"/></svg>`;
-    fx.append(k);
-    if (!calm)
-      await done(
-        k.animate(
+    const sk = skipper();
+    try {
+      play('fxup', 0.55, 0.8);
+      play('rift', boss ? 0.4 : 0.8);
+      ms.forEach(x => {
+        x.style.zIndex = 30;
+        x.animate(
           [
-            {transform: 'scaleX(.05)', opacity: 0},
-            {transform: 'scaleX(1)', opacity: 1},
-            {transform: 'scaleX(3.4)', opacity: 1}
+            {translate: '0 0', scale: 1, opacity: 1, filter: 'brightness(1)', easing: 'cubic-bezier(.2,.8,.4,1)'},
+            {translate: '0 -12%', scale: 1.1, opacity: 1, filter: 'brightness(4)', offset: 0.55, easing: 'ease-in'},
+            {translate: '0 -22%', scale: 0.15, opacity: 0, filter: 'brightness(6)'}
           ],
-          {duration: 430, easing: 'ease-in'}
-        )
-      );
-    shake($('board'), 9);
-    sparks(m, '#fff', 34, 260);
-    sparks(m, '#e9d2ff', 24, 200);
-    rings(m, '#fff', 3, 1.5);
-    const g = (ghost = spawn(e.id, m, false, e.p));
-    g.classList.add('prl');
-    cheer(e.p, 0.8, 'cheer');
-    if (!calm)
-      g.animate(
+          {duration: 270, fill: 'forwards'}
+        );
+      });
+      await Promise.race([Promise.all([FX.rift(from, {...m, h: m.w * 1.4, slit: riftH(m) / 2}, pal, e.p), ready]), sk.tap]);
+      vanish();
+      if (r !== run) return out;
+      if (!sk.on && boss) {
+        flash(pal[0], 0.5, 300);
+        if (await entrance(e.id, e.p)) {
+          if (r !== run) return out;
+          card();
+          await sk.nap(300);
+          return out;
+        }
+        if (r !== run) return out;
+        out.boss = false;
+      }
+      const g = card();
+      if (sk.on) {
+        FX.clear();
+        out.skip = true;
+        out.boss = false;
+        return out;
+      }
+      const k = (out.k = rip(m, pal));
+      fx.append(g);
+      k.animate(
         [
-          {opacity: 0, filter: 'brightness(5)'},
-          {opacity: 1, filter: 'brightness(1)'}
+          {transform: 'translate(-50%,-50%) scale(.05,1)', easing: 'cubic-bezier(.1,.8,.3,1)'},
+          {transform: 'translate(-50%,-50%) scale(1.12,1.04)', offset: 0.3, easing: 'ease-out'},
+          {transform: 'translate(-50%,-50%) scale(1)'}
         ],
-        {duration: 420}
+        {duration: 420, fill: 'both'}
       );
-    done(k.animate([{opacity: 1}, {opacity: 0}], {duration: 380})).then(() => k.remove());
-    await wait(1250);
+      g.querySelector('.flip').animate(
+        [
+          {scale: 0.3, rotate: '-9deg', filter: 'brightness(6)', easing: 'cubic-bezier(.1,.7,.3,1)'},
+          {scale: 1.14, rotate: '2deg', filter: 'brightness(1.7)', offset: 0.5, easing: 'ease-in-out'},
+          {scale: 1, rotate: '0deg', filter: 'brightness(1)'}
+        ],
+        {duration: 300}
+      );
+      shake($('board'), 7);
+      await sk.nap(370);
+      out.skip = sk.on;
+      return out;
+    } finally {
+      sk.end();
+    }
+  }
+  // The crack snaps shut behind the card.
+  function mend(k) {
+    k?.animate([{transform: 'translate(-50%,-50%) scale(1)'}, {transform: 'translate(-50%,-50%) scale(0,1.06)'}], {
+      duration: 170,
+      easing: 'cubic-bezier(.5,0,.9,.6)',
+      fill: 'both'
+    }).finished.then(
+      () => k.remove(),
+      () => k.remove()
+    );
+  }
+  // The card from the Rift hits the table: everything holds still, the table gives way and its neighbours are knocked aside.
+  async function crash(e, g, q, R) {
+    const m = mid(),
+      d = blowOf(m, q);
     title('');
+    mend(R.k);
+    if (!R.skip) await fly(g, {x: m.x - d.x * 16, y: m.y - d.y * 16, w: m.w * 1.09}, 110, 1, 'cubic-bezier(.3,0,.4,1)', -3);
+    await fly(g, q, 150, 1, 'cubic-bezier(.6,0,1,.55)');
+    // card and lights are there at once, with the blow
+    for (const x of [e, $('shade')]) x.style.transition = 'none';
+    dim(false);
+    e.style.opacity = '';
+    void e.offsetWidth;
+    for (const x of [e, $('shade')]) x.style.transition = '';
+    g.remove();
+    FX.slam(boxOf(q), R.pal);
+    thud(2, 0.9);
+    if (!R.boss) cheer(e.d.p, 0.8, 'cheer');
+    e.querySelector('.flip').animate(
+      [
+        {scale: 1.1, filter: 'brightness(2.6) saturate(.3)'},
+        {scale: 0.95, filter: 'brightness(1.6)', offset: 0.45},
+        {scale: 1, filter: 'none'}
+      ],
+      {duration: 260}
+    );
+    await wait(70);
+    push(zone, d, 11);
+    for (const u of pos.flat()) {
+      const x = u !== null && u !== e.d.uid && E[u];
+      if (!x) continue;
+      const w = rect(x),
+        b = blowOf(q, w),
+        n = Math.max(3, 15 * (1 - b.l / (q.h * 4)));
+      x.animate(
+        [
+          {translate: '0 0', easing: 'cubic-bezier(.1,.8,.3,1)'},
+          {translate: `${b.x * n}px ${b.y * n}px`, offset: 0.3, easing: 'ease-in-out'},
+          {translate: '0 0'}
+        ],
+        {duration: 280}
+      );
+    }
+    e.d.up = false;
+    state(e);
+    if (e.d.st) await wait(200);
+    lock(e);
+    await wait(120);
   }
   async function banner(html, ms) {
     const b = $('ban');
@@ -1435,9 +1579,8 @@
           `${whoN(e.p, 'summon', 'summons')} ${n} from ${{hand: e.p ? 'their hand' : 'your hand', deck: e.p ? 'their deck' : 'your deck', grave: e.p ? 'their discard pile' : 'your discard pile', theirs: e.p ? 'your discard pile' : 'the rival’s discard pile'}[ss]}`
         );
       } else if (e.k === 'rift') {
-        rift = true;
         say(`${whoN(e.p, 'Rift Summon', 'Rift Summons')} ${n}`);
-        await riftShow(e);
+        rift = await riftShow(e);
       } else if (e.k === 'enter') {
         const u = find(e.uid),
           d = u
@@ -1496,7 +1639,7 @@
                     : cameFrom(e.p, e.id);
           await summon(y, at0 && tk ? {x: at0.x, y: at0.y, w: 26} : at0, {quick: tk, big: rift, ms: e.p ? 460 : 340, from});
           ss = '';
-          rift = false;
+          rift = null;
         }
       } else if (e.k === 'turn') {
         await turnTo(x, e.st);
@@ -1893,6 +2036,7 @@
           play('fxburn');
           await FX.burn(srcAt(e) || mid(), hpAt(e.p), e.n);
         } else if (e.why === 'Extra') {
+          if (calm) await wait(400);
           // the card is already broken, so the blow can be seen going on to its owner
           if (!calm && ev[i - 1]?.k === 'hit') await wait(90);
           blow?.tag?.getAnimations().forEach(a => (a.playbackRate *= 3));
@@ -1911,7 +2055,7 @@
           play('shatter');
           hush(0.3, 1.4);
         } else if (!hot && e.why !== 'Extra') play('hurt', 0.45, [1, 0.9, 0.8][k]);
-        P.innerHTML = who(e.p, hp[e.p]) + (e.p ? '' : $('rift')?.outerHTML || '');
+        P.innerHTML = who(e.p, hp[e.p], e.left) + (e.p ? '' : $('rift')?.outerHTML || '');
         drain(P, was, hp[e.p]);
         if (hot) shake(P, 8);
         else push(P, d, [7, 12, 18][k]);
@@ -1927,19 +2071,21 @@
           at = by(e.broke ? s * 0.55 : e.p ? m * 0.7 : m * 0.55);
         floatAt(at, '−' + e.n, null, m);
         if (e.broke) {
-          FX.crest(at, s, '#ffcf3f', d.cut);
+          FX.crest(at, s, '#ffcf3f', d.cut, e.p ? 0.34 : -0.75); // your halves fly up, away from your HP
           shake($('board'), 10);
           rings(b, '#ffd25e', 1, 1.5);
           flash(e.p ? HOUSE[house[0]][0] : '#ff4f6a', 0.26, 420);
           bitsFrom(BIT[house[1 - e.p]], HOUSE[house[1 - e.p]], 18, {x: b.x, y: b.y, v: 560, life: 1.7});
           cheer(1 - e.p, 1, 'roar');
           call(
-            e.left ? `${e.p ? 'Rival’s' : 'Your'} first shield breaks` : `${e.p ? 'Rival’s' : 'Your'} last shield breaks: draw 2`,
+            e.left
+              ? `${e.p ? 'Rival’s' : 'Your'} first shield breaks`
+              : `${e.both ? 'Both shields break.' : `${e.p ? 'Rival’s' : 'Your'} last shield breaks.`} ${e.p ? 'They' : 'You'} draw 2`,
             e.p ? col.gold : col.bad
           );
         }
         say(hot ? `${e.src ? CARDS[e.src.id].n + ': ' : ''}Burn ${e.n} to ${e.p ? 'your rival' : 'you'}` : `${whoN(e.p, 'lose', 'loses')} ${e.n} HP`);
-        await wait(e.broke ? 820 : 460);
+        await wait(e.broke ? (e.left ? 820 : 1150) : 460);
       } else if (e.k === 'open') {
         play('open');
         hush(0.2, 1.6);
@@ -3085,7 +3231,7 @@
         y = i.y && find(i.y);
       if (!x) return a.text;
       const v = preview(G, x.uid, y?.uid || null);
-      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? `, enough to destroy it${v.wins ? ' and win' : v.shield ? ' and break a shield' : v.foe ? `. ${v.foe} extra damage goes through` : ''}` : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.`;
+      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? `, enough to destroy it${v.wins ? ' and win' : v.foe ? `. ${v.foe} extra damage goes through${v.shield ? ' and breaks a shield' : ''}` : ''}` : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.`;
     };
     if (a.kind === 'trap' || a.kind === 'cover') {
       const t = a.kind === 'trap';
@@ -3498,14 +3644,14 @@
 
   const RULES = `<h2>How to play</h2><div class="rules">
 <div><h3>Goal</h3><p>Take your rival’s 400 HP. Two shields stand in the way.</p></div>
-<div><h3>Shields</h3><p>Your <b>first shield</b> breaks at 320 HP and opens your Rift. It doesn’t stop the attacks. Your <b>last shield</b> breaks at 80 HP. It stops the hit, you draw 2 cards, and you can’t lose any more HP that turn. After that nothing protects you.</p></div>
+<div><h3>Shields</h3><p>Your <b>first shield</b> breaks at 320 HP and opens your Rift. It doesn’t stop the attacks. Your <b>last shield</b> breaks at 80 HP. It stops the hit, you draw 2 cards, and you can’t lose any more HP that turn. From the next turn on, nothing protects you.</p></div>
 <div><h3>Your turn</h3><p>Draw 2 cards. Play cards, battle, then play more cards. Each turn you get one Normal Summon and can set up to two Umbrals. Two-star units cost one of your units. Extra summons, the ones that come from card effects, have no limit. You can also play as many Rites as you like, even several copies of the same one, unless a card says “Once per turn”. Summon effects and “when destroyed” effects work once per turn per card name. Damage stays on a unit until it leaves the field. If you can’t draw, you lose.</p></div>
 <div><h3>The board</h3><p>The front row is your <b>unit zone</b>, with five spaces. The row behind it is your <b>Rite zone</b>, also with five. Hidden Umbrals and Continuous Rites live there. Nothing in the Rite zone can be attacked.</p></div>
 <div><h3>Positions</h3><div>${posIcon(0)}<p><b>Strike, standing straight.</b> Attacks at full power but can’t block direct attacks.</p></div><div>${posIcon(1)}<p><b>Balance, diagonal.</b> Attacks at half power and blocks direct attacks.</p></div><div>${posIcon(2)}<p><b>Guard, sideways.</b> Can’t attack. It blocks direct attacks, takes half damage and hits back with its full ATK, even if it’s destroyed. It’s the only position that hits back.</p></div><p>A unit’s type decides its position: <b>Strikers</b> stand in Strike, <b>Enchanters</b> and tokens in Balance, <b>Guardians</b> and Umbrals in Guard. You pick a position for a <b>Rift card</b> when you summon it, and it keeps that one. Only card effects can switch a unit, and it goes back at the end of the turn unless the card says otherwise. Halved numbers round up to the next 10.</p></div>
 <div><h3>Attacking</h3><p>When you destroy a unit, the <b>extra damage</b> hits your rival’s HP: 100 ATK against 40 HP costs them 60. Units in Guard and tokens soak it all up. Your own HP is safe when you attack, though a unit in Guard can destroy your attacker when it hits back. You can also attack your rival directly or Burn them. You can attack directly if none of their units is in Balance or Guard. Some units can sneak past blockers.</p></div>
 <div><h3>The order things happen</h3><p>A unit always lands and locks into place first. Then your rival can answer with a hidden Umbral. Only after that does the unit’s own effect go off. A card finishes everything it says before the next effect starts, so units it brought out wait their turn.</p></div>
 <div><h3>Chains</h3><p>An answer can be answered. When an Umbral triggers, the other player may answer it with <b>News Anchor Eunbi</b>, and that answer can be answered too. When nobody adds another card, the chain goes off from the last card back to the first. So if your rival stops your attack and you Silence that card, your attack goes through. You need to have set yours on an earlier turn.</p></div>
-<div><h3>Four words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit, and then nothing more hurts them that turn. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p></div>
+<div><h3>Four words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p></div>
 <div><h3>What effects look like</h3><p><b class="k1">Burn</b>: a fireball to the HP bar. <b class="k2">Damage to a unit</b>: a blade of light. <b class="k3">Destroy</b>: two red cuts. <b class="k4">Silence</b>: a sound wave goes flat. <b class="k5">Sleep</b>: a moon and Zs. <b class="k6">Draw</b>: a card slides over. <b class="k7">Add from the deck</b>: the deck fans out. <b class="k3">Discard</b>: the card is torn. <b class="k8">From the discard pile</b>: green spirits lift it. <b class="k6">Back to the hand</b>: a gust of wind. <b class="k7">More ATK</b>: golden arrows. <b class="k9">Take control</b>: pink strings. <b class="k5">Attack stopped</b>: a round shield.</p></div>
 <div><h3>Black cards: units</h3><p><b>Strikers</b> in Strike can attack again after they destroy a unit, once per turn. <b>Enchanters</b> in Balance can give a teammate 40 ATK instead of attacking. <b>Guardians</b> in Guard can each take one hit per turn for a teammate, and Burns on you are halved.</p></div>
 <div><h3>White cards: Rites</h3><p>There are four kinds. A <b>Normal Rite</b> is used once. A <b>Continuous Rite</b> stays in your Rite zone, and copies of the same one add up. An <b>Equip Rite</b> attaches to a unit, one per unit. A <b>Stage Rite</b> stays on the field. Each player can have one Stage out, and playing a new one replaces your own.</p></div>
@@ -4621,7 +4767,7 @@
             at: () => $('p1'),
             next: 1
           },
-          {who: 'CHIM_k', say: 'Stop attacking.', say2: 'Now end your turn.', do: ['end']},
+          {who: 'CHIM_k', say: 'That’s all for this turn. End your turn.', do: ['end']},
           {who: 'COUR_k', say: 'Let’s see who they bring out next.', watch: 'turn'},
           {
             who: 'COUR_k',
@@ -4778,8 +4924,8 @@
           {who: 'TITAN_g', say: 'My turn. Stand up straight.', watch: 'turn'},
           {
             who: 'TITAN_g',
-            say: 'I broke your first shield. Don’t be sad about it. Look what it did.',
-            at: () => $('p0').querySelector('.hp') || $('p0'),
+            say: 'I broke your first shield, and the hit still went through. Don’t be sad about it. Look what else it did.',
+            at: () => $('p0'),
             next: 1
           },
           {who: 'TITAN_g', say: 'Your Rift is open. From now on you can Rift Summon once per turn.', at: () => $('rift'), next: 1},
@@ -5331,7 +5477,7 @@
       const i = POOL[Math.floor(Math.random() * POOL.length)],
         c = CARDS[i];
       if (c.c === 'CE' || cnt(i) >= 3) continue;
-      if ((c.c === 'UM' && cls_('UM') >= 12) || (c.c === 'RI' && cls_('RI') >= 24) || (c.r === 2 && L.filter(x => CARDS[x].r === 2).length >= 6))
+      if ((c.c === 'UM' && cls_('UM') >= 7) || (c.c === 'RI' && cls_('RI') >= 17) || (c.r === 2 && L.filter(x => CARDS[x].r === 2).length >= 4))
         continue;
       if (Math.random() < (c.c === 'RI' ? 0.5 : 0.04 + (1.6 * (tags[tagOf(i)] || 0)) / (L.length + bd.rifts.length + 1))) add(i);
     }

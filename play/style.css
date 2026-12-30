@@ -1666,7 +1666,7 @@ fieldset {
   object-fit: contain;
 }
 .gh.prl {
-  filter: drop-shadow(0 0 22px #e9d2ff);
+  filter: drop-shadow(0 0 22px var(--c, #e9d2ff));
 }
 .gh.no {
   filter: grayscale(1) brightness(0.6);
@@ -1692,11 +1692,7 @@ fieldset {
 }
 .crk {
   position: absolute;
-  left: 50%;
-  top: -4%;
-  width: min(46vw, 240px);
-  height: 108%;
-  margin-left: max(-23vw, -120px);
+  transform: translate(-50%, -50%);
 }
 .crk svg,
 .bigcrk {
