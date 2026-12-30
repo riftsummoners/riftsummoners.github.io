@@ -1,11 +1,11 @@
 /* The rules of a run: demons, fighters, attacks, moves. No drawing here, so it can also be run thousands of times to balance it. */
+if (typeof require !== 'undefined') require('./saveshow.js');
 (root => {
   // Six maps seen from above, on a 720 x 405 field. A road starts at the Rift and ends at the stage. Corners are rounded off below. Every map has one Rift and one road.
-  // len: how long the road counts as, for timing. water: the river, wide: its width. spots: where fighters stand. prop: the thing a player can tap.
+  // spots: places from before fighters could stand anywhere, now only ideas for a good place. prop: the thing a player can tap.
   // The painted pictures (art/map-1 to map-6) are made from these same numbers, so a new road needs a new picture.
   const MAPS = [
     {
-      'len': 1300,
       'roads': [
         [
           [0.0, 65.8],
@@ -119,7 +119,6 @@
       'at': [272, 116]
     },
     {
-      'len': 1300,
       'roads': [
         [
           [0.0, 88.3],
@@ -253,7 +252,6 @@
       'at': [556, 146]
     },
     {
-      'len': 1300,
       'roads': [
         [
           [0.0, 201.2],
@@ -359,7 +357,6 @@
       'at': [142, 272]
     },
     {
-      'len': 1300,
       'roads': [
         [
           [61.7, 0.0],
@@ -494,7 +491,6 @@
       'at': [224, 184]
     },
     {
-      'len': 1300,
       'roads': [
         [
           [720.0, 85.4],
@@ -615,7 +611,6 @@
       'at': [474, 192]
     },
     {
-      'len': 1300,
       'roads': [
         [
           [720.0, 82.7],
@@ -784,17 +779,17 @@
       for (let i = 1; i < L.length; i++) C.push(C[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]));
       return C;
     });
+    m.len = m.cum[0][m.cum[0].length - 1];
     m.rift = m.rifts[0];
     m.goal = m.roads[0][m.roads[0].length - 1];
   }
   let MAP = MAPS[0],
     LEN = MAP.len;
   const setMap = i => {
-      MAP = MAPS[Math.min(MAPS.length - 1, Math.max(0, i))];
-      LEN = MAP.len;
-      return MAP;
-    },
-    mapOf = w => Math.min(MAPS.length - 1, Math.max(0, Math.floor((w - 1) / 10)));
+    MAP = MAPS[Math.min(MAPS.length - 1, Math.max(0, i))];
+    LEN = MAP.len;
+    return MAP;
+  };
   const at = (d, lane = 0) => {
     d = Math.max(0, Math.min(LEN, d));
     const j = lane % MAP.lines.length,
@@ -810,92 +805,321 @@
     const k = (d - CUM[a]) / (CUM[b] - CUM[a] || 1);
     return [LINE[a][0] + (LINE[b][0] - LINE[a][0]) * k, LINE[a][1] + (LINE[b][1] - LINE[a][1]) * k];
   };
-  const scaleAt = y => 0.52;
+  const scaleAt = y => 0.655; // how big a figure is drawn. A fighter stands about 54 high, a small demon is about 40 wide
   const FLAT = 1.12,
     dist = (ax, ay, bx, by) => Math.hypot(ax - bx, (ay - by) * FLAT);
-  const CREW = 6;
+  const CREW = 6; // the names a save keeps at the front of the shop
 
-  // Every number that decides the balance is in this block.
+  // The waves, the same in every show and on every map: [kind, how many, room from middle to middle, seconds of pause before them].
+  // A kind that is new comes early and in small numbers, and a hard wave is followed by an easier one. docs/designs/tower/BALANCE.md says what each wave is for.
+  const WAVES = [
+    [],
+    [['shade', 12, 60]],
+    [['shade', 20, 46]],
+    [
+      ['imp', 6, 70],
+      ['shade', 16, 44]
+    ],
+    [
+      ['red', 10, 54],
+      ['shade', 12, 42]
+    ],
+    [
+      ['imp', 12, 56],
+      ['red', 16, 44]
+    ],
+    [
+      ['kite', 8, 72],
+      ['shade', 26, 40]
+    ],
+    [
+      ['red', 20, 40],
+      ['brute', 2, 90, 2]
+    ],
+    [
+      ['shade', 26, 36],
+      ['red', 30, 36]
+    ],
+    [
+      ['gold', 16, 40],
+      ['kite', 10, 52, 0],
+      ['red', 22, 40]
+    ],
+    [
+      ['muyeol', 1, 0],
+      ['imp', 14, 45, 3],
+      ['red', 18, 40, 2]
+    ],
+    [
+      ['brolly', 8, 52],
+      ['red', 30, 40]
+    ],
+    [
+      ['sneak', 8, 56],
+      ['gold', 26, 40]
+    ],
+    [
+      ['gold', 16, 40],
+      ['imp', 60, 38, 0.5]
+    ],
+    [
+      ['ember', 9, 50],
+      ['gold', 24, 40]
+    ],
+    [
+      ['bell', 4, 72],
+      ['brute', 13, 60],
+      ['red', 24, 40]
+    ],
+    [
+      ['mole', 18, 42],
+      ['kite', 24, 46, 0],
+      ['gold', 36, 40]
+    ],
+    [
+      ['scalper', 1, 60],
+      ['ember', 18, 44],
+      ['brolly', 16, 42]
+    ],
+    [
+      ['frost', 16, 44],
+      ['sneak', 22, 40],
+      ['imp', 40, 38]
+    ],
+    [
+      ['gold', 44, 36],
+      ['lantern', 5, 52],
+      ['ember', 18, 44]
+    ],
+    [
+      ['muyeol', 1, 0],
+      ['brute', 12, 60, 4],
+      ['gold', 24, 40]
+    ],
+    [
+      ['bus', 1, 0],
+      ['shade', 40, 40, 3]
+    ],
+    [
+      ['frost', 30, 44],
+      ['hyper', 5, 58],
+      ['ember', 28, 44]
+    ],
+    [
+      ['kite', 56, 46],
+      ['mole', 30, 42, 0],
+      ['gold', 36, 40, 0.5],
+      ['scalper', 2, 60]
+    ],
+    [
+      ['brute', 26, 60],
+      ['ember', 28, 44, 0],
+      ['lantern', 7, 46]
+    ],
+    [
+      ['doll', 16, 44],
+      ['frost', 32, 44]
+    ],
+    [
+      ['bus', 3, 150],
+      ['sneak', 40, 40, 0],
+      ['ember', 24, 44],
+      ['gold', 30, 40]
+    ],
+    [
+      ['bell', 30, 48],
+      ['frost', 26, 44, 0],
+      ['brolly', 20, 42],
+      ['imp', 50, 38]
+    ],
+    [
+      ['ember', 40, 44],
+      ['hyper', 6, 52],
+      ['frost', 34, 44]
+    ],
+    [
+      ['bus', 5, 125],
+      ['brute', 24, 60, 0],
+      ['ember', 24, 44, 0],
+      ['gold', 36, 40]
+    ],
+    [
+      ['muyeol', 1, 0],
+      ['bus', 2, 140, 5],
+      ['ember', 30, 44],
+      ['gold', 30, 40]
+    ]
+  ];
+
+  // Every number that decides the balance is in this block, except the waves above.
   const B = {
-    voices: 30,
-    pack: {shade: 3, imp: 3, red: 3, gold: 3, kite: 3, ember: 2, frost: 2, sneak: 2, mole: 2, brolly: 2},
-    packHp: 1.42,
-    gapPack: 10.5,
-    hype: 18,
-    field: 1.15, // these maps are bigger, so everyone reaches a little further
+    goal: 30, // the wave that wins the show
+    voices: 40,
+    hype: 120,
+    rest: 1.2, // seconds between a clear road and the next wave
+    full: 24, // the most fighters at once
+    // the six maps, easy to hard. v: how fast demons walk. Health of: low: masks, imps and kites, mid: the ones that take more than a few hits (Ember, Frost, Stagehand and so on),
+    // big: brutes, bells, buses and Gwi-Ma. low grows about as much as a player's training until then, so one good hit still pops a White Mask. souls: how many can be lost
+    maps: [
+      {v: 1.55, low: 1, mid: 0.92, big: 0.92, souls: 40},
+      {v: 1.9, low: 1.15, mid: 1.5, big: 1.45, souls: 40},
+      {v: 1.85, low: 1.4, mid: 2.5, big: 2.5, souls: 36},
+      {v: 2.2, low: 1.55, mid: 3.6, big: 4.1, souls: 36},
+      {v: 2.05, low: 1.75, mid: 4.9, big: 6.2, souls: 32},
+      {v: 2.4, low: 1.95, mid: 5.9, big: 7.3, souls: 30}
+    ],
+    // how hard a show is, picked by the player: Rehearsal, Live show, Sold out. The second one is the map as it stands above. hp: health of everything that takes more than a few hits
+    // (never of the White Masks: one good hit pops them on every difficulty), v: how fast demons walk, souls: how many can be lost, pay: echoes
+    tiers: [
+      {hp: 0.9, v: 0.95, souls: 1.5, pay: 0.7},
+      {hp: 1, v: 1, souls: 1, pay: 1},
+      {hp: 1.12, v: 1.05, souls: 0.65, pay: 1.5}
+    ],
+    // the second chance after a lost show: back to the start of that wave with at least this share of the souls, and this much more hype for each wave number
+    again: {souls: 0.5, hype: 10},
+    // where a fighter may stand. road: from the middle of the road, near: from another fighter, to the side and up or down, so nobody stands inside somebody else, cat: the tiger is this much wider, sign: in front of the thing to tap a head would cover its word, head: a road this far above the feet would be hidden, edge: left, top, right, bottom
+    place: {road: 27, near: [38, 38], cat: 1.35, head: 60, headW: 15, stage: 50, prop: 30, sign: 62, edge: [18, 56, 702, 380]},
+    // the line. near: closer than this to the one ahead and a demon walks no faster than that one. wide: the same for the wide kinds, half of it counts on each side. push: closer than this and it is slower (slow), but never slower than least. It is also the room a pushed line keeps
+    line: {near: 37, slow: 0.6, least: 0.3, push: 31, wide: {brute: 56, bell: 42, bus: 84, muyeol: 60}},
+    // demons are only hurried when something has held them up for far too long: this many times their normal walk
+    stall: {walks: 2.6, extra: 18, by: 22},
+    // prices in hype. A step costs the base price times this. treeCost: one number for each branch and step that is dearer or cheaper than that
+    price: {
+      sori: 50,
+      hana: 55,
+      bom: 60,
+      roan: 75,
+      tiger: 80,
+      taeon: 80,
+      niko: 90,
+      jun: 75,
+      geon: 85,
+      yul: 90,
+      siwan: 100,
+      biseul: 100
+    },
+    copies: [1, 1.5, 2.25],
+    back: 0.7,
+    steps: [0.8, 1.4, 4, 11, 32],
+    // steps and final forms count from this price: the dear fighters pay less than their full price here, or nobody would ever see their last steps
+    base: id => 50 + (B.price[id] - 50) * 0.5,
+    treeCost: {},
+    stepCost: (id, kind, p, n) => B.base(id) * B.steps[n] * (B.treeCost[kind]?.[p]?.[n] ?? 1),
+    finalCost: 24,
+    treeOpen: [0, 0, 0, 0, 8], // training a step needs
+    finalStep: 3, // a final form can be bought from this step on
+    // money: a pop pays the pay of its kind times payAt, a cleared wave pays the bonus
+    payAt: w => (w <= 20 ? 1 : w <= 30 ? 0.65 : w <= 40 ? 0.5 : w <= 60 ? 0.25 : 0.1),
+    bonus: w => 10 + w,
+    // after the goal: health and speed grow a little every wave
+    late: {hp: 1.055, more: 0.0012, v: 0.008, maxV: 1.6},
+    bossHp: w => (w <= 10 ? 390 : w <= 20 ? 2000 : 4500 + 5500 * (w / 10 - 3)),
+    // what Gwi-Ma takes when he reaches the stage. From wave 30 on he does not leave: he comes out of the Rift again with the health he has left, until he is beaten or no soul is left
+    bossSouls: w => (w <= 10 ? 10 : w <= 20 ? 20 : 15),
+    bossStays: 30,
     // the crowd: how much of a fan section one cleared wave lights up, what a stolen soul costs, and what the full Honmoon does
-    crowd: {wave: 0.62, lost: 0.5, group: 0.3, big: 0.06, boss: 1, t: 8, power: 7, touch: 0.55, back: 170, fast: 1.4, souls: 6, lead: 0.85, run: 0.5},
+    crowd: {
+      wave: 0.42,
+      lost: 0.25,
+      group: 0.15,
+      big: 0.03,
+      boss: 0.5,
+      t: 7,
+      power: 2.5,
+      touch: 0.4,
+      back: 170,
+      fast: 1.3,
+      souls: 5,
+      // the fans on the road, in seconds: until they set off, the run from the stage to the Rift, the cheer up there,
+      // how long before the hit a demon freezes with fright, and how long they lie on top of Gwi-Ma
+      lead: 0.35,
+      run: 2,
+      end: 1,
+      fear: 0.7,
+      pile: 0.6
+    },
     // the group attack: seconds to recharge, seconds before the first one, and how hard the last cut hits
-    group: {cd: 34, first: 9, hx: 7.5, sj: 5, need: 3},
-    hp: w => 14 * Math.pow(1.317, Math.min(w, 30) - 1) * Math.pow(1.255, Math.max(0, w - 30)) * (1 + w * 0.05),
-    count: w => Math.min(19, 5 + Math.floor(w * 0.55)),
-    gap: 11.5,
-    bossHp: w => (w < 11 ? 9.5 : 15 - Math.min(4, w / 10)),
-    pay: w => 1.7 * Math.pow(1.105, w - 1),
-    cost: l => Math.round(9 * Math.pow(1.29, l - 1)),
-    lvl: l => Math.pow(1.19, l - 1),
-    maxLvl: 60,
-    form: [0, 1, 1.9, 3.6, 6],
-    train: t => Math.pow(1.075, t),
+    group: {cd: 75, first: 12, hx: 2.2, sj: 2.1, need: 3},
+    prop: {cd: 80, first: 25, power: 2},
+    // long-term progress: options and a little strength
+    form: [0, 1, 1.15, 1.3, 1.3],
+    train: t => 1 + 0.01 * t,
     trainCost: t => Math.round(14 * Math.pow(1.17, t)),
-    echoes: w => Math.round(5 * Math.pow(w, 1.5)),
+    // echoes for a show: waves cleared, and which map (0 to 5)
+    echoes: (w, map = 0) => Math.round(2.9 * (w > 30 ? 900 + 40 * (w - 30) : w * w) * (1 + 0.4 * map)),
+    // picks after a show: one for each of these waves that was cleared. A show takes four times as long as it used to, so one pick would be too few
+    picks: w => [8, 16, 24, 30].filter(n => w >= n).length,
+    // old saves count waves across all maps, ten to a map. This turns a new show into the same count, for the best wave and the records
+    rank: (w, map = 0) => (w ? w + 10 * map : 0),
     idle: best => (best ? 8 + best * 7 : 0),
     idleCap: 8,
-    // drops: what jumps out when it is beaten. noBurn / noIce: cannot be set on fire / frozen, and hates the other one.
+    // hp and v never change before the goal. pay: hype. souls: what it takes when it gets through. drops: what jumps out when it is beaten.
+    // noBurn / noIce: cannot be set on fire / frozen, and hates the other one. armor: this much bounces off every hit.
     kinds: {
-      shade: {hp: 0.8, v: 40, pay: 0.8},
-      red: {hp: 0.75, v: 47, pay: 0.7, drops: ['shade']},
-      gold: {hp: 0.9, v: 43, pay: 0.9, drops: ['red', 'red']},
-      ember: {hp: 1.5, v: 44, pay: 1.3, noBurn: 1, drops: ['red']},
-      frost: {hp: 1.7, v: 38, pay: 1.3, noIce: 1, drops: ['shade', 'shade']},
-      imp: {hp: 0.5, v: 74, pay: 0.6},
-      brute: {hp: 3.1, v: 26, pay: 2.4, size: 1.15, tough: 1, drops: ['imp', 'imp']},
-      lantern: {hp: 1.5, v: 36, pay: 1.5, heal: 1, drops: ['shade']},
-      kite: {hp: 0.75, v: 60, pay: 1, fly: 1},
-      sneak: {hp: 0.9, v: 50, pay: 1.2, hide: 1},
-      bell: {hp: 1.7, v: 29, pay: 2, armor: 0.05, tough: 1, size: 1.1},
-      brolly: {hp: 0.9, v: 39, pay: 1.3, guard: 10},
-      mole: {hp: 1.1, v: 41, pay: 1.3, dig: 1},
-      hyper: {hp: 1.4, v: 41, pay: 1.6, haste: 1},
-      scalper: {hp: 1.5, v: 74, pay: 2.6, thief: 1},
-      doll: {hp: 1.5, v: 37, pay: 1.6, mend: 0.06},
-      bus: {hp: 15, v: 17, pay: 13, size: 2, tough: 1, big: 1, drops: ['red', 'gold', 'imp', 'imp', 'brolly', 'gold', 'red', 'brute']},
-      muyeol: {hp: 1, v: 21, pay: 26, size: 1.5, boss: 1, tough: 1}
+      shade: {hp: 10, v: 42, pay: 1, souls: 1, size: 0.9},
+      red: {hp: 10, v: 48, pay: 1, souls: 2, size: 0.9, drops: ['shade']},
+      gold: {hp: 30, v: 53, pay: 1, souls: 3, size: 0.9, drops: ['red']},
+      ember: {hp: 260, v: 50, pay: 3, souls: 4, size: 0.92, noBurn: 1, drops: ['gold']},
+      frost: {hp: 290, v: 48, pay: 3, souls: 4, size: 0.92, noIce: 1, drops: ['gold']},
+      imp: {hp: 10, v: 80, pay: 1, souls: 1, size: 0.94},
+      brute: {hp: 170, v: 34, pay: 5, souls: 6, size: 1.05, tough: 1, drops: ['imp', 'imp']},
+      lantern: {hp: 210, v: 45, pay: 3, souls: 3, size: 0.94, heal: 1, drops: ['shade']},
+      kite: {hp: 30, v: 58, pay: 2, souls: 1, size: 0.92, fly: 1},
+      sneak: {hp: 80, v: 48, pay: 2, souls: 2, hide: 1},
+      bell: {hp: 230, v: 35, pay: 6, souls: 5, armor: 8, tough: 1, size: 1.1},
+      brolly: {hp: 80, v: 45, pay: 3, souls: 2, size: 0.9, guard: 6},
+      mole: {hp: 100, v: 46, pay: 2, souls: 2, size: 0.88, dig: 1},
+      hyper: {hp: 260, v: 47, pay: 4, souls: 2, size: 0.94, haste: 1},
+      scalper: {hp: 160, v: 64, pay: 5, souls: 0, size: 0.94, thief: 1},
+      doll: {hp: 430, v: 46, pay: 5, souls: 3, mend: 0.06},
+      bus: {hp: 1700, v: 26, pay: 30, souls: 15, size: 2, tough: 1, big: 1, drops: ['red', 'gold', 'imp', 'imp', 'brolly', 'gold', 'red', 'brute']},
+      muyeol: {hp: 1, v: 27, pay: 60, souls: 40, size: 1.5, boss: 1, tough: 1}
     },
-    // when each demon first shows up, and how common it is after that
-    horde: [
-      ['shade', 1, 6],
-      ['imp', 2, 3],
-      ['red', 3, 4],
-      ['brute', 4, 1.3],
-      ['kite', 5, 1.7],
-      ['lantern', 6, 1],
-      ['gold', 7, 3],
-      ['brolly', 8, 1.4],
-      ['scalper', 9, 0.6],
-      ['sneak', 11, 1.5],
-      ['mole', 12, 1.5],
-      ['bell', 13, 1.3],
-      ['hyper', 14, 0.8],
-      ['ember', 16, 1.6],
-      ['frost', 17, 1.6],
-      ['doll', 18, 1.4]
-    ],
-    // attack by evolution 1, 2, 3. "do" is the kind of attack, the rest are its numbers.
+    steal: [0.15, 60], // a scalper takes this share of the hype, and never more than this
+    // How each fighter attacks. "do" is the kind of attack, the rest are its numbers. max: the most demons one hit can reach. Three numbers in a row: no step 2 yet, step 2, step 3 and up.
     attacks: {
-      blade: {dmg: 8.1, cd: 1, range: 112, do: 'blade', n: [1, 2, 3], hits: [3, 4, 7], reach: 150, w: [17, 20, 27], spread: 0.3},
-      ring: {dmg: 5.6, cd: 0.95, range: 104, do: 'ring', n: [1, 1, 2], reach: [112, 136, 146], w: [16, 22, 24]},
-      drum: {dmg: 3.0, cd: 1.9, range: [86, 98, 112], do: 'drum', beats: [2, 2, 3], sticks: [5, 7, 9]},
-      flame: {dmg: 7, cd: 2.3, range: 128, do: 'lob', n: 1, r: [27, 34, 42], pool: [2.6, 3.4, 4.2], fx: {burn: 1.5}},
-      thorn: {dmg: 6.5, cd: 2.5, range: 126, do: 'thorn', n: 1, r: [18, 22, 27], life: [16, 19, 24], hits: [8, 12, 20]},
-      charge: {dmg: 14.6, cd: 3.2, range: 122, do: 'run', len: [130, 175, 235], w: [20, 24, 30], v: 300, fx: [{push: 14}, {push: 20}, {push: 30}]},
-      frost: {dmg: 8.2, cd: 1.9, range: 114, do: 'missile', n: [1, 1, 2], r: [22, 28, 34], v: 210, fx: [{ice: 0.8}, {ice: 1.1}, {ice: 1.5}]},
-      words: {dmg: 7.0, cd: 0.48, range: 900, do: 'missile', n: [1, 1, 2], r: 0, v: 460},
-      slam: {dmg: 10.4, cd: 2.1, range: [74, 86, 98], do: 'slam', fx: [{stun: 0.5}, {stun: 0.75}, {stun: 1.05}]},
-      bolt: {dmg: 15.4, cd: 1.55, range: 118, do: 'bolt', jumps: [3, 5, 8]},
+      blade: {dmg: 10, cd: 1.3, range: 126, do: 'blade', n: [1, 2, 3], hits: [3, 3, 4], reach: 168, w: [19, 20, 25], spread: 0.28},
+      ring: {dmg: 11, cd: 1.7, range: 106, do: 'ring', n: [1, 1, 2], reach: [118, 132, 142], w: [18, 22, 24], max: [4, 5, 7]},
+      drum: {dmg: 6, cd: 2.2, range: [88, 94, 102], do: 'drum', beats: [2, 2, 3], sticks: [3, 4, 6], max: [4, 5, 8]},
+      flame: {dmg: 10, cd: 2.8, range: 132, do: 'lob', n: 1, r: [28, 33, 40], pool: [2.6, 3.2, 4], max: [3, 5, 8], fx: {burn: 1.5}},
+      thorn: {dmg: 10, cd: 4.4, range: 130, do: 'thorn', n: 1, r: [19, 22, 26], life: [18, 20, 24], hits: [6, 8, 13]},
+      charge: {
+        dmg: 16,
+        cd: 2.7,
+        range: 126,
+        do: 'run',
+        len: [150, 185, 235],
+        w: [21, 24, 29],
+        v: 300,
+        max: [6, 8, 12],
+        fx: [{push: 14}, {push: 18}, {push: 24}]
+      },
+      frost: {
+        dmg: 10,
+        cd: 1.6,
+        range: 118,
+        do: 'missile',
+        n: [1, 1, 2],
+        r: [27, 31, 36],
+        v: 220,
+        max: [4, 6, 9],
+        fx: [{ice: 0.9}, {ice: 1.1}, {ice: 1.4}]
+      },
+      words: {dmg: 10, cd: 1.1, range: 212, do: 'missile', n: [1, 1, 2], r: 0, v: 460},
+      slam: {dmg: 20, cd: 2.4, range: [76, 82, 90], do: 'slam', max: [5, 7, 10], fx: [{stun: 0.45}, {stun: 0.6}, {stun: 0.8}]},
+      bolt: {dmg: 14, cd: 1.6, range: 126, do: 'bolt', jumps: [4, 5, 7]},
       // sinks into the ground and comes up under a demon, claws first
-      pounce: {dmg: 13, cd: 1.55, range: 134, do: 'pounce', n: [1, 1, 2], r: [27, 33, 38], fx: [{stun: 0.2}, {stun: 0.25}, {stun: 0.3}], pay: 0.1},
-      burst: {dmg: 11, cd: 1.7, range: 116, do: 'lob', n: [1, 1, 3], r: [26, 32, 38], cheer: [0.1, 0.17, 0.27], near: 108}
+      pounce: {
+        dmg: 15,
+        cd: 1.7,
+        range: 150,
+        do: 'pounce',
+        n: [1, 1, 2],
+        r: [29, 33, 37],
+        max: [4, 5, 7],
+        fx: [{stun: 0.2}, {stun: 0.25}, {stun: 0.3}]
+      },
+      burst: {dmg: 10, cd: 2.3, range: 122, do: 'lob', n: [1, 1, 2], r: [28, 31, 36], max: [4, 6, 9], cheer: [0.14, 0.17, 0.22], near: 108}
     },
     // the final form of each attack: demon burns and curses, robot freezes and fires fast, god hits big areas
     finals: {
@@ -915,9 +1139,9 @@
         god: {do: 'drum', beats: 5, sticks: 14, range: 140, cd: 2.2, fx: {stun: 0.25}}
       },
       flame: {
-        demon: {do: 'lob', n: 3, r: 46, pool: 5.5, fx: {burn: 4}},
+        demon: {do: 'lob', n: 3, r: 46, pool: 3, fx: {burn: 4}},
         robot: {do: 'beam', T: 1.2, w: 30, len: 170, cd: 2, mul: 0.85, fx: {burn: 2.5}},
-        god: {do: 'run', len: 420, w: 34, v: 330, cd: 2.9, mul: 2.1, pool: 2.5, fx: {burn: 3}}
+        god: {do: 'run', len: 420, w: 34, v: 330, cd: 2.9, mul: 2.1, pool: 1.4, fx: {burn: 3}}
       },
       thorn: {
         demon: {do: 'thorn', n: 3, r: 28, life: 14, hits: 22, fx: {curse: 5, burn: 2}},
@@ -925,7 +1149,7 @@
         god: {do: 'sky', n: 5, r: 34, cd: 2.2, mul: 1.5, pick: 'first', fx: {stun: 0.5}}
       },
       charge: {
-        demon: {do: 'run', len: 330, w: 32, v: 330, mul: 1.5, pool: 3, fx: {burn: 4, push: 18}},
+        demon: {do: 'run', len: 330, w: 32, v: 330, mul: 1.5, pool: 1.4, fx: {burn: 4, push: 18}},
         robot: {do: 'slam', range: 118, cd: 2, mul: 1.1, fx: {ice: 1, push: 16}},
         god: {do: 'sky', n: 2, r: 64, cd: 2.6, mul: 1.6, pick: 'strong', fx: {stun: 1, push: 14}}
       },
@@ -940,7 +1164,7 @@
         god: {do: 'bolt', jumps: 10, cd: 0.8, mul: 1.5, fx: {stun: 0.15}}
       },
       slam: {
-        demon: {do: 'run', len: 260, w: 36, v: 280, both: 1, mul: 1.35, pool: 3.5, fx: {burn: 4, stun: 0.5}},
+        demon: {do: 'run', len: 260, w: 36, v: 280, both: 1, mul: 1.35, pool: 1.4, fx: {burn: 4, stun: 0.5}},
         robot: {do: 'slam', range: 126, cd: 1.8, mul: 1.2, fx: {ice: 1.3}},
         god: {do: 'sky', n: 1, r: 78, cd: 2.2, mul: 2.6, pick: 'strong', fx: {stun: 1.4}}
       },
@@ -950,50 +1174,53 @@
         god: {do: 'sky', n: 5, r: 34, cd: 1.7, mul: 1.5, pick: 'strong', fx: {shock: 3}}
       },
       pounce: {
-        demon: {do: 'pounce', n: 3, r: 42, fx: {burn: 3.5}, pay: 0.1},
-        robot: {do: 'pounce', n: 2, r: 48, cd: 1.3, fx: {ice: 0.9}, pay: 0.1},
-        god: {do: 'pounce', n: 1, r: 86, cd: 2.4, mul: 2.2, fx: {stun: 1.1}, pay: 0.1}
+        demon: {do: 'pounce', n: 3, r: 42, fx: {burn: 3.5}},
+        robot: {do: 'pounce', n: 2, r: 48, cd: 1.3, fx: {ice: 0.9}},
+        god: {do: 'pounce', n: 1, r: 86, cd: 2.4, mul: 2.2, fx: {stun: 1.1}}
       },
       burst: {
         demon: {do: 'lob', n: 4, r: 38, fx: {curse: 6}},
         robot: {do: 'missile', n: 8, r: 26, v: 240, cd: 1.9, mul: 0.95},
-        god: {do: 'sky', n: 3, r: 46, cd: 2.2, mul: 1.5, pick: 'strong', pay: 1}
+        god: {do: 'sky', n: 3, r: 46, cd: 2.2, mul: 1.5, pick: 'strong'}
       }
     },
     // evens the finals out against each other: demon, robot, god
     tune: {
-      blade: [0.42, 0.75, 1.22],
-      ring: [0.87, 0.87, 1.61],
-      drum: [1.51, 5.24, 0.68],
-      flame: [0.46, 2.01, 0.55],
-      thorn: [0.41, 1.41, 1.01],
-      charge: [0.27, 0.5, 0.64],
-      frost: [1.03, 0.66, 0.39],
-      words: [0.66, 0.65, 1.1],
-      slam: [0.24, 0.69, 0.85],
-      bolt: [0.33, 0.73, 0.45],
-      burst: [0.5, 0.59, 0.7],
-      pounce: [0.62, 0.8, 0.85]
+      blade: [1.52, 1.69, 2.46],
+      ring: [1.75, 0.717, 1.88],
+      drum: [1.83, 14.6, 1.17],
+      flame: [1.6, 9.33, 1],
+      thorn: [0.252, 1.12, 1.21],
+      charge: [0.787, 1.68, 2.9],
+      frost: [2.17, 4.59, 0.51],
+      words: [0.632, 0.269, 0.629],
+      slam: [0.579, 1.5, 2.97],
+      bolt: [0.881, 1.72, 0.757],
+      burst: [0.97, 0.722, 1.05],
+      pounce: [1.56, 2.09, 2.41]
     },
-    cheer4: 0.43,
+    finalMore: [0.85, 0.85, 0.85, 0.85, 1.1, 1.7], // how strong a final form is with steps up to 3, 4 and 5 in a branch
+    finalMax: 12, // the most demons one hit of a final form can reach
+    pathUp: 1.3, // what a final form does to the tricks and moves of a fighter
+    cheer4: 0.26,
     statusDps: 0.34,
-    super: {demon: 6, robot: 7, god: 7},
+    super: {demon: 5, robot: 6, god: 6},
     // the upgrade tree of every attack style: three branches of five. One branch can go to the end, a second one to step 2. The words are in cast.js.
     tree: {
       blade: [
         [{cd: 0.87}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
         [{gust: 3}, {w: 1.3, reach: 1.25}, {gust: 2, gustP: 44}, {lift: 1}, {gust: 1, n: 2}],
-        [{hits: 2}, {spill: 1}, {again: 4}, {pierce: 1, dmg: 1.25}, {again: 2}]
+        [{hits: 2}, {spill: 1}, {pierce: 1, dmg: 1.25}, {again: 3}, {again: 1}]
       ],
       ring: [
         [{w: 1.25}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
-        [{dizzy: 0.5}, {tug: 7}, {dizzyT: 2}, {dizzyHurt: 1}, {dizzySpread: 1, dizzy: 0.7}],
+        [{dizzy: 0.4}, {tug: 7}, {dizzyT: 2}, {dizzyHurt: 1}, {dizzySpread: 1, dizzy: 0.6}],
         [{range: 1.15, reach: 1.2}, {hang: 1}, {n: 1}, {cd: 0.74}, {n: 2, pierce: 1}]
       ],
       drum: [
         [{cd: 0.87}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
         [{dance: 4}, {range: 1.2}, {dance: 3, danceT: 1.5}, {danceHurt: 1}, {dance: 2}],
-        [{dmg: 1.25}, {reverb: 1}, {beats: 1, sticks: 4}, {hush: 4}, {reverb: 3, reverbP: 16}]
+        [{dmg: 1.25}, {reverb: 1, see: 1}, {beats: 1, sticks: 4}, {hush: 4}, {reverb: 3, reverbP: 16}]
       ],
       flame: [
         [{fx: {burn: 1.5}}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
@@ -1016,7 +1243,7 @@
         [{cd: 0.87}, {n: 1}, {fx: {chill: 3}}, {slowHurt: 1}, {n: 3}]
       ],
       words: [
-        [{splash: 20}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
+        [{splash: 28}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
         [{mark: 2}, {bounty: 1}, {see: 1, dmg: 1.1}, {beef: 1}, {cancel: 1}],
         [{cd: 0.87}, {punch: 5}, {cd: 0.77}, {pierce: 1}, {n: 1, punch: 3}]
       ],
@@ -1033,47 +1260,96 @@
       pounce: [
         [{cd: 0.87}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
         [{range: 1.2}, {again: 3}, {fx: {stun: 0.45}}, {r: 1.35, dmg: 1.1}, {again: 1, againD: 0.8}],
-        [{bird: 5.5}, {mark: 1}, {see: 1, dmg: 1.15}, {birdX: 2, mark: 2}, {cancel: 1}]
+        [{bird: 5}, {mark: 1}, {radar: 1, dmg: 1.15}, {birdX: 3, mark: 2}, {cancel: 1}]
       ],
       burst: [
         [{r: 1.2}, {move: 1}, {dmg: 1.35}, {move: 2}, {move: 3}],
-        [{pay: 0.3}, {bribe: 0.06}, {bribe: 0.1}, {royal: 1.2}, {bribe: 0.16, bribeBoom: 1}],
-        [{cheer: 0.1}, {work: 1}, {mini: 1}, {cheerR: 1.5, cheer: 0.1}, {award: 9}]
+        [{royal: 12}, {bribe: 0.06}, {bribe: 0.1}, {royal: 130}, {bribe: 0.16, bribeBoom: 1}],
+        [{cheer: 0.08}, {work: 1}, {mini: 1}, {cheerR: 1.5, cheer: 0.1}, {award: 9}]
       ]
     },
-    treeCost: [25, 85, 290, 1000, 3400],
-    treeOpen: [0, 0, 3, 8, 15],
-    step: [1.06, 1.1, 1.22, 1.36, 1.6], // price in hype, training needed, and how much stronger every step makes a fighter
-    even: {
-      blade: [1, 0.85, 1.35],
-      ring: [1.15, 1, 0.9],
-      drum: [1.2, 0.9, 0.92],
-      flame: [1.1, 0.5, 0.65],
-      thorn: [1.07, 0.72, 0.95],
-      charge: [1.1, 0.88, 0.78],
-      frost: [1.5, 1.35, 1.15],
-      words: [1, 2.2, 0.97],
-      slam: [1.15, 1.15, 0.75],
-      bolt: [0.88, 1.25, 1.2],
-      burst: [0.85, 0.8, 1],
-      pounce: [1, 1, 1]
+    // how much harder a fighter hits after 1, 2, 3, 4 and 5 steps in a branch, on top of what the step itself does. Measured with "balance-tower.cjs lab".
+    up: {
+      blade: [
+        [1.1, 1.15, 1.52, 3.32, 11],
+        [1.1, 1.15, 1.72, 4.36, 10.5],
+        [1.1, 1.15, 1.5, 3.4, 8.53]
+      ],
+      ring: [
+        [1.1, 1.25, 1.93, 4.21, 25.5],
+        [1.1, 1.25, 2.08, 8.03, 39],
+        [1.1, 1.25, 1.93, 4.69, 14.1]
+      ],
+      drum: [
+        [1.1, 1.2, 1.86, 3.21, 12],
+        [1.1, 1.2, 2.01, 3.84, 16],
+        [1.1, 1.2, 1.86, 3.21, 9.2]
+      ],
+      flame: [
+        [1.1, 1.25, 1.86, 4.29, 14.5],
+        [1.1, 1.25, 1.75, 3.24, 3.98],
+        [1.1, 1.25, 1.71, 5.57, 18.9]
+      ],
+      thorn: [
+        [1.1, 1.25, 1.4, 4.4, 7.05],
+        [1, 1, 0.88, 1.8, 4.57],
+        [1.1, 1.25, 1.85, 3.51, 11]
+      ],
+      charge: [
+        [1.1, 1.25, 1.75, 4.11, 17],
+        [1.1, 1.25, 1.75, 2.78, 24.8],
+        [1.1, 1.25, 1.75, 4.24, 10.8]
+      ],
+      frost: [
+        [1.2, 1.4, 1.88, 6.98, 27.6],
+        [1.2, 1.45, 2.4, 9.2, 19],
+        [1.2, 1.4, 1.88, 4.07, 11.2]
+      ],
+      words: [
+        [1.25, 1.55, 2.4, 6.6, 11],
+        [1.25, 1.55, 2.2, 7.6, 20.8],
+        [1.25, 1.55, 2.1, 4.9, 8.5]
+      ],
+      slam: [
+        [1.1, 1.25, 1.61, 3.24, 14.1],
+        [1.1, 1.25, 1.89, 4.54, 37.5],
+        [1.1, 1.25, 1.65, 5.8, 20.5]
+      ],
+      bolt: [
+        [1.15, 1.45, 2.7, 9, 24],
+        [1.15, 1.45, 3.3, 12.8, 38.4],
+        [1.15, 1.45, 2.7, 9.64, 24.6]
+      ],
+      burst: [
+        [1.2, 1.5, 2.3, 6.4, 23.7],
+        [1.2, 1.5, 2.2, 6.9, 26.7],
+        [1.2, 1.5, 2.3, 7.6, 18.4]
+      ],
+      pounce: [
+        [1.1, 1.25, 1.5, 3.07, 12.4],
+        [1.1, 1.25, 1.63, 3.33, 14.5],
+        [1.1, 1.25, 1.79, 4.8, 22.1]
+      ]
     },
-    // what every style does from the start, before any upgrades
+    second: 1.15, // what every step after the second adds in the weaker of two branches (Double Headliner)
+    // what every style does from the start, before any upgrades. heavy: hits Gwi-Ma and buses this much harder. royal: hype after every wave. bird: seconds between two gifts, at most four in a wave (six with the first Magpie step)
     born: {
-      pounce: {bird: 9, birdX: 1},
+      pounce: {bird: 9, birdX: 1, see: 1},
       blade: {gust: 5, gustP: 26},
-      ring: {dizzy: 0.16, dizzyT: 1},
+      ring: {dizzy: 0.1, dizzyT: 1},
       drum: {dance: 6, danceT: 1},
       words: {mark: 1},
       bolt: {fx: {shock: 1}},
-      burst: {bribe: 0.03, royal: 0.4},
-      slam: {ropeT: 1, dog: 7}
+      burst: {bribe: 0.03, royal: 8},
+      slam: {ropeT: 1, dog: 7, heavy: 1.7},
+      charge: {heavy: 1.8}
     },
     // the moves the player taps: seconds to recharge
-    big: {blade: 23, ring: 27, drum: 30, flame: 25, thorn: 26, charge: 23, frost: 33, words: 29, slam: 23, bolt: 26, burst: 30, pounce: 25},
+    big: {blade: 55, ring: 55, drum: 65, flame: 60, thorn: 60, charge: 55, frost: 70, words: 65, slam: 55, bolt: 60, burst: 65, pounce: 55},
     ab: {
       prowl: 5,
-      bird: 2.2,
+      bird: 1,
+      birds: [4, 6],
       spill: 1,
       storm: 1,
       orbit: 0.7,
@@ -1089,18 +1365,19 @@
       cloud: 1.6,
       mini: 0.4,
       work: 1.1,
-      finale: 3
+      finale: 3,
+      finalePay: 2
     },
     // permanent boosts: how much each level adds, how many levels, first price in echoes, how fast the price grows
     boosts: {
-      power: [0.03, 40, 40, 1.17],
-      tempo: [0.02, 25, 55, 1.22],
-      reach: [0.025, 20, 45, 1.24],
-      open: [0.2, 20, 25, 1.22],
-      fans: [0.02, 25, 55, 1.21],
+      power: [0.005, 40, 40, 1.17],
+      tempo: [0.005, 25, 55, 1.22],
+      reach: [0.005, 20, 45, 1.24],
+      open: [0.05, 20, 25, 1.22],
+      fans: [0.005, 25, 55, 1.21],
       sales: [0.04, 25, 40, 1.22],
-      encore: [0.04, 20, 50, 1.25],
-      last: [0.08, 20, 45, 1.24]
+      encore: [0.02, 20, 50, 1.25],
+      last: [0.02, 20, 45, 1.24]
     },
     boostCost: (k, l) => Math.round((B.boosts[k][2] * Math.pow(B.boosts[k][3], l)) / 5) * 5,
     // permanent perks: three branches, bought from the top down with gold records. Four can be used in a show.
@@ -1110,7 +1387,7 @@
       back: ['draw', 'reroll', 'savings', 'scout']
     },
     evo: {
-      2: [2, 0],
+      2: [0, 0],
       3: [9, 1],
       path: [
         [16, 2],
@@ -1125,7 +1402,8 @@
         k = isNaN(to) ? Math.round(B.evo.gem[0] + B.evo.gem[1] * total) : 0;
       return {train: t, boss: b, gems: k, ok: (train || 0) >= t && boss >= b && gems >= k};
     },
-    // soul crystals: the boss of wave 20 pays 1, wave 30 pays 2 and so on, and three more the first time you beat him that far in
+    // Gwi-Ma counts the same way: his first visit on map 1 is 1, his second there or his first on map 2 is 2.
+    // soul crystals: number 2 pays 1, number 3 pays 2 and so on, and three more the first time. beat: map + how often he fell in this show, from: 10 * map
     gems: (beat, from, before) => {
       let n = 3 * Math.max(0, beat - before);
       for (let k = Math.floor(from / 10) + 1; k <= beat; k++) n += Math.min(8, k - 1);
@@ -1133,30 +1411,40 @@
     },
     perkCost: [1, 2, 3, 4],
     perkSlots: 4,
-    pk: {off: 0.9, solo: 1.7, sound: 9, savings: 0.08, saveCap: 20, bonus: 2.5, ovation: 10, back: 3},
+    // opening: prices. duet: speed side by side. solo: the fighter with the most hype spent. sound: first attack of a wave. quick: speed and seconds after an upgrade. savings: interest, most interest, and a fixed part each wave
+    pk: {off: 0.92, duet: 1.1, solo: 1.25, sound: 4, quick: [1.5, 8], savings: 0.05, saveCap: 40, bonus: 8, ovation: 8, back: 3},
     records: (best, boss) => Math.floor(best / 3) + 2 * Math.min(6, boss),
     moves: {
-      wave: {cd: 20, slow: [0, 0.5, 0.6, 0.7], t: [0, 4, 5, 6], power: 1},
-      encore: {cd: 28, t: [0, 6, 8, 10]},
-      chorus: {cd: 42, power: [0, 5, 8, 12]}
+      wave: {cd: 45, slow: [0, 0.5, 0.6, 0.7], t: [0, 4, 5, 6], power: 1},
+      encore: {cd: 60, t: [0, 6, 8, 10]},
+      chorus: {cd: 75, power: [0, 3, 4.5, 6]}
     }
   };
   const one = (v, f) => (Array.isArray(v) ? v[f - 1] : v);
-  // the numbers of a fighter's attack right now, with every upgrade counted. o.f holds the special tricks.
+  // which of the three thrown objects a fighter uses now: it follows the highest step bought in this show
+  const stage = t => {
+    const top = Math.max(0, ...(t || []));
+    return top > 2 ? 3 : top > 1 ? 2 : 1;
+  };
+  // the numbers of a fighter's attack right now, with every upgrade counted. o.f holds the special tricks, o.g is the thrown object (1 to 3).
   function attack(c) {
     const A = B.attacks[c.kind],
       F = c.form > 3 ? B.finals[c.kind][c.path] : null,
+      g = stage(c.t),
       o = {mul: 1, tick: 0},
       f = (o.f = {});
     let up = 1;
     if (F) {
       Object.assign(o, {cd: A.cd, range: one(A.range, 3) + 10}, F);
       o.mul *= B.tune[c.kind][['demon', 'robot', 'god'].indexOf(c.path)];
-    } else for (const k in A) o[k] = one(A[k], c.form);
+    } else for (const k in A) o[k] = one(A[k], g);
+    o.max ||= F ? B.finalMax : 0;
     o.fx = {...(o.fx || {})};
+    let wide = 1;
     const add = m => {
       for (const k in m) {
         const v = m[k];
+        if (k === 'w' || k === 'r' || (k === 'range' && !o.reach)) wide *= v;
         if (k === 'fx') {
           for (const q in v) o.fx[q] = (o.fx[q] || 0) + v[q];
         } else if (k === 'dmg') o.mul *= v;
@@ -1165,32 +1453,118 @@
           o[k] ? (o[k] *= v) : (o.mul *= 1 + (v - 1) * 0.5);
         else if (k === 'n' || k === 'hits' || k === 'jumps' || k === 'beats' || k === 'sticks')
           o[k] !== undefined ? (o[k] += v) : (o.mul *= 1 + 0.12 * v);
-        else f[k] = k === 'cheer' ? (f[k] || 0) + v : v;
+        else f[k] = k === 'cheer' || k === 'royal' ? (f[k] || 0) + v : v;
       }
     };
     if (B.born[c.kind]) add(B.born[c.kind]);
     (c.t || []).forEach((n, p) => {
-      for (let i = 0; i < n; i++) {
-        add(B.tree[c.kind][p][i]);
-        up *= B.step[i];
-      }
-      if (n > 2) up *= 1 + ((B.even[c.kind][p] - 1) * (n - 2)) / 3;
+      for (let i = 0; i < n; i++) add(B.tree[c.kind][p][i]);
     });
+    // the branch that went furthest counts in full. A second one counts like step 2 and a little for every step after that, or Double Headliner would multiply two step 5s
+    const top = (c.t || []).reduce(
+      (a, n, p) => (n && (a < 0 || n > c.t[a] || (n === c.t[a] && B.up[c.kind][p][n - 1] > B.up[c.kind][a][n - 1])) ? p : a),
+      -1
+    );
+    (c.t || []).forEach((n, p) => {
+      if (n) up *= p === top ? B.up[c.kind][p][n - 1] : B.up[c.kind][p][Math.min(n, 2) - 1] * Math.pow(B.second, Math.max(0, n - 2));
+    });
+    if (o.max) o.max = Math.round(o.max * (wide || 1));
+    // a final form is as strong with any branch. Steps 4 and 5 make it a little stronger still
+    if (F) up = B.up[c.kind][0][3] * B.finalMore[Math.max(0, ...(c.t || []))];
     o.up = up;
+    o.g = g;
     o.dmg = A.dmg * o.mul * up;
     if (f.tug) o.fx.push = (o.fx.push || 0) + f.tug;
     if (f.splash && !o.r) o.r = f.splash;
-    if (f.pay) o.pay = (o.pay || 0) + f.pay;
-    const g = c.reach || 1;
-    o.range *= g;
-    if (o.reach) o.reach *= g;
-    if (o.len) o.len *= g;
+    const w = c.reach || 1;
+    o.range *= w;
+    if (o.reach) o.reach *= w;
+    if (o.len) o.len *= w;
     return o;
   }
 
+  // what a fighter throws, as a number for the pictures: 1 to 3, or 4 for a final form
+  const look = c => (c.form > 3 ? c.form : c.A?.g || 1);
+  let uid = 0;
+
+  // ---- the waves
+  // after the goal the last ten waves come back, each time with more demons. No dice, so wave 47 is always the same wave 47
+  const groups = w => {
+      if (w < WAVES.length) return WAVES[w];
+      const k = w - B.goal,
+        L = WAVES[B.goal - 9 + ((k - 1) % 10)],
+        more = 1 + k * 0.035;
+      return L.map(([kind, n, gap, wait]) => [
+        kind,
+        kind === 'muyeol' ? 1 : Math.min(kind === 'bus' ? 9 : 60, Math.round(n * more)),
+        Math.max(gap * (1 - Math.min(0.3, k * 0.01)), Math.min(gap, 34)),
+        wait
+      ]);
+    },
+    // the health and speed that grow in the endless part
+    late = w => {
+      const k = Math.max(0, w - B.goal);
+      return {hp: Math.pow(B.late.hp + B.late.more * k, k), v: Math.min(B.late.maxV, 1 + B.late.v * k)};
+    },
+    // what is in a wave, for the preview and the clock: q is [seconds, kind], n counts them, top is what to show first
+    wave = (w, v = 1, met) => {
+      const q = [],
+        n = {};
+      let t = 0;
+      for (const [kind, many, gap, wait] of groups(w)) {
+        if (q.length) t += wait ?? 1.2;
+        for (let i = 0; i < many; i++) {
+          if (i) t += gap / (B.kinds[kind].v * v);
+          q.push([t, kind]);
+        }
+        n[kind] = (n[kind] || 0) + many;
+      }
+      const top = Object.keys(n)
+        .sort(
+          (a, b) =>
+            (b === 'muyeol') - (a === 'muyeol') ||
+            (b === 'bus') - (a === 'bus') ||
+            (met ? !met[b] - !met[a] : 0) ||
+            B.kinds[b].pay * n[b] - B.kinds[a].pay * n[a]
+        )
+        .slice(0, 3);
+      return {w, q, n, top, secs: t};
+    },
+    // the pay of a demon and of everything inside it
+    worth = kind => B.kinds[kind].pay + (B.kinds[kind].drops || []).reduce((n, k) => n + worth(k), 0);
+
+  // ---- may a fighter stand here? '' is yes. crew: the fighters already there, kind: who wants to stand here
+  function canPlace(map, crew, x, y, kind) {
+    const m = MAPS[map] || MAP,
+      P = B.place,
+      E = P.edge;
+    if (!(x >= E[0] && y >= E[1] && x <= E[2] && y <= E[3])) return 'edge';
+    let head = false;
+    for (const L of m.lines)
+      for (const q of L) {
+        const dx = Math.abs(q[0] - x),
+          dy = y - q[1];
+        if (dx * dx + dy * dy < P.road * P.road) return 'road';
+        if (dx < P.headW && dy > 0 && dy < P.head) head = true;
+      }
+    if (Math.hypot(m.goal[0] - x, m.goal[1] - y) < P.stage) return 'road';
+    if (Math.hypot(m.at[0] - x, m.at[1] - y) < P.prop || (Math.abs(m.at[0] - x) < P.prop && y > m.at[1] && y < m.at[1] + P.sign)) return 'near';
+    for (const c of crew) {
+      const w = P.near[0] * (kind === 'pounce' || c.kind === 'pounce' ? P.cat : 1);
+      if (Math.hypot((c.x - x) / w, (c.y - y) / P.near[1]) < 1) return 'near';
+    }
+    return head ? 'head' : '';
+  }
+
   function start(o) {
-    // o: {crew:[{id,kind,form,path,train,spot,aim}], moves, from, seed, boost:{power:3}, perks:['duet']}
-    setMap(mapOf((o.from || 0) + 1));
+    // o: {map: 0 to 5, tier: 0 to 2 (1 if missing), roster: [{id, kind, form, path, train, aim}], moves, seed, boost: {power: 3}, perks: ['duet']}. path: the final form this player owns
+    const mapNo = Math.min(MAPS.length - 1, Math.max(0, o.map | 0)),
+      m0 = B.maps[mapNo],
+      tier = B.tiers[o.tier] ? +o.tier : 1,
+      T0 = B.tiers[tier],
+      // the map at this difficulty
+      land0 = {v: m0.v * T0.v, low: m0.low, mid: m0.mid * T0.hp, big: m0.big * T0.hp, souls: Math.round(m0.souls * T0.souls)};
+    setMap(mapNo);
     const lift = k => 1 + B.boosts[k][0] * (o.boost?.[k] || 0),
       M = {
         power: lift('power'),
@@ -1206,101 +1580,218 @@
     const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
     for (let i = 0; i < 4; i++) rnd();
     const S = {
+      map: mapNo,
+      tier,
       met: {},
       t: 0,
-      wave: o.from || 0,
-      first: (o.from || 0) + 1,
-      next: 2.2,
+      phase: 'build',
+      wave: 0,
+      first: 1,
+      goal: B.goal,
+      won: false,
+      endless: false,
+      auto: o.auto !== false,
+      next: 0,
       queue: [],
       born: [],
-      voices: B.voices,
-      hype: B.hype,
+      full: land0.souls,
+      voices: land0.souls,
+      hype: Math.round(B.hype * M.open),
+      earned: 0,
       foes: [],
       shots: [],
       pools: [],
       ev: [],
       over: false,
-      cleared: o.from || 0,
+      cleared: 0,
       slow: 0,
       slowBy: 0,
       encore: 0,
       kills: 0,
+      dealt: 0,
       id: 1,
       boss: null,
       beat: 0,
       moves: {},
-      gift: 0
+      gift: 0,
+      acts: 0,
+      fans: 0,
+      seal: 0,
+      mob: null,
+      gcd: B.group.first,
+      vines: [],
+      ropes: [],
+      perks: pk,
+      crew: [],
+      fl: {},
+      group: '',
+      girls: 0,
+      boys: 0,
+      lead: null
     };
-    if (o.from) S.hype = B.hype + B.pay(o.from) * o.from * 8;
-    S.hype = Math.round(S.hype * M.open);
-    S.acts = 0;
-    S.fans = 0;
-    S.seal = 0;
-    S.gcd = B.group.first;
-    S.kit = {};
-    S.vines = [];
-    S.perks = pk;
-    S.crew = o.crew.slice(0, CREW).map((c, i) => ({
-      aim: 'first',
-      ...c,
+    S.roster = (o.roster || []).map(r => ({aim: 'first', train: 0, ...r, form: Math.min(3, r.form || 1)}));
+    for (const m in o.moves) if (o.moves[m] && B.moves[m]) S.moves[m] = {lvl: o.moves[m], cd: 6};
+    const who = id => S.roster.find(r => r.id === id),
+      off = pk.has('opening') ? B.pk.off : 1,
+      five = n => Math.max(5, Math.round(n / 5) * 5),
+      ev = (k, d) => S.ev.push({k, ...d}),
+      earn = n => {
+        S.hype += n;
+        S.earned += n;
+      };
+    const power = c => B.form[c.form] * B.train(c.train || 0) * M.power * (S.lead === c ? B.pk.solo : 1),
+      dmgOf = c => c.A.dmg * power(c) * (c.star > 0 ? 3 : 1),
+      own = c => B.attacks[c.kind].dmg * power(c) * c.A.up * (c.form > 3 ? 0.65 * B.pathUp : 1),
+      rangeOf = c => c.A.range;
+    const team = () => S.crew.reduce((n, c) => n + own(c) / B.attacks[c.kind].cd, 0);
+
+    // ---- the crew. Everything that depends on who is on the map is worked out again here, after every hire, sale and upgrade
+    const GIRLS = ['blade', 'ring', 'drum'],
+      BOYS = ['flame', 'thorn', 'charge', 'frost', 'words'],
+      // the members of a group who are here, one of each kind: the one with the most hype spent
+      inCrew = L => L.map(k => S.crew.reduce((a, c) => (c.kind === k && (!a || c.paid > a.paid) ? c : a), null)).filter(Boolean);
+    function gather() {
+      S.lead = pk.has('solo') ? S.crew.reduce((a, c) => (!a || c.paid > a.paid ? c : a), null) : null;
+      // S.fl: who has a trick that works for everybody. With several, the strongest
+      S.fl = {};
+      for (const c of S.crew) for (const k in c.f) if (!S.fl[k] || own(c) > own(S.fl[k])) S.fl[k] = c;
+      for (const c of S.crew) c.duo = S.crew.some(q => q !== c && dist(c.x, c.y, q.x, q.y) <= 125);
+      S.girls = inCrew(GIRLS).length;
+      S.boys = inCrew(BOYS).length;
+      const was = S.group;
+      S.group = S.girls === 3 ? 'hx' : S.boys >= B.group.need ? 'sj' : '';
+      if (S.group && !was) S.gcd = Math.max(S.gcd, B.group.first);
+    }
+    const tune = c => {
+      c.A = attack(c);
+      c.f = c.A.f;
+    };
+    const has = k => S.fl[k];
+    S.price = id => {
+      const r = who(id),
+        n = S.crew.filter(c => c.id === id).length;
+      return !r || n >= B.copies.length || S.crew.length >= B.full ? 0 : five(B.price[id] * B.copies[n] * off);
+    };
+    // '' yes, 'max' three of this one are here, 'full' no room for anybody, 'poor' not enough hype
+    S.whyNot = id =>
+      !who(id) || S.crew.filter(c => c.id === id).length >= B.copies.length
+        ? 'max'
+        : S.crew.length >= B.full
+          ? 'full'
+          : S.hype < S.price(id)
+            ? 'poor'
+            : '';
+    S.canPlace = (id, x, y) => canPlace(mapNo, S.crew, x, y, who(id)?.kind);
+    S.hire = (id, x, y) => {
+      if (S.over || S.whyNot(id) || S.canPlace(id, x, y)) return null;
+      const r = who(id),
+        k = S.price(id);
+      S.hype -= k;
+      const c = recruit(r, x, y, k);
+      tune(c);
+      S.crew.push(c);
+      gather();
+      ev('hired', {c});
+      return c;
+    };
+    const recruit = (r, x, y, k) => ({
+      uid: ++uid,
+      id: r.id,
+      kind: r.kind,
+      form: r.form,
+      train: r.train,
+      aim: r.aim,
+      x,
+      y,
+      paid: k,
       t: [0, 0, 0],
       big: 8,
-      x: MAP.spots[c.spot][0],
-      y: MAP.spots[c.spot][1],
-      lvl: pk.has('opening') ? 3 : 1,
+      lvl: 1,
       n: 0,
       hits: 0,
       combo: 0,
       tk: 4,
-      reach: M.reach * B.field,
-      wait: 0.4 + rnd() * 0.5,
+      reach: M.reach,
+      wait: 0.4,
       mute: 0,
       face: 1,
       act: 0,
       orb: 0,
       orbT: 0,
-      star: 0
-    }));
-    const tune = c => {
-      c.A = attack(c);
-      c.f = c.A.f;
-      S.fl = {};
-      for (const q of S.crew) for (const k in q.A?.f) S.fl[k] = q;
+      star: 0,
+      rush: 0,
+      birds: 0,
+      pops: 0,
+      dealt: 0
+    });
+    S.sellValue = c => Math.floor(c.paid * B.back);
+    // whatever is still in the air keeps c as its owner, so nothing breaks. c.gone tells everybody that c has left
+    S.sell = c => {
+      const i = S.crew.indexOf(c);
+      if (i < 0 || S.over) return false;
+      const n = S.sellValue(c);
+      S.crew.splice(i, 1);
+      c.gone = true;
+      S.hype += n;
+      gather();
+      ev('sold', {c, n});
+      return true;
     };
-    S.crew.forEach(tune);
-    S.ropes = [];
-    S.haste = 0;
-    const place = () => {
-      for (const c of S.crew) c.duo = S.crew.some(q => q !== c && dist(c.x, c.y, q.x, q.y) <= 125);
+    // what an upgrade would change, without buying it: branch 0 to 2, or 'final'
+    S.preview = (c, p) => {
+      const q = p === 'final' ? {...c, form: 4, path: who(c.id)?.path} : {...c, t: c.t.map((n, i) => n + (i === p))},
+        A = attack(q);
+      return {dmg: A.dmg * power(c), cd: A.cd, range: A.range, look: A.g, A};
     };
-    place();
-    const has = k => S.fl[k];
-    for (const c of S.crew) S.kit[c.kind] = c;
-    for (const m in o.moves) if (o.moves[m] && B.moves[m]) S.moves[m] = {lvl: o.moves[m], cd: 6};
-    const off = pk.has('opening') ? B.pk.off : 1,
-      leadNow = () => {
-        S.lead = pk.has('solo') ? S.crew.reduce((a, c) => (c.lvl > a.lvl ? c : a)) : null;
+
+    // ---- the demons
+    const gone = (e, how) => e.dead || e.ally || e.d < 0 || (e.under > 0 && how !== 'q' && how !== 'a') || (e.fly && (how === 'g' || how === 'q')),
+      near = (x, y, r, how, max = 99) => {
+        // the ones furthest along the road first, and no more than max of them
+        const L = [];
+        for (const e of S.foes)
+          if (!gone(e, how) && dist(x, y, e.x, e.y) <= r) {
+            L.push(e);
+            if (L.length >= max) break;
+          }
+        return L;
       };
-    leadNow();
-    const power = c => B.form[c.form] * B.lvl(c.lvl) * B.train(c.train || 0) * M.power * (S.lead === c ? B.pk.solo : 1),
-      dmgOf = c => c.A.dmg * power(c) * (c.star > 0 ? 3 : 1),
-      own = c => B.attacks[c.kind].dmg * power(c) * c.A.up * (c.form > 3 ? 0.65 : 1),
-      rangeOf = c => c.A.range;
-    const team = () => S.crew.reduce((n, c) => n + (B.attacks[c.kind].dmg * power(c) * c.A.up) / B.attacks[c.kind].cd, 0);
-    const ev = (k, d) => S.ev.push({k, ...d}),
-      gone = (e, how) => e.dead || e.ally || (e.under > 0 && how !== 'q' && how !== 'a') || (e.fly && (how === 'g' || how === 'q')),
-      near = (x, y, r, how) => S.foes.filter(e => !gone(e, how) && dist(x, y, e.x, e.y) <= r);
     const pos = e => {
       if (!B.kinds[e.kind].fly) return at(e.d, e.lane);
-      const u = Math.min(1, e.d / LEN);
+      const u = Math.max(0, Math.min(1, e.d / LEN));
       const [ax, ay] = MAP.rifts[0],
         [bx, by] = MAP.goal,
         l = dist(ax, ay, bx, by) || 1,
-        s = Math.sin(u * 8 + e.id) * 58 * Math.sin(u * Math.PI);
+        s = Math.sin(u * 8) * 58 * Math.sin(u * Math.PI);
       return [ax + (bx - ax) * u - ((by - ay) / l) * s, ay + (by - ay) * u + ((bx - ax) / l) * s];
     };
     const soft = e => !e.boss && !B.kinds[e.kind].big && !e.dead && !e.ally; // can be pushed, thrown and tricked
-    const mad = e => Math.max(0, S.t - e.born - 40) / 22; // demons that have been held up for a long time get angry and faster
+    // only for demons that something has held up far longer than any walk takes: they shake off tricks and hurry, so no show can stall for ever
+    const mad = e => Math.max(0, S.t - e.since - e.due) / B.stall.by;
+    // pushed demons do not land on top of each other: the ones behind have to make room, and the line stays a line
+    const push = (e, n) => {
+        e.from ??= e.d;
+        e.d = Math.max(-60, e.d - n);
+        S.shoved = 1;
+      },
+      queued = e => soft(e) && !e.fly && !(e.under > 0) && !e.fly2 && !e.loot && !B.kinds[e.kind].tough;
+    const wideOf = e => B.line.wide[e.kind] || B.line.near;
+    function dress() {
+      if (!S.shoved) return;
+      S.shoved = 0;
+      let c = 1e9;
+      for (const e of S.foes.filter(queued).sort((a, b) => (b.from ?? b.d) - (a.from ?? a.d))) {
+        if (e.d > c - B.line.push && e.d > c - 90) c = e.d = Math.max(-400, c - B.line.push);
+        else c = e.from === undefined ? 1e9 : e.d;
+      }
+      for (const e of S.foes) e.from = undefined;
+    }
+    // somebody who was thrown back takes the next free place in the line
+    const settle = e => {
+      if (!queued(e)) return;
+      for (const q of S.foes.filter(q => q !== e && queued(q)).sort((a, b) => b.d - a.d))
+        if (Math.abs(q.d - e.d) < B.line.push) e.d = Math.max(-1500, q.d - B.line.push);
+    };
     function afflict(e, fx, d, src) {
       const K = B.kinds[e.kind],
         big = (e.boss ? 0.3 : K.tough ? 0.6 : 1) / (1 + 2 * mad(e)),
@@ -1310,15 +1801,12 @@
         fx = {...fx};
         for (const k of ['ice', 'burn', 'shock', 'chill', 'curse', 'stun']) if (fx[k]) fx[k] *= L;
       }
-      if (fx.odds && rnd() > fx.odds) fx = {...fx, ice: 0};
-      if (fx.ice && K.guard && e.guard > 0) return;
-      if (fx.ice) {
-        if (K.noIce && !has('cold')) {
+      if (fx.ice && !(K.guard && e.guard > 0)) {
+        const cold = src?.f?.cold;
+        if (K.noIce && !cold) {
         } else if (e.boss || K.big) e.chill = Math.max(e.chill, fx.ice * 1.5);
         else if (e.iceCd <= 0) {
-          e.ice = fx.ice * (has('cold') && K.tough ? 1 / (1 + 2 * mad(e)) : big);
-          e.iceCd = e.ice + 1.6;
-          e.burn = 0;
+          freeze(e, (fx.ice * (cold && K.tough ? 1 / (1 + 2 * mad(e)) : big)) / (1 + e.cold));
           ev('ice', {e});
         }
       }
@@ -1326,7 +1814,7 @@
         e.guard = 0;
         ev('brolly', {e});
       }
-      if (fx.burn && (!K.noBurn || has('blue'))) {
+      if (fx.burn && (!K.noBurn || src?.f?.blue)) {
         const p = d * B.statusDps * (K.noIce ? 2 : 1) * (src?.f?.burnX || 1);
         if (e.ice > 0) {
           e.ice = 0;
@@ -1338,9 +1826,7 @@
         e.burn = Math.max(e.burn, fx.burn);
         e.burnBy = src;
       }
-      if (fx.shock) {
-        e.shock = Math.max(e.shock, fx.shock);
-      }
+      if (fx.shock) e.shock = Math.max(e.shock, fx.shock);
       if (fx.chill) e.chill = Math.max(e.chill, fx.chill * (e.boss ? 0.5 : 1));
       if (fx.curse) {
         e.curse = Math.max(e.curse, fx.curse);
@@ -1351,19 +1837,27 @@
         const z = (fx.stun * (e.boss ? 0.12 : big)) / (1 + e.tire);
         if (z > e.stun) {
           e.stun = z;
-          if (z > 0.3) e.tire = Math.min(2, e.tire + 0.3);
+          if (z > 0.3) e.tire = Math.min(2.4, e.tire + 0.35);
         }
       }
-      if (fx.push && soft(e)) {
-        e.d = Math.max(4, e.d - (fx.push * (K.tough ? 0.4 : 1)) / (1 + e.shove));
+      if (fx.push && soft(e) && !e.fly2) {
+        push(e, (fx.push * (K.tough ? 0.4 : 1)) / (1 + e.shove) / (1 + 2 * mad(e)));
         e.shove = Math.min(3, e.shove + fx.push * 0.012);
       }
     }
+    // each time the ice holds a shorter time
+    const freeze = (e, t) => {
+      e.ice = t;
+      e.iceCd = t + 2;
+      e.burn = 0;
+      e.cold = Math.min(2.5, e.cold + 0.4);
+    };
     // what a fighter's upgrades add when a hit lands
     const spin = (e, t, wide) => {
       if (!soft(e) || e.dizzyCd > 0) return;
-      e.dizzy = t / (1 + 2 * mad(e));
+      e.dizzy = t / (1 + e.tire) / (1 + 2 * mad(e));
       e.dizzyCd = e.dizzy + 2.6;
+      e.tire = Math.min(2.4, e.tire + 0.2);
       ev('dizzy', {e});
       if (wide) for (const q of near(e.x, e.y, 44)) if (q !== e) spin(q, t);
     };
@@ -1375,7 +1869,7 @@
       const z = (t * (B.kinds[e.kind].tough ? 0.6 : 1)) / (1 + e.tire) / (1 + 2 * mad(e));
       if (z > e.dance) {
         e.dance = z;
-        e.tire = Math.min(2.4, e.tire + 0.3);
+        e.tire = Math.min(2.4, e.tire + 0.35);
       }
     };
     const turn = (e, c, t = 6) => {
@@ -1392,7 +1886,7 @@
     const fling = (e, c, n) => {
       c.tossed = (c.tossed || 0) + 1;
       e.toss++;
-      e.fly2 = {from: e.d, to: Math.max(6, c.f.orbit ? 8 : e.d - n), t: 0, c};
+      e.fly2 = {from: e.d, to: c.f.orbit ? 8 : Math.max(-20, e.d - n), t: 0, c};
       ev('toss', {e, c});
     };
     function onHit(e, d, c) {
@@ -1402,6 +1896,7 @@
       if (f.steam) d *= 1 + Math.min(0.6, c.combo++ * 0.08);
       if (f.center && dist(e.x, e.y, c.x, c.y) < 62) d *= 1.5;
       if (f.lights && (K.heal || K.haste)) d *= 2;
+      if (f.heavy && (e.boss || K.big)) d *= f.heavy;
       if (f.volt) d *= 1 + Math.min(0.7, e.volt++ * 0.1);
       if (f.punch && c.hits % f.punch === 0) {
         d *= B.ab.punch;
@@ -1412,7 +1907,7 @@
         e.mark = Math.min(10, e.mark + f.mark);
         e.markT = 5;
       }
-      if (f.toss && (c.tossed || 0) < f.toss && soft(e) && !K.tough && !e.fly && !e.loot && e.toss < 2 && e.d > 40) fling(e, c, 95);
+      if (f.toss && (c.tossed || 0) < f.toss && soft(e) && !K.tough && !e.fly && !e.loot && !e.fly2 && e.toss < 2 && e.d > 40) fling(e, c, 95);
       if (f.root && c.hits % f.root === 0 && soft(e) && !e.fly) {
         afflict(e, {stun: 0.8}, d, c);
         ev('root', {e, c});
@@ -1427,7 +1922,7 @@
       const f = has('grease'),
         y = has('shards');
       if (f && e.burn > 0 && S.pools.length < 26) {
-        S.pools.push({x: e.x, y: e.y, r: 20, t: 2.4, T: 2.4, d: own(f) * 0.5, f: f.form, c: f, tick: 0});
+        S.pools.push({x: e.x, y: e.y, r: 20, t: 2.4, T: 2.4, d: own(f) * 0.5, f: look(f), c: f, tick: 0});
       }
       if (y && e.ice > 0) {
         ev('shards', {x: e.x, y: e.y, c: y});
@@ -1439,8 +1934,8 @@
         });
       }
       if (c?.f?.seed && rnd() < 0.4 && S.pools.length < 26 && e.d > 30) {
-        S.pools.push({thorn: 1, x: e.x, y: e.y, r: 17, t: 6, T: 6, hits: 5, d: own(c) * B.ab.seed, f: c.form, c, A: {fx: {}}, hit: new Map()});
-        ev('plant', {x: e.x, y: e.y, r: 17, c, f: c.form});
+        S.pools.push({thorn: 1, x: e.x, y: e.y, r: 17, t: 6, T: 6, hits: 5, d: own(c) * B.ab.seed, f: look(c), c, A: {fx: {}}, hit: new Map()});
+        ev('plant', {x: e.x, y: e.y, r: 17, c, f: look(c)});
       }
       if (c?.f?.spill && over > 0) {
         let m = 78,
@@ -1460,7 +1955,7 @@
         }
       }
     }
-    // x: this damage comes from an ability, so it does not set off more abilities
+    // x: this damage comes from an ability, so it does not set off more abilities. src 0: the whole crew
     function hurt(e, d, src, fx, x) {
       if (e.dead || e.ally) return;
       const K = B.kinds[e.kind];
@@ -1476,13 +1971,17 @@
         else {
           e.block = 0.15;
           ev('block', {e});
+          if (fx?.burn) afflict(e, {burn: fx.burn}, d, src);
           return;
         }
       }
       if (src?.f && !x) d = onHit(e, d, src);
       if (K.armor && !src?.f?.pierce && !(e.shock > 0) && src !== 0) {
-        const a = K.armor * e.max;
-        d = Math.max(d * 0.15, d - a);
+        if (d < K.armor * 2) {
+          e.block = 0.15;
+          ev('block', {e});
+        }
+        d = Math.max(Math.min(1, d), d - K.armor);
       }
       if (e.shield > 0) d *= 0.15;
       if (e.weak > 0) d *= 1.5;
@@ -1494,10 +1993,14 @@
       if (e.chill > 0 && has('slowHurt')) d *= 1.25;
       if (e.burn > 0 && has('dry')) d *= 1.15;
       if (fx && fx.ice && K.noBurn) d *= 2;
+      const n = Math.min(d, e.hp);
+      S.dealt += n;
+      if (src?.dealt !== undefined) src.dealt += n;
       e.hp -= d;
       e.flash = 0.12;
       ev('hit', {x: e.x, y: e.y, d, by: src, e});
       if (e.vine && e.vine.t > 0 && !x) for (const q of e.vine.list) if (q !== e && !q.dead) hurt(q, d * e.vine.k, e.vine.c, null, 1);
+      if (e.dead) return;
       if (e.mark >= 5 && e.hp > 0 && e.hp < e.max * 0.2 && soft(e) && has('cancel')) {
         e.hp = 0;
         ev('cancel', {x: e.x, y: e.y, c: has('cancel')});
@@ -1505,31 +2008,31 @@
       if (e.hp <= 0) {
         e.dead = true;
         S.kills++;
+        if (src?.pops !== undefined) src.pops++;
         if (e.loot) {
           S.hype += e.loot * 1.5;
           ev('loot', {x: e.x, y: e.y, n: e.loot * 1.5});
         }
-        const p = B.pay(e.w) * K.pay * (e.z || 1) * (1 + (src?.A?.pay || 0)) * M.fans * (e.bounty ? 1.3 : 1);
+        const p = B.payAt(e.w) * K.pay * M.fans * (e.bounty ? 1.3 : 1);
         onDown(e, -e.hp, src);
-        S.hype += p;
-        cheerUp(
-          e.boss ? B.crowd.boss : ((B.crowd.wave * Math.min(4, Math.sqrt(K.pay)) * (e.z || 1)) / B.count(e.w)) * (S.born.length > 90 ? 0.3 : 1)
-        );
+        earn(p);
+        cheerUp(e.boss ? B.crowd.boss : (B.crowd.wave * K.pay) / (S.worth[e.w] || 60));
         ev('kill', {x: e.x, y: e.y, kind: e.kind, pay: p, boss: e.boss, e});
         const D = K.drops;
         if (D)
-          D.forEach((k, i) => {
-            const p = B.pack[k] || 1,
-              m = e.z < 1 ? 1 : p;
-            for (let j = 0; j < m; j++)
-              S.born.push({
-                k,
-                w: e.w,
-                lane: e.lane,
-                z: e.z < 1 ? e.z : 1 / p,
-                d: Math.max(2, e.d - 4 - j * 8 + (D.length > 2 ? 34 - i * 11 : D.length > 1 ? (i ? -9 : 9) : 0))
-              });
-          });
+          D.forEach((k, i) =>
+            S.born.push({
+              k,
+              w: e.w,
+              lane: e.lane,
+              d: Math.min(LEN - 20, Math.max(2, e.d + ((D.length - 1) / 2 - i) * B.line.push)),
+              // what was inside remembers how often it was stopped
+              tire: e.tire,
+              cold: e.cold,
+              shove: e.shove,
+              iceCd: Math.max(0, e.iceCd - Math.max(0, e.ice))
+            })
+          );
         if (e.curse > 0) {
           e.curse = 0;
           ev('curse', {x: e.x, y: e.y, c: e.curseBy});
@@ -1541,9 +2044,9 @@
           });
         }
         if (e.boss) {
-          S.boss = null;
-          S.beat = e.w;
-          S.voices = Math.min(B.voices, S.voices + 3);
+          if (S.boss === e) S.boss = null;
+          S.beat = Math.max(S.beat, e.w);
+          S.voices = Math.min(S.full, S.voices + 3);
           ev('bossdown', {w: e.w, x: e.x, y: e.y});
         }
       } else if (fx) afflict(e, fx, d, src);
@@ -1562,57 +2065,65 @@
       S.fans = Math.max(0, S.fans - (n / 3) * B.crowd.lost);
       if (Math.floor(S.fans + 1e-6) < was) ev('quiet', {n: Math.floor(S.fans + 1e-6)});
     }
-    // Encore: the crowd's own attack. A wave of light runs up from the stage, hits every demon as it passes and shuts the Rift behind it
+    // Encore: the crowd's own attack. The fans run up the road from the stage to the Rift, hit every demon they reach and shut the Rift.
+    // S.mob is all there is to know about them, so a pause, the speed and a show saved in the middle need nothing extra
     S.canEncore = () => !S.over && !(S.seal > 0) && S.fans >= 3 - 1e-6;
     S.crowdAttack = () => {
       if (!S.canEncore()) return false;
       S.fans = 0;
       S.seal = B.crowd.t;
-      const home = Math.min(B.voices - S.voices, B.crowd.souls);
-      S.voices += Math.max(0, home);
+      const home = Math.max(0, Math.min(S.full - S.voices, B.crowd.souls));
+      S.voices += home;
+      S.mob = {t: 0, d: team() * B.crowd.power, home};
       ev('seal', {home});
       for (const c of S.crew) S.wake(c);
-      const d = team() * B.crowd.power;
-      for (const e of [...S.foes]) {
-        if (e.dead || e.ally) continue;
-        e.seen = 12;
-        if (soft(e))
-          S.later.push({
-            t: 0.3,
-            go() {
-              e.stun = Math.max(e.stun, 0.9);
-            }
-          });
-        S.later.push({
-          t: B.crowd.lead + (Math.max(0, 415 - e.y) / 450) * B.crowd.run,
-          go() {
-            if (e.dead || e.ally || S.over) return;
-            e.under = 0;
-            if (e.boss && e.shield > 0) crack(e);
-            ev('swept', {x: e.x, y: e.y});
-            if (soft(e)) e.fly2 = {from: e.d, to: Math.max(6, e.d - B.crowd.back), t: 0, slow: 1};
-            else if (e.boss) {
-              e.d = Math.max(6, e.d - 60);
-              e.stun = Math.max(e.stun, 1.6);
-            }
-            hurt(e, d * (e.boss ? 0.7 : 1), 0, {stun: 0.5}, 1);
-          }
-        });
-      }
+      // only the demons who are here now. What falls out of them later is left alone
+      for (const e of S.foes)
+        if (!e.dead && !e.ally) {
+          e.seen = 12;
+          e.mob = 1;
+        }
       return true;
     };
+    // how far down the road the first fans are after t seconds
+    S.front = t => LEN * (1 - Math.min(1, Math.max(0, (t - B.crowd.lead) / B.crowd.run)));
+    function storm(dt) {
+      const m = S.mob,
+        K = B.crowd,
+        there = K.lead + K.run,
+        was = m.t;
+      m.t += dt;
+      const now = S.front(m.t),
+        soon = S.front(m.t + K.fear);
+      for (const e of [...S.foes]) {
+        if (!e.mob || e.dead) continue;
+        if (e.mob === 1 && (soon <= e.d || m.t + K.fear >= there)) {
+          e.mob = 2;
+          if (soft(e)) e.stun = Math.max(e.stun, 0.9);
+          ev('fright', {e});
+        }
+        if (now > e.d && m.t < there) continue;
+        e.mob = 0;
+        if (e.ally) continue;
+        e.under = 0;
+        if (e.boss && e.shield > 0) crack(e);
+        ev('swept', {x: e.x, y: e.y, e});
+        if (soft(e)) e.fly2 = {from: e.d, to: e.d - K.back, t: 0, slow: 1, fans: 1};
+        else if (e.boss) {
+          e.pile = K.pile;
+          e.stun = Math.max(e.stun, 1.6);
+        }
+        hurt(e, m.d * (e.boss ? 0.7 : 1), 0, {stun: 0.5}, 1);
+      }
+      if (was < there && m.t >= there) ev('shut', {home: m.home});
+      if (m.t >= there + K.end) S.mob = null;
+    }
     // ---- the group attack: three members, one after another
-    const GIRLS = ['blade', 'ring', 'drum'],
-      BOYS = ['flame', 'thorn', 'charge', 'frost', 'words'],
-      inCrew = L => S.crew.filter(c => L.includes(c.kind));
-    S.group = inCrew(GIRLS).length === 3 ? 'hx' : inCrew(BOYS).length >= B.group.need ? 'sj' : '';
-    S.girls = inCrew(GIRLS).length;
-    S.boys = inCrew(BOYS).length;
     S.groupCd = B.group.cd * M.encore;
     S.together = () => {
       if (!S.group || S.gcd > 0 || S.over || !S.foes.some(e => !gone(e, 'a'))) return false;
       S.gcd = S.groupCd;
-      const L = S.group === 'hx' ? ['drum', 'ring', 'blade'].map(k => S.kit[k]) : inCrew(BOYS).slice(0, 3),
+      const L = S.group === 'hx' ? inCrew(['drum', 'ring', 'blade']) : inCrew(BOYS).slice(0, 3),
         all = () => S.foes.filter(e => !gone(e, 'a'));
       for (const c of L) S.wake(c);
       const step = (t, i, go) =>
@@ -1642,13 +2153,13 @@
           const F = all().filter(e => !e.boss && !B.kinds[e.kind].big),
             b = S.boss || S.foes.find(e => B.kinds[e.kind].big && !gone(e)),
             first = Math.max(0, ...F.map(e => e.d));
-          P = b && b.d > 40 ? {d: b.d, lane: b.lane || 0} : {d: Math.max(70, first - 260), lane: lead()[0]?.lane || 0};
+          P = b && b.d > 40 ? {d: b.d, lane: 0} : {d: Math.max(70, first - 260), lane: 0};
           [P.x, P.y] = at(P.d, P.lane);
           ev('trio', {i: 1, c, g: 'hx', x: P.x, y: P.y});
+          let i = 0;
           for (const e of F)
             if (e.d > P.d - 12 && !e.loot) {
-              e.lane = P.lane;
-              e.fly2 = {from: e.d, to: Math.max(6, P.d - 4 + (rnd() - 0.5) * 34), t: 0, slow: 1};
+              e.fly2 = {from: e.d, to: Math.max(6, P.d - 7 * (i++ % 9)), t: 0, slow: 1};
               e.stun = Math.max(e.stun, 1.6);
             }
         });
@@ -1674,7 +2185,7 @@
               if (i === 0) {
                 e.dizzyCd = 0;
                 if (soft(e)) {
-                  e.dizzy = 3.2 / (1 + 2 * mad(e));
+                  e.dizzy = 2.6 / (1 + e.tire) / (1 + 2 * mad(e));
                   e.dizzyCd = e.dizzy + 2.6;
                 } else if (e.boss) {
                   if (e.shield > 0) crack(e);
@@ -1689,11 +2200,13 @@
       }
       return true;
     };
-    function spawn(kind, w, z = 1) {
+    function spawn(kind, w, more) {
       const K = B.kinds[kind],
-        hp = B.hp(w) * K.hp * z * (z < 1 ? B.packHp : 1) * (K.boss ? B.bossHp(w) : 1);
+        L = late(w),
+        hp = (K.boss ? B.bossHp(w) : K.hp) * L.hp * (K.tough ? land0.big : K.hp >= 50 ? land0.mid : land0.low),
+        v = K.v * land0.v * L.v;
       const e = {
-        lane: MAP.lines.length > 1 && !K.boss ? S.id % 2 : 0,
+        lane: 0,
         id: S.id++,
         kind,
         w,
@@ -1702,24 +2215,27 @@
         y: MAP.rift[1],
         hp,
         max: hp,
-        v: K.v * (0.94 + rnd() * 0.12),
-        off: K.boss ? 0 : (rnd() - 0.5) * 15,
+        v,
+        off: 0,
         stun: 0,
         flash: 0,
         face: 1,
         boss: !!K.boss,
-        size: (K.size || 1) * (z < 1 ? 0.84 : 1),
-        z,
+        size: K.size || 1,
+        z: 1,
         shield: 0,
         weak: 0,
         timer: 5,
         turn: 0,
-        heal: 1.5 + rnd(),
+        heal: 2,
         born: S.t,
+        since: S.t,
+        due: (LEN / v) * B.stall.walks + B.stall.extra,
         burn: 0,
         burnP: 0,
         ice: 0,
         iceCd: 0,
+        cold: 0,
         shock: 0,
         chill: 0,
         curse: 0,
@@ -1727,7 +2243,6 @@
         tire: 0,
         shove: 0,
         hush: 0,
-        frail: 0,
         volt: 0,
         toss: 0,
         back: -99,
@@ -1738,12 +2253,17 @@
         dance: 0,
         nap: 0,
         haste: 0,
+        sp: v,
+        up: 0,
+        block: 0,
+        bounty: 0,
         fly: !!K.fly,
         hide: !!K.hide,
         seen: 0,
         guard: K.guard || 0,
         under: 0,
-        dig: 2 + rnd() * 1.5
+        dig: 2.5,
+        ...more
       };
       [e.x, e.y] = pos(e);
       if (!S.met[kind]) {
@@ -1757,103 +2277,85 @@
       }
       return e;
     }
-    function plan(w) {
-      const q = [];
-      if (w % 10 === 0) {
-        q.push([0, 'muyeol']);
-        const L = B.horde.filter(h => h[1] <= w && h[0] !== 'bell');
-        for (let i = 0; i < 5 + w / 10; i++) q.push([4 + i * 2.6, i % 2 ? 'imp' : L[Math.floor(rnd() * L.length)][0]]);
-      } else {
-        // every wave has a star: a new demon the first time, then one that comes up more often than the rest
-        const n = B.count(w),
-          L = B.horde.filter(h => h[1] <= w),
-          fresh = B.horde.find(h => h[1] === w),
-          star = fresh || L[(w * 5 + 2) % L.length],
-          W = L.map(h => (h[0] === 'shade' ? Math.max(1, 6 - w * 0.18) : h[2]) * (h === star ? 1 : 1)),
-          all = W.reduce((a, b) => a + b, 0);
-        let t = 0;
-        if (w % 10 === 5 && w > 10) (q.push([1.5, 'bus']), w > 40 && q.push([5, 'bus']));
-        for (let i = 0; i < n; i++) {
-          let k = star[0];
-          if (rnd() > (star[2] < 1 ? 0.2 : 0.38)) {
-            let r = rnd() * all;
-            for (let j = 0; j < L.length; j++)
-              if ((r -= W[j]) <= 0) {
-                k = L[j][0];
-                break;
-              }
-          }
-          q.push([t + rnd() * 0.3, k]);
-          t += k === 'imp' ? 0.5 : 0.72;
-        }
-      }
-      for (const o of q.slice()) {
-        const p = B.pack[o[1]] || 1;
-        if (p > 1) {
-          o[2] = 1 / p;
-          for (let j = 1; j < p; j++) q.push([o[0] + (j * B.gapPack) / B.kinds[o[1]].v, o[1], 1 / p]);
-        }
-      }
-      const n = {};
-      for (const [, k] of q) n[k] = (n[k] || 0) + 1;
-      return {
-        w,
-        q,
-        top: Object.keys(n)
-          .sort((a, b) => (b === 'muyeol') - (a === 'muyeol') || (b === 'bus') - (a === 'bus') || !S.met[b] - !S.met[a] || n[b] - n[a])
-          .slice(0, 3),
-        n
-      };
-    }
-    function wave() {
+    S.spawn = spawn;
+
+    // ---- the waves of this show. build: nothing walks and the clocks stand still. wave: demons are coming
+    S.worth = {};
+    const plan = () => (S.plan = wave(S.wave + 1, land0.v, S.met)),
+      left = () => S.queue.length > 0 || S.born.length > 0 || S.foes.some(e => !e.ally && !e.loot && !e.dead);
+    plan();
+    function nextWave() {
+      S.due = 0;
+      S.onWave?.(S);
       const w = ++S.wave,
-        q = (S.plan || plan(w)).q;
-      if (w > S.first && MAPS[mapOf(w)] !== MAP) {
-        const old = LEN;
-        setMap(mapOf(w));
-        for (const e of S.foes) {
-          e.d = (e.d / old) * LEN;
-          e.lane = MAP.lines.length > 1 && !e.boss ? e.id % 2 : 0;
-          e.fly2 = null;
-          [e.x, e.y] = pos(e);
-        }
-        for (const c of S.crew) {
-          c.x = MAP.spots[c.spot][0];
-          c.y = MAP.spots[c.spot][1];
-          c.wait = Math.max(c.wait, 0.6);
-        }
-        S.shots = [];
-        S.pools = [];
-        S.ropes = [];
-        place();
-        S.prop = 4;
-        ev('tour', {w});
+        p = S.plan;
+      S.phase = 'wave';
+      S.worth[w] = p.q.reduce((n, [, k]) => n + worth(k), 0);
+      for (const c of S.crew) {
+        c.birds = 0;
+        if (pk.has('sound')) c.fresh = 1;
       }
-      if (has('royal')) {
-        const c = has('royal'),
-          n = B.pay(w) * 9 * c.f.royal;
-        S.hype += n;
-        ev('royal', {c, n});
-      }
-      if (pk.has('sound')) for (const c of S.crew) c.fresh = 1;
-      if (pk.has('savings') && w > S.first) {
-        const n = Math.min(S.hype * B.pk.savings, B.pay(w) * B.pk.saveCap) + B.pay(w) * B.pk.bonus;
-        if (n >= 1) {
-          S.hype += n;
-          ev('interest', {n});
-        }
-      }
-      S.queue.push(...q.map(([t, k, z]) => ({t: S.t + t, k, w, z})));
-      S.next = S.t + (w % 10 === 0 ? 20 : B.gap);
-      S.plan = plan(w + 1);
+      S.queue.push(...p.q.map(([t, k]) => ({t: S.t + t, k, w})));
+      S.next = 0;
+      plan();
       ev('wave', {w});
+    }
+    // may the next wave start now? Early is fine once the whole wave is out of the Rift, but not on top of Gwi-Ma or after the last wave
+    S.canGo = () =>
+      !S.over &&
+      !(S.won && !S.endless) &&
+      (S.phase === 'build' || (!S.queue.length && !S.boss && !(S.wave >= B.goal && !S.endless) && !(S.wave % 10 === 0 && left()) && !(S.seal > 0)));
+    S.go = () => {
+      if (!S.canGo()) return false;
+      nextWave();
+      return true;
+    };
+    S.onward = () => {
+      if (!S.won || S.endless || S.over) return false;
+      S.endless = true;
+      S.phase = 'wave';
+      S.next = S.t + B.rest;
+      return true;
+    };
+    // hype for a wave that is completely gone
+    function payday(w) {
+      const n = (B.bonus(w) + (pk.has('savings') ? Math.min(S.hype * B.pk.savings, B.pk.saveCap) + B.pk.bonus : 0)) * Math.min(1, B.payAt(w) + 0.2);
+      earn(n);
+      ev('cleared', {w, n});
+      for (const c of S.crew)
+        if (c.f.royal) {
+          const n = c.f.royal * (w > B.goal ? B.payAt(w) : 1) * M.fans;
+          earn(n);
+          ev('royal', {c, n});
+        }
+    }
+    function clocks() {
+      let low = S.wave;
+      for (const e of S.foes) if (!e.ally && !e.loot && !e.dead) low = Math.min(low, e.w - 1);
+      for (const q of S.queue) low = Math.min(low, q.w - 1);
+      for (const q of S.born) low = Math.min(low, q.w - 1);
+      while (S.cleared < low) payday(++S.cleared);
+      if (S.phase !== 'wave' || low < S.wave) return;
+      if (S.cleared >= B.goal && !S.won) {
+        S.won = true;
+        S.phase = 'build';
+        S.next = 0;
+        // whoever Host turned around goes too, or what is inside them could still walk to the stage
+        for (const e of S.foes) e.dead = true;
+        ev('won', {map: mapNo});
+      } else if (S.won && !S.endless) S.phase = 'build';
+      else if (!S.auto && !(S.endless && S.wave === B.goal)) {
+        S.phase = 'build';
+        S.next = 0;
+      } else if (!S.next) S.next = S.t + B.rest;
+      else if (S.t >= S.next && !(S.seal > 0)) S.due = 1;
     }
     function target(c, range) {
       let best = null,
         b = -1e9;
       const G = c.A.do === 'thorn' || c.A.do === 'run' ? 'g' : c.A.do === 'slam' || c.A.do === 'pounce' ? 'q' : c.A.do === 'drum' ? 'a' : '';
       for (const e of S.foes) {
-        if (gone(e, G) || e.d < 14 || e.flying || (e.hide && !(e.seen > 0) && !c.f.see && dist(c.x, c.y, e.x, e.y) > 60)) continue;
+        if (gone(e, G) || e.d < 14 || (e.hide && !(e.seen > 0) && !c.f.see)) continue;
         const z = dist(c.x, c.y, e.x, e.y);
         if (z > range) continue;
         const v =
@@ -1876,8 +2378,8 @@
     const cheer = c => {
       let k = 0;
       for (const o of S.crew)
-        if (o !== c && o.kind === 'burst' && !(o.mute > 0) && dist(o.x, o.y, c.x, c.y) <= 108 * (o.f.cheerR || 1))
-          k = Math.max(k, (o.form > 3 ? B.cheer4 : B.attacks.burst.cheer[o.form - 1]) + (o.f.cheer || 0));
+        if (o !== c && o.kind === 'burst' && !(o.mute > 0) && dist(o.x, o.y, c.x, c.y) <= B.attacks.burst.near * (o.f.cheerR || 1))
+          k = Math.max(k, (o.form > 3 ? B.cheer4 : B.attacks.burst.cheer[o.A.g - 1]) + (o.f.cheer || 0));
       return k;
     };
     const some = (c, n, how, r) => {
@@ -1908,7 +2410,7 @@
             w: A.w,
             d,
             a: q,
-            f: c.form,
+            f: look(c),
             fx: A.fx
           });
         }
@@ -1926,24 +2428,25 @@
             T: 0.95,
             reach: A.reach,
             w: A.w,
+            max: A.max,
             hit: [new Set(), new Set()],
             d,
-            f: c.form,
+            f: look(c),
             fx: A.fx
           });
       },
       slam(c, T, A, d) {
-        ev('slam', {c, x: c.x, y: c.y, r: A.range, f: c.form});
-        for (const q of near(c.x, c.y, A.range, 'q')) hurt(q, d, c, A.fx);
+        ev('slam', {c, x: c.x, y: c.y, r: A.range, f: look(c)});
+        for (const q of near(c.x, c.y, A.range, 'q', A.max)) hurt(q, d, c, A.fx);
       },
       drum(c, T, A, d) {
         for (let i = 0; i < A.beats; i++)
           S.later.push({
             t: i * 0.17,
             go: () => {
-              if (c.mute > 0) return;
-              ev('drum', {c, x: c.x, y: c.y, r: A.range, f: c.form, i});
-              for (const q of near(c.x, c.y, A.range, 'a'))
+              if (c.mute > 0 || c.gone) return;
+              ev('drum', {c, x: c.x, y: c.y, r: A.range, f: look(c), i});
+              for (const q of near(c.x, c.y, A.range, 'a', A.max))
                 hurt(q, d, c, i === A.beats - 1 ? {push: 5, ...A.fx} : A.fx.push ? {...A.fx, push: 0} : A.fx);
             }
           });
@@ -1951,7 +2454,7 @@
           S.later.push({
             t: A.beats * 0.17,
             go() {
-              if (c.mute > 0) return;
+              if (c.mute > 0 || c.gone) return;
               for (let i = 0; i < A.sticks; i++) {
                 const a = (i * 6.283) / A.sticks + c.n * 0.3;
                 S.shots.push({
@@ -1965,9 +2468,9 @@
                   hit: new Set(),
                   left: 2,
                   w: 15,
-                  d: d * 1.7,
+                  d: d * 1.4,
                   a,
-                  f: c.form,
+                  f: look(c),
                   fx: A.fx
                 });
               }
@@ -1996,7 +2499,7 @@
               }
             }
         }
-        ev('bolt', {c, pts, f: c.form});
+        ev('bolt', {c, pts, f: look(c)});
       },
       lob(c, T, A, d) {
         for (let i = 0; i < A.n; i++) {
@@ -2009,7 +2512,7 @@
                 ),
                 T.lane
               );
-          S.shots.push({kind: 'lob', c, A, x: c.x, y: c.y, x0: c.x, y0: c.y, x1: tx, y1: ty, u: -i * 0.12, T: 0.5, d, f: c.form});
+          S.shots.push({kind: 'lob', c, A, x: c.x, y: c.y, x0: c.x, y0: c.y, x1: tx, y1: ty, u: -i * 0.12, T: 0.5, d, f: look(c)});
         }
       },
       missile(c, T, A, d) {
@@ -2026,24 +2529,38 @@
             t: 2.4,
             late: i * 0.05,
             d,
-            f: c.form,
+            f: look(c),
             i
           });
       },
       sky(c, T, A, d) {
         const L = some(c, A.n, A.pick, A.range);
         (L.length ? L : [T]).forEach((e, i) => {
-          const q = {kind: 'sky', c, A, e, x: e.x, y: e.y, t: 0.5 + i * 0.1, T: 0.5 + i * 0.1, d, f: c.form, i};
+          const q = {kind: 'sky', c, A, e, x: e.x, y: e.y, t: 0.5 + i * 0.1, T: 0.5 + i * 0.1, d, f: look(c), i};
           S.shots.push(q);
         });
       },
       run(c, T, A, d) {
         const from = Math.min(LEN, T.d + 26);
         for (const k of A.both ? [-1, 1] : [-1])
-          S.shots.push({kind: 'run', lane: T.lane, c, A, dd: A.both ? T.d : from, k, go: A.len, x: T.x, y: T.y, hit: new Map(), d, f: c.form, pt: 0});
+          S.shots.push({
+            kind: 'run',
+            lane: T.lane,
+            c,
+            A,
+            dd: A.both ? T.d : from,
+            k,
+            go: A.len,
+            x: T.x,
+            y: T.y,
+            hit: new Map(),
+            d,
+            f: look(c),
+            pt: 0
+          });
       },
       beam(c, T, A, d) {
-        S.shots.push({kind: 'beam', c, A, x: c.x, y: c.y, to: T, a: Math.atan2(T.y - c.y, T.x - c.x), t: A.T, T: A.T, tick: 0, d, f: c.form});
+        S.shots.push({kind: 'beam', c, A, x: c.x, y: c.y, to: T, a: Math.atan2(T.y - c.y, T.x - c.x), t: A.T, T: A.T, tick: 0, d, f: look(c)});
       },
       pounce(c, T, A, d) {
         const L = [T, ...some(c, A.n * 3, 'first', A.range).filter(e => e !== T && !B.kinds[e.kind].fly)];
@@ -2051,28 +2568,28 @@
       },
       hole(c, T, A, d) {
         const [x, y] = at(Math.max(20, T.d - 8), T.lane);
-        S.shots.push({kind: 'hole', lane: T.lane, c, A, x, y, dd: Math.max(20, T.d - 8), t: A.T, T: A.T, tick: 0, d, f: c.form});
+        S.shots.push({kind: 'hole', lane: T.lane, c, A, x, y, dd: Math.max(20, T.d - 8), t: A.T, T: A.T, tick: 0, d, f: look(c)});
       },
       thorn(c, T, A, d) {
         for (let i = 0; i < A.n; i++) {
           const dd = Math.min(LEN - 10, T.d + 26 + i * 34),
             [x, y] = at(dd, T.lane);
-          S.shots.push({kind: 'lob', c, A, x: c.x, y: c.y, x0: c.x, y0: c.y, x1: x, y1: y, u: -i * 0.1, T: 0.45, d, f: c.form, thorn: 1});
+          S.shots.push({kind: 'lob', c, A, x: c.x, y: c.y, x0: c.x, y0: c.y, x1: x, y1: y, u: -i * 0.1, T: 0.45, d, f: look(c), thorn: 1});
         }
       }
     };
     // one pop-up: a shadow runs under the road, then the claws come out. show: the tiger himself is seen there
     function leap(c, e, wait, r, d, fx, show, big) {
       const go = () => {
-        if (c.mute > 0 || S.over) return;
+        if (c.mute > 0 || c.gone || S.over) return;
         const T = e.dead ? lead().find(q => !q.fly) || e : e,
           [x, y] = T.dead ? [T.x, T.y] : at(Math.min(LEN - 6, T.d + (T.stun > 0 || T.ice > 0 ? 0 : T.v * 0.16)), T.lane);
         ev('leap', {c, x, y, show, big});
         S.later.push({
           t: 0.2,
           go() {
-            ev('claw', {c, x, y, r, f: c.form, big});
-            for (const q of near(x, y, r, 'q')) hurt(q, d, c, fx, big);
+            ev('claw', {c, x, y, r, f: look(c), big});
+            for (const q of near(x, y, r, 'q', big ? 99 : c.A.max)) hurt(q, d, c, fx, big);
           }
         });
       };
@@ -2086,7 +2603,7 @@
       S.later.push({
         t: 0.2,
         go() {
-          if (c.mute > 0) return;
+          if (c.mute > 0 || c.gone) return;
           const T = e.dead ? target(c, c.A.range * 1.2) || e : e;
           let d = dmgOf(c);
           if (c.fresh) {
@@ -2101,10 +2618,10 @@
         }
       });
     }
-    const run = (c, dd, d, look, len, w, fx, lane) =>
+    const run = (c, dd, d, as, len, w, fx, lane) =>
       S.shots.push({
         kind: 'run',
-        lane: lane ?? S.id++ % 2,
+        lane: lane ?? 0,
         c,
         A: {v: 260, w, fx, pool: 0},
         dd: Math.min(LEN - 2, dd),
@@ -2114,9 +2631,9 @@
         y: c.y,
         hit: new Map(),
         d,
-        f: c.form,
+        f: look(c),
         pt: 0,
-        look,
+        look: as,
         x1: 1
       });
     // tricks that go off every few attacks
@@ -2124,8 +2641,8 @@
       S.acts++;
       const f = c.f,
         n = c.n,
-        b = has('work');
-      if (b && b !== c && !(b.mute > 0) && rnd() < 0.2 && dist(b.x, b.y, c.x, c.y) <= 125) {
+        b = has('work') && S.crew.find(b => b.f.work && b !== c && !(b.mute > 0) && dist(b.x, b.y, c.x, c.y) <= 125);
+      if (b && rnd() < 0.2) {
         const [x, y] = pos(T);
         S.shots.push({
           kind: 'work',
@@ -2140,14 +2657,14 @@
           u: 0,
           T: 0.55,
           d: own(b) * B.ab.work,
-          f: b.form
+          f: look(b)
         });
       }
       if (f.again && n % f.again === 0)
         S.later.push({
           t: 0.16,
           go() {
-            if (!(c.mute > 0)) {
+            if (!(c.mute > 0) && !c.gone) {
               ev('again', {c});
               DO[c.A.do](c, T.dead ? target(c, c.A.range * 1.2) || T : T, c.A, dmgOf(c) * (f.againD || 1));
             }
@@ -2177,7 +2694,7 @@
           t: 0.75,
           go() {
             ev('reverb', {c, x: c.x, y: c.y, r: c.A.range * 1.1});
-            for (const e of near(c.x, c.y, Math.min(150, c.A.range * 1.1), 'a'))
+            for (const e of near(c.x, c.y, Math.min(150, c.A.range * 1.1), 'a', c.A.max))
               hurt(e, d * B.ab.reverb * 3 * f.reverb, c, f.reverbP ? {push: f.reverbP} : null, 1);
           }
         });
@@ -2225,16 +2742,18 @@
         if (e) {
           c.dt = f.dog;
           e.back = S.t;
-          S.shots.push({kind: 'dog', c, e, x: c.x, y: c.y, go: 0, d: own(c) * 1.6, f: c.form});
+          S.shots.push({kind: 'dog', c, e, x: c.x, y: c.y, go: 0, d: own(c) * 1.6, f: look(c)});
         } else c.dt = 0.6;
       }
-      if (f.bird && (c.bt = (c.bt ?? 5) - dt) <= 0) {
+      if (f.bird && c.birds < B.ab.birds[c.t[2] > 0 ? 1 : 0] && (c.bt = (c.bt ?? 4) - dt) <= 0) {
         c.bt = f.bird;
-        const n = B.pay(S.wave) * B.ab.bird * (f.birdX || 1) * M.fans,
+        c.birds++;
+        const n = B.ab.bird * (f.birdX || 1) * B.payAt(S.wave) * M.fans,
           q = S.foes[Math.floor(rnd() * S.foes.length)];
-        S.hype += n;
+        earn(n);
         ev('bird', {c, n, x: q.x, y: q.y});
       }
+      if (f.radar) for (const e of S.foes) if (e.hide && !gone(e) && dist(c.x, c.y, e.x, e.y) <= c.A.range * 1.3) e.seen = Math.max(e.seen, 0.5);
       if (!f.gulp && !f.award) return;
       if ((c.tk -= dt) > 0) return;
       if (f.gulp) {
@@ -2267,9 +2786,10 @@
     S.bigCd = c => B.big[c.kind] * M.encore;
     S.canBig = c => !!(c.f.move || c.form > 3);
     S.use = c => {
-      if (!S.canBig(c) || c.big > 0 || c.mute > 0 || S.over) return false;
+      if (!S.canBig(c) || c.big > 0 || c.mute > 0 || c.gone || S.over || S.phase !== 'wave') return false;
       c.big = S.bigCd(c);
       cheerUp(B.crowd.big);
+      if (S.boss && S.boss.shield > 0) crack(S.boss); // the page says: Shield! Tap a move.
       const L = c.f.move || 0;
       ev('big', {c, L});
       c.show = 1.3;
@@ -2277,14 +2797,14 @@
       if (c.form > 3) S.later.push({t: L ? 0.5 : 0, go: () => superMove(c)});
       return true;
     };
-    const lead = () => S.foes.filter(e => !gone(e)).sort((a, b) => b.d - a.d);
+    const lead = () => S.foes.filter(e => !gone(e) && e.d > 0).sort((a, b) => b.d - a.d);
     const MOVE = {
       blade(c, L, d) {
         const F = lead(),
           T = L > 1 ? 6 : 3;
         for (let i = 0; i < (L > 2 ? 2 : 1); i++) {
           const e = F[Math.min(F.length - 1, i * 4)] || {x: 360, y: 200, dead: 1};
-          S.shots.push({kind: 'storm', c, x: e.x, y: e.y, to: e, t: T, T, tick: 0, r: 74, d: d * B.ab.storm * (L > 2 ? 1.7 : 1), f: c.form});
+          S.shots.push({kind: 'storm', c, x: e.x, y: e.y, to: e, t: T, T, tick: 0, r: 74, d: d * B.ab.storm * (L > 2 ? 1.7 : 1), f: look(c)});
         }
       },
       ring(c, L) {
@@ -2370,10 +2890,8 @@
           if (e.boss || K.big) {
             e.chill = Math.max(e.chill, T + 1);
             hurt(e, d * 6, c, null, 1);
-          } else if (!K.noIce || has('cold')) {
-            e.ice = (T * (K.tough && !has('cold') ? 0.7 : 1)) / (1 + 2 * mad(e));
-            e.iceCd = e.ice + 2;
-            e.burn = 0;
+          } else if (!K.noIce || c.f.cold) {
+            freeze(e, (T * (K.tough && !c.f.cold ? 0.7 : 1)) / (1 + e.cold * 0.5) / (1 + 2 * mad(e)));
             e.guard = 0;
             hurt(e, d * 3, c, null, 1);
             if (L > 2)
@@ -2395,7 +2913,7 @@
         const F = L > 2 ? S.foes.filter(e => !gone(e)) : near(T.x, T.y, L > 1 ? 185 : 125);
         ev('rewind', {c, x: T.x, y: T.y, L});
         for (const e of F) {
-          if (soft(e) && !e.fly) e.fly2 = {from: e.d, to: Math.max(6, L > 2 ? 6 + rnd() * 50 : e.d - e.v * 3.4), t: 0, slow: 1, c};
+          if (soft(e) && !e.fly) e.fly2 = {from: e.d, to: L > 2 ? 6 : e.d - e.v * 3.4, t: 0, slow: 1, c};
           hurt(e, d * (L > 1 ? 12 : 5) * (soft(e) ? 1 : 2.4), c, null, 1);
         }
       },
@@ -2430,7 +2948,7 @@
           T = L > 1 ? 11 : 6;
         for (let i = 0; i < (L > 2 ? 3 : 1); i++) {
           const e = F[Math.min(F.length - 1, i * 3)] || {x: 360, y: 200};
-          S.shots.push({kind: 'cloud', c, x: e.x, y: e.y - 60, t: T, T, tick: 0.3 + i * 0.12, d: d * B.ab.cloud, f: c.form, i});
+          S.shots.push({kind: 'cloud', c, x: e.x, y: e.y - 60, t: T, T, tick: 0.3 + i * 0.12, d: d * B.ab.cloud, f: look(c), i});
         }
       },
       burst(c, L, d) {
@@ -2453,7 +2971,7 @@
             u: -i * 0.13,
             T: 0.6,
             d: d * B.ab.finale,
-            f: c.form
+            f: look(c)
           })
         );
       }
@@ -2488,58 +3006,79 @@
         return;
       }
       ev(A.pool ? 'flame' : 'burst', {x: q.x1, y: q.y1, r: A.r, f: q.f, c: q.c});
-      for (const e of near(q.x1, q.y1, A.r + 6)) hurt(e, q.d, q.c, A.fx, q.mini);
+      for (const e of near(q.x1, q.y1, A.r + 6, '', q.mini ? 2 : A.max)) hurt(e, q.d, q.c, A.fx, q.mini);
       if (!q.mini) minis(q.c, q.x1, q.y1, q.d, A.n > 2 ? 2 : 3);
       if (A.pool) puddle(q.x1, q.y1, A.r, A.pool, q);
     }
     const puddle = (x, y, r, t, q) => S.pools.push({x, y, r, t, T: t, d: q.d, f: q.f, c: q.c, tick: 0});
-    // the tree: price of the next step in a branch, 0 if it cannot be bought. why: 'max', 'shut' (another branch is taken) or 'train'
-    S.stepCost = (c, p) => {
-      const n = c.t[p];
-      if (n >= 5) return 0;
-      const o = c.t.filter((_, i) => i !== p).sort((a, b) => b - a);
-      if (o[1] > 0 && !n) return 0;
-      if (n >= 2 && o[0] > 2 && !pk.has('headliner')) return 0;
-      if ((c.train || 0) < B.treeOpen[n]) return 0;
-      return Math.round(B.treeCost[n] * off);
-    };
+    // the tree. why: '' yes, 'max' all done, 'shut' another branch is taken, 'taken' another one of this kind owns this step 5, 'train' needs more training
     S.why = (c, p) => {
       const n = c.t[p];
       if (n >= 5) return 'max';
       const o = c.t.filter((_, i) => i !== p).sort((a, b) => b - a);
       if ((o[1] > 0 && !n) || (n >= 2 && o[0] > 2 && !pk.has('headliner'))) return 'shut';
+      if (n === 4 && S.crew.some(q => q !== c && q.id === c.id && q.t[p] > 4)) return 'taken';
       return (c.train || 0) < B.treeOpen[n] ? 'train' : '';
+    };
+    // price of the next step in a branch, 0 if it cannot be bought
+    S.stepCost = (c, p) => {
+      if (c.gone || S.why(c, p)) return 0;
+      const n = c.t[p];
+      return five(B.stepCost(c.id, c.kind, p, n) * off);
+    };
+    const grown = (c, k) => {
+      const had = c.f.move;
+      S.hype -= k;
+      c.paid += k;
+      tune(c);
+      gather();
+      if (c.f.move && !had) c.big = Math.min(c.big, 1.2);
+      if (pk.has('quick')) {
+        c.wait = Math.min(c.wait, 0.1);
+        c.rush = B.pk.quick[1];
+        ev('rush', {c});
+      }
     };
     S.buy = (c, p) => {
       const k = S.stepCost(c, p);
-      if (!k || S.hype < k) return false;
-      S.hype -= k;
+      if (!k || S.hype < k || S.over) return false;
       c.t[p]++;
-      const had = c.f.move;
-      tune(c);
-      if (c.f.move && !had) c.big = Math.min(c.big, 1.2);
+      if (c.t[p] > c.t[c.top | 0]) c.top = p; // the main branch, for the clothes and the colors
+      grown(c, k);
       ev('level', {c, path: p, step: c.t[p]});
       return true;
     };
-    S.lvlCost = c => Math.round(B.cost(c.lvl) * off);
-    S.level = c => {
-      const k = S.lvlCost(c);
-      if (c.lvl >= B.maxLvl || S.hype < k) return false;
-      S.hype -= k;
-      c.lvl++;
-      leadNow();
-      ev('level', {c});
+    // the final form. '' yes, 'none' the player does not own one, 'done' has it already, 'step' needs a step 3 first, 'taken' another one has it
+    S.whyFinal = c => {
+      const path = who(c.id)?.path;
+      return !path || !B.finals[c.kind][path]
+        ? 'none'
+        : c.form > 3
+          ? 'done'
+          : S.crew.some(q => q !== c && q.id === c.id && q.form > 3)
+            ? 'taken'
+            : Math.max(...c.t) < B.finalStep
+              ? 'step'
+              : '';
+    };
+    S.finalCost = c => (c.gone || S.whyFinal(c) ? 0 : five(B.base(c.id) * B.finalCost * off));
+    S.goFinal = c => {
+      const k = S.finalCost(c);
+      if (!k || S.hype < k || S.over) return false;
+      c.form = 4;
+      c.path = who(c.id).path;
+      grown(c, k);
+      ev('final', {c});
       return true;
     };
-    // the thing on the stage a player can tap, every 45 seconds
-    S.prop = 10;
-    S.propCd = 45;
-    S.plan = plan(S.wave + 1);
+    // the thing on the map a player can tap
+    S.prop = B.prop.first;
+    S.propCd = B.prop.cd * M.encore;
     S.tapProp = () => {
-      if (S.prop > 0 || S.over) return false;
+      if (S.prop > 0 || S.over || S.phase !== 'wave') return false;
       S.prop = S.propCd;
       const k = MAP.prop,
-        d = team() * 5,
+        d = team() * B.prop.power,
         all = S.foes.filter(e => !gone(e, 'a'));
       ev('prop', {id: k, x: MAP.at[0], y: MAP.at[1]});
       const src = {kind: 'prop', id: 0, f: {}, form: 1, x: MAP.at[0], y: MAP.at[1], A: {}};
@@ -2604,7 +3143,7 @@
       } else if (k === 'pillow')
         for (const e of all) {
           if (soft(e)) {
-            e.nap = 3.4 / (1 + 2 * mad(e));
+            e.nap = 3 / (1 + e.tire) / (1 + 2 * mad(e));
             if (e.under > 0) e.under = 0;
           } else e.chill = Math.max(e.chill, 5);
           hurt(e, d * 0.5, src, null, 1);
@@ -2628,31 +3167,9 @@
         return true;
       }
     };
-    S.moveTo = (c, spot) => {
-      const o = S.crew.find(q => q.spot === spot && q !== c),
-        was = c.spot;
-      for (const [q, z] of [
-        [c, spot],
-        [o, was]
-      ])
-        if (q) {
-          q.spot = z;
-          q.x = MAP.spots[z][0];
-          q.y = MAP.spots[z][1];
-          q.wait = Math.max(q.wait, 0.5);
-          ev('moved', {c: q});
-        }
-      place();
-      if (pk.has('quick') && S.t > (c.hopAt || 0)) {
-        c.hopAt = S.t + 8;
-        c.wait = 0;
-        c.rush = 4;
-        ev('rush', {c});
-      }
-    };
     S.cast = id => {
       const m = S.moves[id];
-      if (!m || m.cd > 0 || S.over) return false;
+      if (!m || m.cd > 0 || S.over || S.phase !== 'wave') return false;
       const Q = B.moves[id],
         l = m.lvl;
       m.cd = Q.cd * M.encore;
@@ -2686,7 +3203,7 @@
     };
     function superMove(c) {
       const p = c.path,
-        d = B.attacks[c.kind].dmg * power(c) * B.super[p];
+        d = own(c) * B.super[p];
       ev('super', {c, path: p});
       if (p === 'robot') S.shots.push({kind: 'sweep', c, dd: LEN, x: MAP.goal[0], y: MAP.goal[1], hit: new Set(), d, t: 1.3});
       else
@@ -2694,7 +3211,7 @@
           t: 0.45,
           go() {
             for (const e of [...S.foes]) if (!gone(e, 'a')) hurt(e, d, c, p === 'demon' ? {burn: 5} : {stun: 0.9}, 1);
-            if (p === 'god' && S.voices < B.voices && S.t > S.gift) {
+            if (p === 'god' && S.voices < S.full && S.t > S.gift) {
               S.voices++;
               S.gift = S.t + 50;
               ev('gift', {c});
@@ -2704,14 +3221,20 @@
     }
     S.step = dt => {
       if (S.over) return;
+      if (S.due) nextWave();
       S.t += dt;
-      if (S.prop > 0) S.prop -= dt;
+      // while nothing walks, every clock waits too
+      const on = S.phase === 'wave';
+      if (on) {
+        if (S.prop > 0) S.prop -= dt;
+        if (S.gcd > 0) S.gcd -= dt;
+        for (const m in S.moves) S.moves[m].cd = Math.max(0, S.moves[m].cd - dt);
+      }
       if (S.slow > 0) S.slow -= dt;
       if (S.encore > 0) S.encore -= dt;
-      if (S.gcd > 0) S.gcd -= dt;
       if (S.seal > 0) {
         S.seal -= dt;
-        S.next += dt;
+        if (S.next) S.next += dt;
         for (const q of S.queue) q.t += dt;
         S.touch = (S.touch || 0) - dt;
         if (S.touch <= 0) {
@@ -2721,23 +3244,11 @@
         }
         if (S.seal <= 0) ev('unseal', {});
       }
-      for (const m in S.moves) S.moves[m].cd = Math.max(0, S.moves[m].cd - dt);
-      if (
-        (S.t >= S.next && !(S.boss && S.wave % 10 === 0)) ||
-        (!S.foes.some(e => !e.ally) && !S.queue.length && !S.born.length && S.next - S.t > 1.2 && S.wave && ((S.next = S.t + 1.2), 0))
-      )
-        wave();
-      for (const q of S.born.splice(0)) {
-        const e = spawn(q.k, q.w, q.z);
-        e.d = q.d;
-        if (q.lane !== undefined) e.lane = q.lane;
-        [e.x, e.y] = pos(e);
-        e.born = S.t - 9;
-        e.pop = 0.18;
-      }
+      clocks();
+      for (const {k, w, ...more} of S.born.splice(0)) spawn(k, w, {...more, born: S.t - 9, pop: 0.18});
       for (let i = S.queue.length; i--;)
         if (S.t >= S.queue[i].t) {
-          spawn(S.queue[i].k, S.queue[i].w, S.queue[i].z);
+          spawn(S.queue[i].k, S.queue[i].w);
           S.queue.splice(i, 1);
         }
       if (S.later.length) {
@@ -2745,12 +3256,21 @@
         S.later = [];
         for (const q of L) (q.t -= dt) <= 0 ? q.go() : S.later.push(q);
       }
+      if (S.mob) storm(dt);
       const sl = S.slow > 0 ? 1 - S.slowBy : 1;
+      dress();
+      // the first one stands first. They hardly ever change places, so this is quick
+      for (let i = 1; i < S.foes.length; i++)
+        for (let j = i; j && S.foes[j].d > S.foes[j - 1].d; j--) [S.foes[j], S.foes[j - 1]] = [S.foes[j - 1], S.foes[j]];
+      let ahead = null;
+      for (const r of S.ropes) r.n = 0;
+      let wait = 0;
       for (const e of S.foes) {
         if (e.dead) continue;
         e.flash = Math.max(0, e.flash - dt);
         if (e.weak > 0) e.weak -= dt;
         if (e.tire > 0) e.tire -= dt * 0.12;
+        if (e.cold > 0) e.cold -= dt * 0.05;
         if (e.shove > 0) e.shove -= dt * 0.06;
         if (e.hush > 0) e.hush -= dt;
         if (e.markT > 0 && (e.markT -= dt) <= 0) e.mark = 0;
@@ -2782,7 +3302,7 @@
             e.ally = 0;
             e.guard = 0;
             if (c.f.bribeBoom) {
-              ev('boom', {x: e.x, y: e.y, r: 46, c, f: c.form});
+              ev('boom', {x: e.x, y: e.y, r: 46, c, f: look(c)});
               for (const q of near(e.x, e.y, 50)) if (q !== e) hurt(q, e.max * 0.6, c, null, 1);
             }
             hurt(e, e.hp * 99, 0, null, 1);
@@ -2838,18 +3358,18 @@
             if (e.shield <= 0) ev('unshield', {e});
           } else if (!(e.hush > 0) && (e.timer -= dt) <= 0) {
             e.timer = 7.2;
-            const g = has('guard'),
-              up = S.crew.filter(c => !(c.mute > 0) && !(g && dist(g.x, g.y, c.x, c.y) <= 130)),
+            const guards = S.crew.filter(g => g.f.guard),
+              up = S.crew.filter(c => !(c.mute > 0) && !guards.some(g => dist(g.x, g.y, c.x, c.y) <= 130)),
               acts = ['shield', up.length ? 'mute' : 'shield'];
             if (e.w >= 20) acts.push('call');
             if (e.w >= 30) acts.push('step');
             const act = acts[e.turn++ % acts.length];
             if (act === 'call') {
               ev('call', {e});
-              for (let i = 0; i < 3; i++) S.born.push({k: ['red', 'imp', 'gold'][i], w: e.w, d: e.d + 20 + i * 12});
+              for (let i = 0; i < 3; i++) S.born.push({k: ['red', 'imp', 'gold'][i], w: e.w, d: Math.min(LEN - 60, e.d + 40 + i * 26)});
             } else if (act === 'step') {
               ev('step', {e, x: e.x, y: e.y});
-              e.d = Math.min(LEN - 170, e.d + 110);
+              e.d = Math.max(e.d, Math.min(LEN - 170, e.d + 110)); // never back when he is close to the stage
               [e.x, e.y] = at(e.d, e.lane);
             } else if (act === 'mute') {
               const c = up[Math.floor(rnd() * up.length)];
@@ -2862,13 +3382,21 @@
             e.cast = 0.9;
           }
           if (e.cast > 0) e.cast -= dt;
+          // the fans who jumped on him push him back up the road at the end
+          if (e.pile > 0) {
+            const k = 0.3,
+              was = Math.min(k, e.pile);
+            e.pile = Math.max(0, e.pile - dt);
+            e.d = Math.max(Math.min(6, e.d), e.d - ((was - Math.min(k, e.pile)) / k) * 60);
+            [e.x, e.y] = at(e.d, e.lane);
+          }
         }
         if (e.kind === 'lantern' && !(e.hush > 0) && (e.heal -= dt) <= 0) {
           e.heal = 2.6;
           let n = 0;
           for (const q of S.foes)
             if (!q.dead && q !== e && !q.boss && !q.ally && q.hp < q.max && !(q.burn > 0 && has('dry')) && dist(e.x, e.y, q.x, q.y) < 62) {
-              q.hp = Math.min(q.max, q.hp + e.max * 0.22);
+              q.hp = Math.min(q.max, q.hp + e.max * 0.15);
               n++;
             }
           if (n) {
@@ -2886,6 +3414,7 @@
           if (u >= 1) {
             e.fly2 = null;
             e.stun = Math.max(e.stun, 0.25);
+            settle(e);
             if (f.c?.f.crash && !f.slow) {
               ev('boom', {x: e.x, y: e.y, r: 44, c: f.c, f: 1});
               ev('slam', {c: f.c, x: e.x, y: e.y, r: 44, f: 1});
@@ -2915,24 +3444,36 @@
         const back = e.dizzy > 0 ? -0.75 : e.loot ? -1.15 : 1;
         if (e.dizzy > 0) e.dizzy -= dt;
         const was = e.d;
-        e.d +=
-          ((back * e.v * LEN) / 1210) *
+        const free =
+          e.v *
           (e.haste > 0 ? 1.5 : 1) *
           (e.under > 0 ? 1.5 : 1) *
           (1 + mad(e)) *
           (e.boss ? 0.5 + sl * 0.5 : sl) *
           (e.chill > 0 ? (e.boss ? 0.8 : 0.6) : 1) *
-          (e.shield > 0 ? 0.55 : 1) *
-          dt;
-        if (back < 0) e.d = Math.max(e.loot ? 0 : 5, e.d);
+          (e.shield > 0 ? 0.55 : 1);
+        // the line: whoever gets too close to the one ahead walks no faster than that one, or slower until there is room again.
+        // Much faster kinds walk past, somebody who is frozen or stunned is walked around, and nobody ever stops. So nothing can block the road
+        let sp = free;
+        if (back > 0 && !e.fly && !(e.under > 0)) {
+          const m = ahead ? ahead.d - e.d : 99;
+          const room = ahead ? (wideOf(e) + wideOf(ahead)) / 2 : 0;
+          if (m < room && e.v * (e.haste > 0 ? 1.5 : 1) < ahead.v * 1.2)
+            sp = Math.max(free * B.line.least, Math.min(free, ahead.sp * (m < room - 6 ? B.line.slow : 1)));
+          e.sp = sp;
+        }
+        e.d += back * sp * dt;
+        if (back < 0) e.d = Math.max(e.loot ? 0 : -60, e.d);
         e.held = 0;
         if (!e.fly && !(e.under > 0) && !K.big && back > 0)
           for (const r of S.ropes)
-            if (r.lane === (e.lane || 0) && was <= r.d - 6 && e.d > r.d - 7 && (!e.boss || r.c.f.ropeBoss)) {
-              e.d = Math.max(was, r.d - 7 - (e.id % 5) * 3.4);
+            if (r.lane === (e.lane || 0) && was <= r.d - 6 && e.d > r.d - 7 - r.n * 20 && (!e.boss || r.c.f.ropeBoss)) {
+              e.d = Math.max(was, r.d - 7 - r.n * 20);
+              r.n++;
               e.held = 1;
             }
-        if (S.seal > 0 && !e.loot && e.d > LEN - 58) e.d = LEN - 58 - (e.id % 4) * 3;
+        if (back > 0 && !e.fly && !(e.under > 0) && !e.held) ahead = e;
+        if (S.seal > 0 && !e.loot && e.d > LEN - 58) e.d = LEN - 58 - Math.min(9, wait++) * 22;
         if (e.loot && e.d <= 6) {
           e.dead = true;
           ev('escape', {e});
@@ -2944,7 +3485,7 @@
         e.y = y + e.off * 0.5;
         if (Math.abs(e.x - ox) > 0.05 && Math.abs(e.x - ox) < 6) e.face = e.x > ox ? 1 : -1;
         if (e.d >= LEN - 3 && K.thief) {
-          const n = Math.round(S.hype * 0.15);
+          const n = Math.round(Math.min(S.hype * B.steal[0], B.steal[1]));
           e.loot = Math.max(1, n);
           S.hype -= n;
           e.d = LEN - 6;
@@ -2953,19 +3494,29 @@
         }
         if (e.d >= LEN - 3) {
           e.dead = true;
-          const n = e.boss ? S.voices : Math.min(S.voices, K.big ? 15 : K.tough ? 6 : Math.max(1, Math.round(3 * (e.z || 1))));
+          const n = Math.min(S.voices, e.boss ? B.bossSouls(e.w) : K.souls);
           S.voices -= n;
           hushed(n);
           if (e.boss) S.boss = null;
           ev('steal', {x: e.x, y: e.y, n, e});
-          if (S.voices <= 0 && pk.has('lastencore') && !S.saved) {
+          // Last Encore comes first, so the last Gwi-Ma comes back after it too and has to be beaten
+          const saved = S.voices <= 0 && pk.has('lastencore') && !S.saved;
+          if (saved) {
             S.saved = 1;
             S.voices = B.pk.back;
+          }
+          if (e.boss && e.w >= B.bossStays && S.voices > 0) {
+            e.dead = false;
+            S.boss = e;
+            Object.assign(e, {d: 0, since: S.t, shield: 0, born: S.t});
+            [e.x, e.y] = pos(e);
+            ev('again', {e});
+          }
+          if (saved) {
             ev('saved', {});
             for (const q of S.foes)
               if (!q.dead) {
-                q.d = Math.max(0, q.d - LEN * (q.boss ? 0.25 : 0.42));
-                q.flying = 0;
+                q.d = Math.max(q.boss ? 0 : -200, q.d - LEN * (q.boss ? 0.25 : 0.42));
                 [q.x, q.y] = pos(q);
               }
             break;
@@ -2978,21 +3529,11 @@
         }
       }
       if (S.foes.some(e => e.dead)) S.foes = S.foes.filter(e => !e.dead);
-      {
-        let low = S.wave;
-        for (const e of S.foes) if (!e.ally && !e.loot) low = Math.min(low, e.w - 1);
-        for (const q of S.queue) low = Math.min(low, q.w - 1);
-        for (const q of S.born) low = Math.min(low, q.w - 1);
-        if (low > S.cleared) {
-          S.cleared = low;
-          ev('cleared', {w: low});
-        }
-      }
       for (const c of S.crew) {
         if (c.act > 0) c.act -= dt;
         if (c.rush > 0) c.rush -= dt;
         clock(c, dt);
-        if (c.big > 0) c.big -= dt;
+        if (c.big > 0 && on) c.big -= dt;
         if (c.star > 0) c.star -= dt;
         if (c.mute > 0) {
           c.mute -= dt;
@@ -3004,8 +3545,8 @@
           (S.encore > 0 ? 2 : S.seal > 0 ? B.crowd.fast : 1) *
           (1 + cheer(c)) *
           M.tempo *
-          (pk.has('duet') && c.duo ? 1.15 : 1) *
-          (c.rush > 0 ? 1.5 : 1);
+          (pk.has('duet') && c.duo ? B.pk.duet : 1) *
+          (c.rush > 0 ? B.pk.quick[0] : 1);
         if (c.wait <= 0) {
           const e = target(c, c.A.range);
           if (e) {
@@ -3014,13 +3555,27 @@
           } else if (c.A.do === 'thorn' && S.pools.filter(p => p.thorn && p.c === c).length < 5 + 3 * c.A.n) {
             for (let i = 0; i < 14; i++) {
               const dd = 30 + rnd() * (LEN - 90),
-                l = i % 2,
-                [x, y] = at(dd, l);
+                [x, y] = at(dd);
               if (dist(c.x, c.y, x, y) > c.A.range || S.pools.some(p => p.thorn && dist(p.x, p.y, x, y) < 20)) continue;
               c.wait = c.A.cd;
               c.act = 0.5;
               c.face = x >= c.x ? 1 : -1;
-              S.shots.push({kind: 'lob', c, A: c.A, x: c.x, y: c.y, x0: c.x, y0: c.y, x1: x, y1: y, u: 0, T: 0.45, d: dmgOf(c), f: c.form, thorn: 1});
+              S.shots.push({
+                kind: 'lob',
+                c,
+                A: c.A,
+                x: c.x,
+                y: c.y,
+                x0: c.x,
+                y0: c.y,
+                x1: x,
+                y1: y,
+                u: 0,
+                T: 0.45,
+                d: dmgOf(c),
+                f: look(c),
+                thorn: 1
+              });
               break;
             }
           }
@@ -3057,7 +3612,7 @@
           q.x = q.c.x + Math.cos(q.a) * r;
           q.y = q.c.y + Math.sin(q.a) * r * 0.85;
           for (const e of S.foes)
-            if (!gone(e) && !q.hit[h].has(e) && dist(q.x, q.y, e.x, e.y) < q.w) {
+            if (!gone(e) && q.hit[h].size < q.max && !q.hit[h].has(e) && dist(q.x, q.y, e.x, e.y) < q.w) {
               q.hit[h].add(e);
               hurt(e, q.d, q.c, q.fx);
             }
@@ -3097,7 +3652,7 @@
             q.x += Math.cos(q.a) * q.v * dt;
             q.y += Math.sin(q.a) * q.v * dt;
             if (!q.to.dead && dist(q.x, q.y, q.to.x, q.to.y) < 13) {
-              if (A.r) for (const e of near(q.x, q.y, A.r)) hurt(e, q.d, q.c, A.fx);
+              if (A.r) for (const e of near(q.x, q.y, A.r, '', A.max)) hurt(e, q.d, q.c, A.fx);
               else hurt(q.to, q.d, q.c, A.fx);
               ev('boom', {x: q.x, y: q.y, r: A.r || 10, c: q.c, f: q.f});
               minis(q.c, q.x, q.y, q.d, 1);
@@ -3112,7 +3667,7 @@
           }
           if (q.t <= 0) {
             ev('strike', {x: q.x, y: q.y, r: A.r, c: q.c, f: q.f, i: q.i});
-            for (const e of near(q.x, q.y, A.r)) hurt(e, q.d, q.c, A.fx, q.twice);
+            for (const e of near(q.x, q.y, A.r, '', A.max)) hurt(e, q.d, q.c, A.fx, q.twice);
             minis(q.c, q.x, q.y, q.d, 2);
             if (q.c.f.hang && !q.twice) keep.push({...q, t: 0.34, T: 0.34, twice: 1, d: q.d * 0.5});
             live = false;
@@ -3125,7 +3680,7 @@
           for (const e of S.foes)
             if (!gone(e, q.look === 'quake' ? 'q' : 'g') && dist(q.x, q.y, e.x, e.y) < A.w) {
               const t = q.hit.get(e);
-              if (t === undefined || (A.tick && S.t - t > A.tick)) {
+              if ((t === undefined && q.hit.size < (A.max || 99)) || (A.tick && S.t - t > A.tick)) {
                 q.hit.set(e, S.t);
                 hurt(e, q.d, q.c, A.fx, q.x1);
               }
@@ -3183,7 +3738,7 @@
           if (q.u >= 1) {
             ev('work', {x: q.x1, y: q.y1, r: A.r, c: q.c, big: q.big});
             for (const e of near(q.x1, q.y1, A.r)) hurt(e, q.d, q.c, null, 1);
-            if (q.pays) S.hype += B.pay(S.wave) * 0.8;
+            if (q.pays) earn(B.ab.finalePay * B.payAt(S.wave));
             live = false;
           }
         } else if (q.kind === 'dog') {
@@ -3207,10 +3762,12 @@
           } else if (q.go === 1) {
             q.t += dt / 0.9;
             const e = q.e;
-            if (gone(e) || q.t >= 1) q.go = 2;
-            else {
+            if (gone(e) || q.t >= 1) {
+              q.go = 2;
+              settle(e);
+            } else {
               const ox = e.x;
-              e.d = Math.max(10, q.from - 105 * (B.kinds[e.kind].tough ? 0.5 : 1) * q.t);
+              e.d = Math.max(-20, q.from - 105 * (B.kinds[e.kind].tough ? 0.5 : 1) * q.t);
               e.stun = Math.max(e.stun, 0.12);
               [e.x, e.y] = pos(e);
               q.x = e.x + (e.x > ox ? 14 : -14);
@@ -3306,7 +3863,7 @@
           }
         } else if ((p.tick -= dt) <= 0) {
           p.tick = 0.5;
-          for (const e of near(p.x, p.y, p.r + 5, 'g')) hurt(e, p.d * 0.52, p.c, {burn: 0.6, chill: p.c.f.sticky ? 1 : 0});
+          for (const e of near(p.x, p.y, p.r + 5, 'g', p.c.A.max)) hurt(e, p.d * 0.52, p.c, {burn: 0.6, chill: p.c.f.sticky ? 1 : 0});
         }
       }
       S.pools = S.pools.filter(p => p.t > 0);
@@ -3314,7 +3871,8 @@
         r.t -= dt;
         if ((r.tick -= dt) <= 0) {
           r.tick = 0.5;
-          if (r.c.f.ropeHurt) for (const e of S.foes) if (e.held && !gone(e, 'g') && Math.abs(e.d - r.d) < 34) hurt(e, own(r.c) * 1.1, r.c, null, 1);
+          if (r.c.f.ropeHurt)
+            for (const e of S.foes) if (e.held && !gone(e, 'g') && e.d < r.d && r.d - e.d < 120) hurt(e, own(r.c) * 1.1, r.c, null, 1);
         }
       }
       S.ropes = S.ropes.filter(r => r.t > 0);
@@ -3328,11 +3886,64 @@
     S.dmgOf = dmgOf;
     S.rangeOf = rangeOf;
     S.rnd = rnd;
+    S.rng = () => s;
+    S.boost = {...o.boost};
+    // the whole show as plain data, see saveshow.js. S.onWave is called right before a wave starts: the moment to save
+    S.pack = () => ({rules: RULES(), tier, ...root.SaveShow.pack(S)});
+    if (o.from) {
+      const rules = {
+        tune,
+        make: recruit,
+        settle(n, top) {
+          s = n >>> 0;
+          uid = Math.max(uid, top);
+          gather();
+          plan();
+        }
+      };
+      // the second chance always starts on an empty road
+      !o.fresh && o.from.rules === RULES() && root.SaveShow.whole(o.from, B)
+        ? root.SaveShow.unpack(S, o.from, rules)
+        : root.SaveShow.rebuild(S, o.from, api, rules);
+      if (o.fresh) {
+        S.voices = Math.max(S.voices, o.fresh.souls);
+        S.hype += o.fresh.hype;
+      }
+    }
     return S;
   }
+  // a fingerprint of the rules and all their numbers. A saved show from other rules is rebuilt instead of continued to the letter
+  let print = '';
+  const RULES = () =>
+      (print ||= root.SaveShow.hash(
+        String(start) +
+          attack +
+          wave +
+          canPlace +
+          at +
+          groups +
+          late +
+          JSON.stringify([B, WAVES, MAPS], (k, v) => (typeof v === 'function' ? String(v) : v))
+      )),
+    // a saved show again. more: {auto, fresh: {souls, hype}}. fresh is the second chance: the start of the wave after the last cleared one, at least so many souls, so much hype on top.
+    // A saved text can be old or broken, so nothing in it is taken for granted
+    resume = (d, more) =>
+      start({
+        map: d.S?.map,
+        tier: d.tier,
+        roster: (Array.isArray(d.roster) ? d.roster : []).filter(r => r && B.attacks[r.kind] && B.price[r.id]),
+        moves: Object.fromEntries(Object.entries(d.moves || {}).map(([k, m]) => [k, Math.min(3, m?.lvl | 0)])),
+        boost: d.boost || {},
+        perks: Array.isArray(d.perks) ? d.perks : [],
+        ...more,
+        from: d
+      });
   const api = {
     start,
+    resume,
+    RULES,
     B,
+    // only for the old home screen
     get SPOTS() {
       return MAP.spots;
     },
@@ -3344,7 +3955,9 @@
     },
     MAPS,
     setMap,
-    mapOf,
+    canPlace,
+    WAVES,
+    wave,
     CREW,
     attack,
     at,

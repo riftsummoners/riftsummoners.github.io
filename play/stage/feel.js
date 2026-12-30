@@ -17,7 +17,7 @@ window.FEEL = (() => {
   const wave = [0, 0, 0];
   let lost = 0;
   function crowd(g, o) {
-    // o: {W, H, t, fans, seal, hot, home}
+    // o: {W, H, t, fans, seal}
     const {W, H, t} = o,
       gap = 9,
       sw = (W - gap * 4) / 3,
@@ -31,7 +31,7 @@ window.FEEL = (() => {
     g.fillRect(0, H - 30, W, 30);
     for (let s = 0; s < 3; s++) {
       const x0 = gap + s * (sw + gap),
-        full = o.home || o.seal ? 1 : clamp(o.fans - s),
+        full = o.seal ? 1 : clamp(o.fans - s),
         sing = full >= 0.999,
         c = o.seal ? HUE[(s + Math.floor(t * 2)) % 3] : HUE[s];
       wave[s] += ((sing ? 1 : 0) - wave[s]) * 0.08;
@@ -73,12 +73,10 @@ window.FEEL = (() => {
           g.fill();
           g.fillRect(x - 6, y + 3, 12, 14);
         }
-      if (!o.home) {
-        g.fillStyle = 'rgba(255,255,255,.16)';
-        g.fillRect(x0, H - 3.5, sw, 3.5);
-        g.fillStyle = c;
-        g.fillRect(x0, H - 3.5, sw * full, 3.5);
-      }
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      g.fillRect(x0, H - 3.5, sw, 3.5);
+      g.fillStyle = c;
+      g.fillRect(x0, H - 3.5, sw * full, 3.5);
     }
   }
 
@@ -162,160 +160,81 @@ window.FEEL = (() => {
     }
     g.restore();
   }
-  // the crowd attack: light sticks fly up from the crowd, a wave of light runs over the whole map, and a thin net stays behind it
-  let clip = null,
-    drawn = true;
-  function encore(v, speed = 1) {
-    const [x0, y0] = Sim.MAP.goal,
-      C0 = Sim.B.crowd,
-      T = C0.lead + C0.run + 0.55;
-    shake(6);
-    if (v && C.feel.encoreClip) {
-      if (!clip) {
-        clip = v;
-        v.src = window.FILES?.[C.feel.encoreClip] || C.feel.encoreClip;
-        v.onended = () => {
-          v.className = '';
-        };
+  // a lost show: the three arcs tear one after the other, and their threads drift away. u: 0 to 1
+  function torn(g, u, t) {
+    const [x, y] = Sim.MAP.goal;
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    g.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const v = clamp((u - 0.06 - i * 0.2) / 0.34),
+        [a, b] = arcs[i],
+        n = 6;
+      if (v >= 1) continue;
+      for (let j = 0; j < n; j++) {
+        const m = a + ((b - a) * (j + 0.5)) / n,
+          half = ((b - a) / n / 2) * (1 - v * 0.5),
+          away = 1 + v * (0.35 + 0.3 * sin(j * 4.1 + i)),
+          fall = 34 * v * v;
+        g.globalAlpha = (1 - v) * (v ? 0.9 : 0.55 + 0.35 * sin(t * 30 + i));
+        g.strokeStyle = HUE[i];
+        g.lineWidth = 3.4 * (1 - v * 0.6);
+        g.beginPath();
+        g.ellipse(x, y + fall, 60 * away, 52 * away, v * 0.5 * (j % 2 ? 1 : -1), m - half, m + half);
+        g.stroke();
       }
-      try {
-        v.currentTime = 0;
-        v.className = 'on';
-        v.playbackRate = Math.min(2, speed);
-        v.play()?.catch(() => {
-          v.className = '';
-          drawn = true;
-        });
-        drawn = false;
-      } catch {
-        v.className = '';
-        drawn = true;
-      }
-    } else drawn = true;
-    const S3 = Array.from({length: 44}, (_, i) => ({
-      x: -14 + i * 17 + Math.random() * 10,
-      d: Math.random() * 0.22,
-      v: 330 + Math.random() * 330,
-      r: (Math.random() - 0.5) * 9,
-      s: 9 + Math.random() * 8,
-      c: HUE[i % 3],
-      w: Math.random() * 6
-    }));
-    const stick = (g, x, y, a, s, c, al) => {
-      g.save();
-      g.translate(x, y);
-      g.rotate(a);
-      g.lineCap = 'round';
-      g.globalAlpha = al;
-      g.strokeStyle = c;
-      g.lineWidth = s * 0.5;
+    }
+    g.restore();
+  }
+  // a won show: the Honmoon grows from the stage in gold until it covers the whole map. u: 0 to 1
+  function victory(g, u, t) {
+    const [x, y] = Sim.MAP.goal,
+      k = FX.calm ? 1 : clamp(u / 0.42),
+      far = 780 * (1 - (1 - k) ** 2.4) + 40,
+      G = g.createRadialGradient(x, y, 0, x, y, far);
+    g.save();
+    g.beginPath();
+    g.ellipse(x, y, far, far * 0.86, 0, 0, TAU);
+    G.addColorStop(0, 'rgba(255,178,58,.52)');
+    G.addColorStop(0.7, 'rgba(255,146,62,.42)');
+    G.addColorStop(1, 'rgba(255,226,130,.62)');
+    g.fillStyle = G;
+    g.fill();
+    g.clip();
+    // its threads: rings around the stage, and lines that run away from it
+    g.globalCompositeOperation = 'screen';
+    g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const r = 74 + i * 64;
+      if (r > far) break;
+      g.globalAlpha = 0.5 + 0.25 * sin(t * 3 - i * 0.8);
+      g.strokeStyle = i % 3 === 1 ? '#ffb3e6' : '#ffe48f';
+      g.lineWidth = i % 2 ? 1.6 : 2.6;
       g.beginPath();
-      g.moveTo(0, s);
-      g.lineTo(0, -s);
+      g.ellipse(x, y, r, r * 0.86, 0, 0, TAU);
       g.stroke();
-      g.strokeStyle = '#fff';
-      g.lineWidth = s * 0.2;
-      g.stroke();
-      g.restore();
-    };
-    show(T, (g, u, t) => {
-      if (!drawn) return;
-      const run = clamp((t - C0.lead) / C0.run),
-        y = 415 - run * 450,
-        fade = clamp((T - t) / 0.45);
-      // threads that stay behind the wave
-      if (run > 0) {
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        g.beginPath();
-        g.rect(-60, y + 8, 840, 700);
-        g.clip();
-        g.lineWidth = 1.3;
-        for (let i = -9; i < 32; i++) {
-          g.strokeStyle = hexA(HUE[(i + 9) % 3], 0.3 * fade);
-          g.beginPath();
-          g.moveTo(i * 26, 500);
-          g.lineTo(i * 26 + 190, -20);
-          g.stroke();
-          g.beginPath();
-          g.moveTo(i * 26 + 190, 500);
-          g.lineTo(i * 26, -20);
-          g.stroke();
-        }
-        g.restore();
-      }
-      if (run > 0 && run < 1) {
-        // the wave: three curling ribbons and a gold crest
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        const L = (k, h, c, a, ph) => {
-          const G = g.createLinearGradient(0, y - 34, 0, y + h);
-          G.addColorStop(0, hexA(c, a));
-          G.addColorStop(1, hexA(c, 0));
-          g.fillStyle = G;
-          g.beginPath();
-          g.moveTo(-40, y + h);
-          for (let q = 0; q <= 28; q++) {
-            const X = -40 + q * 29;
-            g.lineTo(X, y + k + sin(q * 0.62 + t * 9 + ph) * 13 + sin(q * 0.23 - t * 5 + ph) * 9);
-          }
-          g.lineTo(790, y + h);
-          g.fill();
-        };
-        L(4, 120, '#ff5fc4', 0.75, 0);
-        L(-4, 84, '#6fe8ff', 0.6, 2);
-        L(-10, 46, '#ffd75a', 0.9, 4.1);
-        g.strokeStyle = '#fffbe0';
-        g.lineWidth = 4.5;
-        g.lineJoin = 'round';
-        g.beginPath();
-        for (let q = 0; q <= 40; q++) {
-          const X = -40 + q * 21;
-          g.lineTo(X, y - 11 + sin(q * 0.434 + t * 9 + 4.1) * 13 + sin(q * 0.161 - t * 5 + 4.1) * 9);
-        }
-        g.stroke();
-        g.restore();
-        for (let i = 0; i < 38; i++) {
-          const X = -20 + i * 20,
-            w = sin(i * 0.43 + t * 9 + 4.1) * 13;
-          stick(g, X, y - 20 + w - Math.abs(sin(t * 7 + i * 1.7)) * 16, t * 7 + i, 8, HUE[i % 3], 0.95);
-        }
-      }
-      // sticks thrown by the crowd
-      for (const q of S3) {
-        const k = t - q.d;
-        if (k < 0) continue;
-        const yy = 412 - q.v * k + 150 * k * k,
-          a = clamp(1.15 - k / 0.95);
-        if (a <= 0) continue;
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        g.globalAlpha = 0.5 * a;
-        g.strokeStyle = q.c;
-        g.lineWidth = q.s * 0.34;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(q.x + sin(q.w) * 4, yy + 14);
-        g.lineTo(q.x, yy + 58 * a);
-        g.stroke();
-        g.restore();
-        stick(g, q.x + sin(k * 5 + q.w) * 9, yy, q.r * k, q.s, q.c, a);
-      }
-      if (run >= 1) {
-        const z = clamp((t - C0.lead - C0.run) / 0.5),
-          [rx, ry] = Sim.MAP.rift;
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        blob(g, '#ffd75a', rx, ry - 14, 40 + z * 120, 1 - z);
-        g.globalAlpha = 1 - z;
-        g.strokeStyle = '#fff';
-        g.lineWidth = 6 * (1 - z) + 1;
-        g.beginPath();
-        g.ellipse(rx, ry - 14, 20 + z * 150, 16 + z * 120, 0, 0, TAU);
-        g.stroke();
-        g.restore();
-      }
-    });
+    }
+    g.strokeStyle = '#ffe9a8';
+    g.lineWidth = 1.5;
+    g.globalAlpha = 0.42;
+    g.beginPath();
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU + 0.07;
+      g.moveTo(x + cos(a) * 74, y + sin(a) * 64);
+      g.quadraticCurveTo(x + cos(a + 0.12) * 380, y + sin(a + 0.12) * 327, x + cos(a) * 860, y + sin(a) * 740);
+    }
+    g.stroke();
+    g.restore();
+    if (k >= 1) return;
+    // the bright edge that runs over the map
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    g.beginPath();
+    g.ellipse(x, y, far, far * 0.86, 0, 0, TAU);
+    g.strokeStyle = '#fff3c4';
+    g.lineWidth = 7;
+    g.stroke();
+    g.restore();
   }
   // gold stitches over the Rift while it is shut
   function stitches(g, t, k) {
@@ -453,40 +372,21 @@ window.FEEL = (() => {
   }
 
   /* ---- the tiger ---- */
-  function claw(e, c, sc) {
-    const {x, y, r} = e,
-      A = e.c.form > 3 ? {demon: '#ff5a3a', robot: '#7fe9ff', god: '#ffd75a'}[e.c.path] : c[0],
-      big = e.big ? 1.25 : 1,
-      R = r * 1.15 * big,
-      d = e.c.face < 0 ? -1 : 1;
-    if (r > 60 || e.big) shake(3);
-    burst('shard', x, y, 6, {v: 90, up: 110, g: 380, cs: ['#5a4a9a', '#8f80d0', '#2c1f5e'], s: 6, T: 0.45});
-    show(0.42, (g, u) => {
-      const k = Math.min(1, u * 3.4),
-        a = u < 0.45 ? 1 : (1 - u) / 0.55;
-      g.translate(x, y - 16 * sc);
-      g.scale(d, 1);
-      g.rotate(0.62);
-      g.lineCap = 'round';
-      for (const [w, q, z] of [
-        [1.7, INK, 1],
-        [1.15, A, 1],
-        [0.45, '#ffffff', 1]
-      ]) {
-        g.fillStyle = q;
-        g.globalAlpha = a * z;
-        for (let i = -1; i <= 1; i++) {
-          const X = i * R * 0.42,
-            L = R * (1.05 - Math.abs(i) * 0.16),
-            t = R * 0.1 * w;
-          g.beginPath();
-          g.moveTo(X, -L);
-          g.quadraticCurveTo(X + t * 2.2, -L + L * k, X, -L + 2 * L * k);
-          g.quadraticCurveTo(X - t * 0.6, -L + L * k, X, -L);
-          g.fill();
-        }
-      }
+  function claw(e) {
+    const {x, y, r, c} = e,
+      d = c.face < 0 ? -1 : 1,
+      s = Math.min(66, r * 1.55 * (e.big ? 1.2 : 1));
+    // the claws of the picture sweep down over the spot, and one ring shows how far they reach
+    show(0.26, (g, u) => {
+      const k = Math.min(1, u * 3.6);
+      FX.weapon(g, c, x + d * (1 - k) * -16, y - 14 - (1 - k) * 22, s * (0.8 + 0.2 * k), {
+        r: d * (0.75 * k - 0.35),
+        fx: d,
+        a: u < 0.6 ? 1 : (1 - u) / 0.4
+      });
     });
+    ringWave(x, y, r, FX.toneOf(c), 3, 0.22, 1 / Sim.FLAT);
+    if (e.big) shake(2);
   }
   // the bird swoops over a demon and carries something shiny home
   function bird(e) {
@@ -534,6 +434,169 @@ window.FEEL = (() => {
       if (u > 0.45) FX.starAt(g, 18, 1, 5, u * 9, '#ffd75a');
     });
     setTimeout(() => burst('spark', c.x + 14, c.y - 74, 4, {v: 50, c: '#ffe79a', s: 8, T: 0.5}), 1150);
+  }
+
+  /* ---- pops. A pop is an outline burst, a few solid bits, and it is over in a third of a second ---- */
+  const POPC = {
+    shade: ['#8f86ff', '#f4f0ff'],
+    red: ['#ff5a72', '#8f1f3f'],
+    gold: ['#ffc83a', '#1f8f8a'],
+    imp: ['#7fd86a', '#ff7ac0'],
+    ember: ['#ff8a2a', '#ffd35a'],
+    frost: ['#7fcfff', '#ffffff'],
+    kite: ['#ff9ac0', '#ffffff'],
+    brute: ['#a07aff', '#c98a34'],
+    bell: ['#e0a040', '#8a5a20'],
+    lantern: ['#ff5a5e', '#ffd35a'],
+    sneak: ['#8a92c0', '#4a4f7a'],
+    brolly: ['#ff6a5a', '#fff0d8'],
+    mole: ['#c08a60', '#7a5038'],
+    hyper: ['#ff7ad9', '#ffd35a'],
+    scalper: ['#ffd35a', '#7fd86a'],
+    doll: ['#e0b890', '#ff5a72'],
+    bus: ['#9a6aff', '#ffd35a'],
+    muyeol: ['#b070ff', '#ffd35a']
+  };
+  const made = {},
+    canvas = (id, S, f) => {
+      if (made[id]) return made[id];
+      const e = document.createElement('canvas');
+      e.width = e.height = S;
+      const z = e.getContext('2d');
+      z.translate(S / 2, S / 2);
+      z.lineJoin = 'round';
+      f(z, S / 2);
+      return (made[id] = e);
+    },
+    spiky = (z, r, q = 0.66) => {
+      z.beginPath();
+      for (let i = 0; i < 18; i++) {
+        const m = r * (i % 2 ? q : i % 4 ? 0.86 : 1);
+        z.lineTo(cos((i * TAU) / 18) * m, sin((i * TAU) / 18) * m);
+      }
+      z.closePath();
+      z.fill();
+    },
+    // the burst: first solid with a white middle, then only its outline
+    star = (c, open) =>
+      canvas(c + open, 192, (z, R) => {
+        for (const [k, q] of [
+          [1, INK],
+          [0.88, open ? '#ffffff' : c],
+          [open ? 0.72 : 0.62, open ? c : '#ffffff']
+        ]) {
+          z.fillStyle = q;
+          spiky(z, R * k);
+        }
+        if (!open) return;
+        z.globalCompositeOperation = 'destination-out';
+        spiky(z, R * 0.6);
+      }),
+    chip = (c, k) =>
+      canvas(c + 'chip' + k, 40, (z, R) => {
+        const p = new Path2D(k ? 'M-9,-7L6,-11L12,3L-2,11Z' : 'M-10,8L-3,-12L11,6Z');
+        z.scale(R / 20, R / 20);
+        z.lineWidth = 7;
+        z.strokeStyle = INK;
+        z.stroke(p);
+        z.fillStyle = c;
+        z.fill(p);
+      });
+  let full = [];
+  // size: 0 a small demon, 1 a big one, 2 Gwi-Ma. h: how high the figure is drawn. At most 8 at once, the rest is a small cloud
+  function popped(kind, x, y, h, size) {
+    const now = FX.now(),
+      calm = FX.calm,
+      [c, c2] = POPC[kind] || POPC.shade,
+      D = size > 1 ? 0.5 : 0.34;
+    full = full.filter(q => q > now && q < now + 1);
+    if (!size && full.length > 7) return FX.puff(x, y, h * 0.42);
+    full.push(now + 0.2);
+    const R = Math.min(64, h * 0.67 * (size ? 0.9 : 0.65)),
+      T1 = size > 1 ? 0.24 : size ? 0.17 : 0.14,
+      n = calm ? 0 : size > 1 ? 12 : size ? 8 : 5,
+      turn = Math.random() * 6,
+      bits = Array.from({length: n}, (_, i) => {
+        const a = (i * TAU) / n + Math.random() * 0.8,
+          v = h * (1.1 + Math.random() * 0.7) * (size > 1 ? 1.4 : 1);
+        return [
+          cos(a) * v,
+          sin(a) * v * 0.75 - h * 0.7,
+          i % 3 === 2 ? '#ffffff' : i % 2 ? c2 : c,
+          i % 2,
+          (Math.random() - 0.5) * 18,
+          0.8 + Math.random() * 0.4
+        ];
+      }),
+      b = clamp(h * 0.16, 7, 14);
+    show(calm ? T1 : D, (g, u, t) => {
+      if (t < T1) {
+        const k = t / T1,
+          z = calm ? R : R * (k < 0.4 ? 0.62 + 0.95 * k : 1 + (k - 0.4) * 0.3);
+        g.save();
+        g.translate(x, y);
+        g.rotate(turn);
+        g.drawImage(star(c, k < 0.5 ? 0 : 1), -z, -z, z * 2, z * 2);
+        g.restore();
+      }
+      for (const [vx, vy, q, k, r, m] of bits) {
+        const z = b * m * (u < 0.6 ? 1 : (1 - u) / 0.4);
+        g.save();
+        g.translate(x + vx * t, y + vy * t + h * 5.5 * t * t);
+        g.rotate(turn + r * t);
+        g.drawImage(chip(q, k), -z / 2, -z / 2, z, z);
+        g.restore();
+      }
+    });
+  }
+
+  /* ---- a fighter arrives, leaves, or gets better. One effect each ---- */
+  // they drop in (posed() in game.js). When the feet land, one ring and dust to both sides
+  function placed(c, s) {
+    const wait = FX.calm ? 0 : 0.14,
+      D = 0.26;
+    show(
+      wait + D,
+      (g, _, t) => {
+        const u = (t - wait) / D;
+        if (u < 0) return;
+        const k = 1 - (1 - u) ** 2,
+          a = u > 0.6 ? (1 - u) / 0.4 : 1;
+        g.globalAlpha = a;
+        g.beginPath();
+        g.ellipse(c.x, c.y, (24 + 24 * k) * s, (12 + 12 * k) * s, 0, 0, TAU);
+        for (const [w, q] of [
+          [5.4, INK],
+          [2.8, FX.toneOf(c)]
+        ]) {
+          g.lineWidth = w;
+          g.strokeStyle = q;
+          g.stroke();
+        }
+        for (const d of [-1, 1]) FX.pict(g, 'marks', 6, c.x + d * (14 + 20 * k) * s, c.y - 3 * k, 19 * s, {a, c: '#cbb8ff'});
+      },
+      0
+    );
+  }
+  function sold(c, s) {
+    FX.puff(c.x, c.y - 32 * s, 74 * s, 0.24);
+  }
+  // the figure changes first (snap() in looks.js). Then the new thing they throw is held up over their head for a moment
+  function better(c, s, step) {
+    const top = step > 4,
+      k = FX.toneOf(c),
+      y0 = c.y - 120 * s,
+      z = (step > 5 ? 56 : 32 + step * 3) * s,
+      wait = 0.16,
+      D = top ? 0.85 : 0.6;
+    ringWave(c.x, c.y, (top ? 74 : 46) * s, top ? '#ffd75a' : k, top ? 6 : 4, 0.4);
+    show(wait + D, (g, _, t) => {
+      const u = (t - wait) / D;
+      if (u < 0) return;
+      const up = Math.min(1, u * 6),
+        o = 1 + 0.25 * Math.max(0, 1 - Math.abs(u - 0.16) * 9);
+      FX.weapon(g, c, c.x, y0 + (1 - up) * 26 * s, z * (0.5 + 0.5 * up) * o, {r: 0, a: u > 0.8 ? (1 - u) * 5 : 1});
+    });
   }
 
   /* ---- the message strip: eyes of whoever is up, their name, and nothing over the map ---- */
@@ -622,12 +685,12 @@ window.FEEL = (() => {
     return q;
   }
 
-  /* ---- opening screen: three silhouettes, three lights, one name ---- */
-  function opening(box, pic, go) {
-    let ready = false,
-      out = false;
+  /* ---- opening screen: the picture and the name while the game loads. It goes by itself, at the earliest after 0.9 seconds. A tap goes at once ---- */
+  function opening(box, go) {
+    const began = performance.now();
+    let out = false;
     const leave = () => {
-      if (!ready || out) return;
+      if (out) return;
       out = true;
       box.classList.add('out');
       setTimeout(
@@ -648,18 +711,23 @@ window.FEEL = (() => {
     return {
       bar: box.querySelector('.bar i'),
       ready() {
-        ready = true;
         box.classList.add('lit');
+        setTimeout(leave, Math.max(0, 900 - (performance.now() - began)));
       }
     };
   }
   return {
     HUE,
     claw,
+    popped,
+    placed,
+    sold,
+    better,
     bird,
     crowd,
     honmoon,
-    encore,
+    torn,
+    victory,
     stitches,
     trio,
     cutin,

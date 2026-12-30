@@ -170,7 +170,9 @@
     }
   }
   const show = (T, draw, over = 1) => F.push({t: 0, T, draw, over});
+  let clock = 0;
   function step(dt) {
+    clock += dt;
     for (let i = P.length; i--;) {
       const p = P[i];
       p.t += dt;
@@ -681,6 +683,8 @@
     get calm() {
       return calm;
     },
-    count: () => P.length
+    count: () => P.length,
+    shows: () => F.length,
+    now: () => clock
   };
 })();

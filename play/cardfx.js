@@ -981,6 +981,172 @@ window.cardfx = ({calm, rate}) => {
         }
       });
     },
+    // a mask goes on: it lands, a gold ring runs out and dust flies up
+    mask: r => {
+      const {h} = card(r);
+      return go(
+        0.5,
+        0.05,
+        u =>
+          add(() => {
+            ring(r.x, r.y, h * (0.35 + 0.45 * out(u)), 5 * (1 - u), '#ffd27a', 1 - u, 0.8);
+            glow(r.x, r.y, h * 0.75, '#ff7a4a', 0.45 * (1 - u));
+          }),
+        () => burst(9, r.x, r.y, 170, i => ({s: R(2.6, 1.2), c: i % 2 ? '#ffd27a' : '#ff8a6a', l: R(0.55, 0.25), d: 3, ay: -60}))
+      );
+    },
+    // a mask comes off: a moon opens behind the card and its light bursts out
+    unmask: r => {
+      const {h} = card(r),
+        rot = R(TAU);
+      return go(
+        0.9,
+        0.16,
+        u => {
+          const k = back(cl(u * 3)),
+            a = cl((1 - u) * 1.8);
+          add(() => {
+            // around the card, not over it
+            for (let i = 0; i < 14; i++) {
+              const q = rot + (i * TAU) / 14 + u * 0.4,
+                l = h * (0.66 + 0.3 * out(u)) * (i % 2 ? 0.9 : 1);
+              cut(r.x + Math.cos(q) * l, r.y + Math.sin(q) * l, q, h * 0.2 * (1 - u * 0.6), h * 0.075 * (1 - u), i % 2 ? '#ff7a5a' : '#ffd27a', a);
+            }
+            glow(r.x, r.y, h * 1.1 * k, '#ffb85a', 0.8 * cl(1 - u * 3.2) + 0.14 * a);
+            ring(r.x, r.y, h * 0.62 * k, 4 * a, '#fff0c8', a);
+          });
+        },
+        () =>
+          burst(16, r.x, r.y, 330, i => ({
+            k: i % 3 ? 'paper' : 'star',
+            s: R(7, 4),
+            c: ['#ff5a4a', '#ffd27a', '#fff3d6'][i % 3],
+            l: R(1, 0.5),
+            d: 2.6,
+            ay: 260,
+            vr: R(6, -6)
+          }))
+      );
+    },
+    // the masks are shuffled: two silk ribbons whirl around the pile. secs: how long the pile spins
+    shuffle: (c, r, secs) =>
+      go(secs + 0.35, secs, (u, t) => {
+        const a = Math.min(1, t * 6, cl((secs + 0.35 - t) * 3.4));
+        glow(c.x, c.y, r * 1.5, '#ff6a4a', 0.4 * a);
+        for (let k = 0; k < 2; k++) {
+          const L = [];
+          for (let i = 0; i <= 26; i++) {
+            const q = t * 13 + k * Math.PI - i * 0.13,
+              z = r * (0.82 + 0.16 * Math.sin(t * 9 + i * 0.3 + k));
+            L.push([c.x + Math.cos(q) * z * 1.25, c.y + Math.sin(q) * z * 0.62]);
+          }
+          for (let i = 1; i < L.length; i++) {
+            const w = Math.sin((Math.PI * i) / L.length) * r * 0.2;
+            line([L[i - 1], L[i]], w + 3, '#160c28', a * 0.7);
+            line([L[i - 1], L[i]], w, k ? '#ffd27a' : '#ff5a4a', a);
+          }
+        }
+        if (R() < 0.7) {
+          const q = R(TAU);
+          p({
+            x: c.x + Math.cos(q) * r,
+            y: c.y + Math.sin(q) * r * 0.6,
+            vx: -Math.sin(q) * 190,
+            vy: Math.cos(q) * 90,
+            s: R(2.6, 1.2),
+            c: '#ffe2a8',
+            l: 0.4,
+            d: 2
+          });
+        }
+      }),
+    // Hang: what is left of a card flows into its frame as ink
+    ink: (a, b) => {
+      const C = ['#2fb58a', '#3f7fe0', '#e2513f', '#fff1d0', '#2fb58a', '#1b3a6b'],
+        N = Array.from({length: 15}, (_, i) => ({
+          c: C[i % C.length],
+          d: R(0.13),
+          k: R(1, -1),
+          s: R(9, 4),
+          x: R(0.5, -0.5) * (a.w || 60),
+          y: R(0.5, -0.5) * (a.h || 80)
+        })),
+        L = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+        nx = -(b.y - a.y) / L,
+        ny = (b.x - a.x) / L,
+        T = 0.4;
+      return go(
+        0.8,
+        T,
+        (u, t) => {
+          for (const n of N) {
+            const q = cl((t - n.d) / (T - 0.13)),
+              e = q * q * (3 - 2 * q),
+              f = z => {
+                const w = Math.sin(Math.PI * z) * n.k * Math.min(70, L * 0.3);
+                return [a.x + n.x * (1 - z) + (b.x - a.x) * z + nx * w, a.y + n.y * (1 - z) + (b.y - a.y) * z + ny * w];
+              };
+            if (q >= 1) continue;
+            const [x, y] = f(e),
+              [x0, y0] = f(Math.max(0, e - 0.09));
+            line(
+              [
+                [x0, y0],
+                [x, y]
+              ],
+              n.s * 1.5,
+              '#0b0822',
+              0.55
+            );
+            line(
+              [
+                [x0, y0],
+                [x, y]
+              ],
+              n.s,
+              n.c,
+              1
+            );
+          }
+          if (t > T) {
+            const v = (t - T) / 0.4;
+            add(() => {
+              glow(b.x, b.y, (b.h || 60) * 1.3, '#3fc79a', 0.7 * (1 - v));
+              ring(b.x, b.y, (b.h || 60) * (0.5 + 0.6 * out(v)), 4 * (1 - v), '#fff1d0', 1 - v);
+            });
+          }
+        },
+        () => burst(8, b.x, b.y, 150, i => ({s: R(2.8, 1.3), c: C[i % 4], l: R(0.5, 0.25), d: 3}))
+      );
+    },
+    // a painting is called: the picture lights up and a wave of ink stands up out of the frame
+    leap: r => {
+      const h = r.h || 60,
+        S = Array.from({length: 7}, (_, i) => [(i / 6 - 0.5) * 1.5, R(1.5, 0.8), R(0.07), ['#2fb58a', '#5f9dff', '#fff1d0'][i % 3]]);
+      return go(
+        0.75,
+        0.24,
+        (u, t) => {
+          add(() => glow(r.x, r.y, h * 1.5, '#ffe9b0', 0.8 * Math.sin(Math.PI * cl(u * 1.3))));
+          for (const [k, l, d, c] of S) {
+            const q = cl((t - d) / 0.5);
+            if (q > 0 && q < 1)
+              stroke(
+                r.x + k * h * 0.55,
+                r.y - h * l * 0.55 * out(q),
+                -Math.PI / 2 + k * 0.5,
+                h * l * 1.3,
+                h * 0.11,
+                c,
+                q * q,
+                cl(q * 2.4),
+                0.12 * Math.sign(k || 1)
+              );
+          }
+        },
+        () => burst(12, r.x, r.y - h * 0.3, 240, i => ({s: R(3, 1.4), c: ['#3fc79a', '#5f9dff', '#fff1d0'][i % 3], l: R(0.7, 0.3), ay: 420, d: 1}))
+      );
+    },
     // out of the deck: a beam with cards rushing by
     call: r => {
       const N = Array.from({length: 7}, () => [R(1, -1), R(1), R(1.6, 0.9)]);

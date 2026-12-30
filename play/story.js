@@ -2,8 +2,11 @@
 // Names are the original ones; names.js shows the fan names. The rules of a match are in engine.js.
 const StoryRules = (() => {
   const ENG =
-      typeof module !== 'undefined' && typeof require === 'function' ? require('./engine.js') : {CARDS, DECKS, RARITY, FULLART, CREW, SOON, listOf},
-    {CARDS: C, DECKS: D, RARITY: RAR, FULLART: FULL, CREW: CREWS, SOON: WAIT} = ENG;
+      typeof module !== 'undefined' && typeof require === 'function'
+        ? require('./engine.js')
+        : {CARDS, DECKS, RARITY, FULLART, CREW, TAG, openCrews, cardWaits, listOf},
+    {CARDS: C, DECKS: D, RARITY: RAR, FULLART: FULL, cardWaits: waits} = ENG,
+    CREWS = ENG.openCrews(); // a crew without all its pictures has no packs yet
 
   /* ---- every number of the story in one place. After a change: npm run balance:story ---- */
   const NUM = {
@@ -475,9 +478,9 @@ const StoryRules = (() => {
   /* ---- cards: how many you have, how many you can use ---- */
   const isR = i => C[i].c === 'CE',
     DIVINE_ = ['DIVS_k', 'DIVH_k', 'DIVB_k'],
-    KEY = {k: 'combo', n: 'umbral', g: 'guard', f: 'swarm', b: 'baby', h: 'burn'}, // crew -> its deck
+    KEY = Object.fromEntries(Object.keys(CREWS).map(k => [k, Object.keys(ENG.TAG).find(d => ENG.TAG[d] === k)])), // crew -> its deck
     crewed = (i, k) => C[i].t.includes(CREWS[k]),
-    ALL = Object.keys(C).filter(i => C[i].c !== 'TK' && !WAIT.has(i)), // a card without a picture isn't in any pack yet
+    ALL = Object.keys(C).filter(i => C[i].c !== 'TK' && !waits(i)), // a card without a picture isn't in any pack yet
     POOL = ALL.filter(i => !DIVINE_.includes(i)), // what ordinary pack slots give
     WILD = POOL.filter(i => !Object.keys(CREWS).some(k => crewed(i, k))), // fits every deck
     PICS = {}; // special picture -> its card

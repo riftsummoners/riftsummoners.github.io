@@ -1,5 +1,5 @@
-/* Upgrades you can see. From step 3 on, a fighter's attacks, trail, floor and gear follow the branch they went for.
-   b: branch 0, 1 or 2. n: step 3, 4 or 5. */
+/* Upgrades you can see. From the first step on, what a fighter throws, the trail and the floor follow the branch they went for.
+   b: branch 0, 1 or 2. n: its step, 1 to 5. c: its colors. n2, c2: the same for a second branch. How they are drawn is in attacks.js. */
 (() => {
   const {
       add,
@@ -93,10 +93,13 @@
   };
   const of = c => {
     if (!c?.t) return null;
-    let b = 0;
-    for (let i = 1; i < 3; i++) if (c.t[i] > c.t[b]) b = i;
-    const n = c.t[b];
-    return n > 2 && SKIN[c.kind] ? {b, n, c: SKIN[c.kind][b][0], k: SKIN[c.kind][b][1]} : null;
+    let b = c.top | 0, // with the same number of steps the branch that led first stays the main one, as in looks.js
+      d = -1;
+    for (let i = 0; i < 3; i++) if (c.t[i] > c.t[b]) b = i;
+    for (let i = 0; i < 3; i++) if (i !== b && c.t[i] && (d < 0 || c.t[i] > c.t[d])) d = i;
+    const n = c.t[b],
+      K = SKIN[c.kind];
+    return n && K ? {b, n, c: K[b][0], k: K[b][1], n2: d < 0 ? 0 : c.t[d], c2: d < 0 ? null : K[d][0]} : null;
   };
   const at4 = (g, x, y, r, s, f) => {
     g.save();

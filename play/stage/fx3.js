@@ -183,16 +183,7 @@
 
   /* ---- one-off hits ---- */
   Object.assign(events, {
-    learn(e, cs) {
-      const {x, y} = e.c;
-      ringWave(x, y, 64, '#ffd75a', 6, 0.6, 0.5);
-      ringWave(x, y - 30, 46, cs[0], 5, 0.5, 1);
-      burst('star', x, y - 40, 14, {v: 150, up: 60, g: 200, cs: ['#ffd75a', '#ffffff', cs[0]], s: 7, T: 0.9});
-      show(0.8, (g, u) => {
-        lit(g);
-        column(g, x, y, 30 * (1 - u), 240, '#ffe79a', 0.8 * (1 - u));
-      });
-    },
+    learn() {}, // an upgrade shows on the figure: better() in feel.js
     spill(e, cs) {
       show(0.18, (g, u) => {
         const k = Math.min(1, u * 2);

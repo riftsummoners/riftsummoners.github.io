@@ -11,6 +11,7 @@
     MOVE = Object.fromEntries(C.moves.map(m => [m.id, m]));
   const nick = w => w.short || w.name;
   const fmt = n => (n < 1000 ? String(Math.round(n)) : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M');
+  const hyp = n => (n < 1e4 ? String(Math.floor(n)) : fmt(n)); // hype, to the last one, because it is compared with prices
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   /* ---- what the player keeps ---- */
@@ -31,42 +32,70 @@
     forms: Object.fromEntries(TRIO.map(id => [id, 1])),
     train: {},
     moves: {},
-    spots: {[TRIO[0]]: 0, [TRIO[1]]: 1, [TRIO[2]]: 2},
     last: Date.now(),
     t: 0,
     sfx: true,
     music: true,
     speed: 1,
     picks: 0,
-    from: 0,
-    aim: {},
+    // the six maps: how many are open, the best wave and the wins on each, and the one picked on the start screen
+    open: 1,
+    mapBest: [0, 0, 0, 0, 0, 0],
+    mapWins: [0, 0, 0, 0, 0, 0],
+    map: 0,
+    wait: false,
+    auto: true,
     paths: {},
     on: {},
     boost: {},
     pk: [],
     wear: [],
     met: {},
-    crew: [...TRIO],
-    gem: 0
+    gem: 0,
+    // picks that were earned and not taken yet, the three on the table, and one swap
+    due: 0,
+    opts: null,
+    rolls: 0,
+    // light sticks: the hardest show won on each map, 1 to 3
+    lit: [0, 0, 0, 0, 0, 0],
+    // the shows that wait, one for each map at most: {id, tab: the window it runs in, tier, w: the wave that will start, souls, hype, crew, c: waves cleared, b: last Gwi-Ma beaten,
+    // won, endless, fell: lost and may try again, again: the second chance is used, deal: what it has paid}. The show itself is a text of its own, see store()
+    shows: {}
   });
+  const NUM = L => o => Object.fromEntries(L.map(k => [k, Math.max(0, Number(o[k]) || 0)])),
+    counts = NUM(['w', 'souls', 'hype', 'crew', 'c', 'b', 'won', 'endless', 'fell', 'again']),
+    paid = NUM(['first', 'won', 'best', 'discs', 'scout', 'e', 'gems', 'packs', 'due']);
   const clean = d => {
     const f = FRESH(),
       o = {...f, ...(d && typeof d === 'object' ? d : {})};
-    for (const k of ['forms', 'train', 'moves', 'spots', 'aim', 'paths', 'on', 'boost', 'met']) o[k] = {...(d?.[k] || f[k])};
+    for (const k of ['forms', 'train', 'moves', 'paths', 'on', 'boost', 'met']) o[k] = {...(d?.[k] || f[k])};
     for (const id in o.forms) if (!WHO[id]) delete o.forms[id];
     if (d && d.gem === undefined) o.gem = 3 * Math.min(6, o.boss || 0);
-    const late = TRIO.filter(id => !o.forms[id]);
-    for (const id of late) o.forms[id] = 1;
+    for (const id of TRIO) o.forms[id] ||= 1;
     for (const id in o.on) if (!(o.paths[id] || []).includes(o.on[id])) delete o.on[id];
-    o.crew = (Array.isArray(d?.crew) ? [...d.crew, ...late] : Object.keys(o.forms))
-      .filter((id, i, a) => o.forms[id] && a.indexOf(id) === i)
-      .slice(0, Sim.CREW);
     o.pk = (Array.isArray(d?.pk) ? d.pk : []).filter((k, i, a) => ALLPERKS.includes(k) && a.indexOf(k) === i);
     o.wear = (Array.isArray(d?.wear) ? d.wear : []).filter((k, i, a) => o.pk.includes(k) && a.indexOf(k) === i).slice(0, B.perkSlots);
-    const used = {};
-    for (const id of o.crew) {
-      if (used[o.spots[id]] || o.spots[id] === undefined) o.spots[id] = [1, 2, 5, 3, 6, 0, 4, 7].find(q => !o.crew.some(z => o.spots[z] === q)) ?? 0;
-      used[o.spots[id]] = 1;
+    const six = L => Array.from({length: 6}, (_, i) => Math.max(0, L?.[i] | 0));
+    o.mapBest = six(o.mapBest);
+    o.mapWins = six(o.mapWins);
+    if (d && d.open === undefined) {
+      // A save from before maps were picked: ten waves were one map. Every map the player has reached stays open, with the waves cleared there
+      o.open = 1 + Math.floor(Math.max(o.boss || 0, (o.best || 0) / 10, (d.from || 0) / 10));
+      o.mapBest = o.mapBest.map((_, i) => clamp((o.best || 0) - 10 * i, 0, i > 4 ? 30 : 10));
+      o.map = Math.floor((d.from || 0) / 10);
+    }
+    o.open = clamp(o.open | 0, 1, 6);
+    o.due = clamp(o.due | 0, 0, 99);
+    o.opts = Array.isArray(o.opts) ? o.opts : null;
+    o.rolls = o.rolls ? 1 : 0;
+    o.map = clamp(o.map | 0, 0, o.open - 1);
+    // maps won before there were difficulties were won on what is a Live show now
+    o.lit = d && Array.isArray(d.lit) ? six(d.lit).map(n => Math.min(3, n)) : o.mapWins.map(n => (n > 0 ? 2 : 0));
+    o.shows = {};
+    for (let i = 0; i < 6; i++) {
+      const h = d?.shows?.[i];
+      if (h && typeof h.id === 'string' && h.id && [0, 1, 2].includes(h.tier))
+        o.shows[i] = {...counts(h), id: h.id, tab: String(h.tab), tier: h.tier, deal: h.deal && typeof h.deal === 'object' ? paid(h.deal) : null};
     }
     return o;
   };
@@ -79,36 +108,68 @@
   const discs = (z = save) => B.records(z.best, z.boss) - z.pk.reduce((n, k) => n + perkCost(k), 0),
     wears = k => save.wear.includes(k),
     sales = () => 1 + B.boosts.sales[0] * (save.boost.sales || 0);
-  const KEY = 'hold-the-stage';
+  const KEY = 'hold-the-stage',
+    TAB = Math.random().toString(36).slice(2, 8); // this window
   let save = FRESH(),
+    raw = '', // the text in the storage that this window knows
+    written = true, // did the last write work? If not, ours is the newest save
     cloud = null,
     sending = false,
-    again = false;
+    more = false;
   try {
-    save = clean(JSON.parse(localStorage.getItem(KEY) || 'null'));
+    raw = localStorage.getItem(KEY) || '';
+    save = clean(JSON.parse(raw || 'null'));
   } catch {}
+  // The save as it is now. Another window may have written it since: without this look, keep() would wipe out what was earned there
+  const stored = () => {
+    try {
+      const t = localStorage.getItem(KEY);
+      if (written && t && t !== raw) {
+        const z = clean(JSON.parse(t));
+        raw = t;
+        return z;
+      }
+    } catch {}
+    return save;
+  };
+  // Always before something is earned, spent or changed. True if there was something new
+  function sync() {
+    const was = save;
+    save = stored();
+    return save !== was;
+  }
+  function write() {
+    try {
+      const t = JSON.stringify(save);
+      localStorage.setItem(KEY, t);
+      raw = t;
+      written = true;
+    } catch {
+      written = false;
+    }
+  }
   async function send() {
     if (!cloud) return;
     if (sending) {
-      again = true;
+      more = true;
       return;
     }
     sending = true;
     try {
-      await cloud.set(JSON.parse(JSON.stringify(save)));
+      // running shows belong to this device
+      const {shows, ...all} = save;
+      await cloud.set(JSON.parse(JSON.stringify(all)));
     } catch {}
     sending = false;
-    if (again) {
-      again = false;
+    if (more) {
+      more = false;
       send();
     }
   }
   let sendAt = 0;
   function keep() {
     save.t = Date.now();
-    try {
-      localStorage.setItem(KEY, JSON.stringify(save));
-    } catch {}
+    write();
     clearTimeout(sendAt);
     sendAt = setTimeout(send, 1500);
   }
@@ -132,12 +193,11 @@
       if (s.exists) {
         const o = clean(s.data());
         if (worth(o) > worth(save) || (worth(o) === worth(save) && o.t > save.t)) {
+          sync();
+          o.shows = save.shows;
           save = o;
-          try {
-            localStorage.setItem(KEY, JSON.stringify(save));
-          } catch {}
+          write();
           if (!S) {
-            loadCrew();
             goHome();
             away();
           }
@@ -181,45 +241,29 @@
     piece = (g, n, x, y, w, h = w) => g.drawImage(stageArt, (n % 4) * 256, ((n / 4) | 0) * 256, 256, 256, x - w / 2, y - h / 2, w, h);
   // the detailed figure of a form. Falls back to the painting of the fighter if a picture is missing
   const hdSrc = (id, f) => (C.feel.hd ? file(`art/hd-${id}-${f}.webp`) : pic(`cut-${id}`).src);
+  // the tiger's head is low in his picture: on a small card he is moved, so that his face is in the middle
+  const catAt = (id, f, cls) => {
+    const at = id === 'tiger' && /bust/.test(cls) && C.heads?.tiger?.[isPath(f) ? {demon: 3, robot: 4, god: 5}[f] : f - 1];
+    return at ? `--hx:${-at[0] / 3.4}%;--hy:${-at[1] / 5.1}%;` : '';
+  };
   const hd = (id, f, cls = '') =>
-    `<span class="hd ${cls}" style="--c:${tint(id, f)};--i:${(id.charCodeAt(0) + id.charCodeAt(1)) % 7}"><img src="${hdSrc(id, f)}" alt="" draggable="false" onerror="this.onerror=null;this.src='${pic(`cut-${id}`).src}'">${C.feel.hd && window.LIVE && /bust|full|pop/.test(cls) && !/dark/.test(cls) ? LIVE.tag(`${id}-${f}`, /pop/.test(cls) ? 'act' : '') : ''}</span>`;
+    `<span class="hd ${cls}${id === 'tiger' ? ' cat' : ''}" style="${catAt(id, f, cls)}--c:${tint(id, f)};--i:${(id.charCodeAt(0) + id.charCodeAt(1)) % 7}"><img src="${hdSrc(id, f)}" alt="" draggable="false" onerror="this.onerror=null;this.src='${pic(`cut-${id}`).src}'">${C.feel.hd && window.LIVE && /bust|full|pop/.test(cls) && !/dark/.test(cls) ? LIVE.tag(`${id}-${f}`, /pop/.test(cls) ? 'act' : '') : ''}</span>`;
   const eyes = (id, f) => {
     const e = C.feel.hd && pic(`eye-${id}-${f}`);
     return e && !e.bad ? {im: e, eyes: 0.5, wide: 1} : {im: pic(`cut-${id}`), eyes: WHO[id].eyes};
   };
   const formOf = c => (c.form > 3 ? c.path : c.form);
-  // a figure steps in at the side of the map for a moment, then leaves
-  let heroT = 0;
-  function hero(id, f, a, b = '', secs = 1.35) {
-    const e = $('hero'),
-      low = 0;
-    e.className = '';
-    e.style.bottom = low + 'px';
-    void e.offsetWidth;
-    e.style.setProperty('--c', tint(id, f));
-    e.style.setProperty('--t', secs + 's');
-    e.innerHTML = `<i></i>${hd(id, f, 'pop')}<p><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</p>`;
-    e.className = 'on';
-    clearTimeout(heroT);
-    heroT = setTimeout(
-      () => {
-        e.className = '';
-        e.innerHTML = '';
-      },
-      secs * 1000 + 60
-    );
-  }
   const formPic = (id, f) => {
       const i = pic(`${id}-${f}`);
       return i.bad && isPath(f) ? pic(`${id}-3`) : i;
     },
     demonPic = k => pic(`demon-${k}`);
-  const loadCrew = () => save.crew.map(id => formPic(id, look(id)).ready);
+  LOOKS.use(formPic); // what the upgrades of a show do to a figure
   // one frame of a 6 x 4 sheet, feet at x, y; h is the height of the whole cell
   function sprite(g, im, row, col, x, y, h, flip, al = 1) {
     if (!im.ok) return;
-    const cw = im.naturalWidth / 6,
-      ch = im.naturalHeight / 4,
+    const cw = im.naturalWidth / (im.room.cols || 6),
+      ch = im.naturalHeight / (im.room.rows || 4),
       up = im.room.feet;
     h /= im.room.size;
     const w = (h * cw) / ch;
@@ -233,8 +277,8 @@
   const tintC = document.createElement('canvas');
   function silhouette(g, im, row, col, x, y, h, color, al = 1, flip) {
     if (!im.ok) return;
-    const cw = im.naturalWidth / 6,
-      ch = im.naturalHeight / 4;
+    const cw = im.naturalWidth / (im.room.cols || 6),
+      ch = im.naturalHeight / (im.room.rows || 4);
     tintC.width = cw;
     tintC.height = ch;
     const q = tintC.getContext('2d');
@@ -320,13 +364,11 @@
   }
 
   /* ---- canvas, and the picture behind the fight ---- */
-  // The whole game is drawn sideways on a page 372 high, then scaled to the screen. On a phone held upright it is turned a quarter.
-  const ZOOM = 1.45;
+  // The whole game is drawn sideways on a page at least 372 high (500 on a computer), then scaled to the screen. On a phone held upright it is turned a quarter.
+  // STRIP: on a phone the map starts this far down, so the counters lie on the sky and not on the first demons
+  const STRIP = 22;
   const app = $('app'),
-    TV = {z: 1, x: 0, y: 0, rot: false};
-  let zm = ZOOM,
-    slide = null,
-    glide = null;
+    TV = {z: 1, x: 0, y: 0, rot: false, w: 0, h: 0, side: 0};
   function fit() {
     const w = innerWidth,
       h = innerHeight,
@@ -334,19 +376,27 @@
       rot = h > w * 1.04 && touch,
       L = rot ? h : w,
       s = rot ? w : h,
-      z = Math.max(0.5, Math.min(s / 372, L / 640)),
+      roomy = clamp((Math.min(s, L / 1.72) - 450) / 250),
+      z = Math.max(0.5, Math.min(s / (372 + 128 * roomy), L / (640 + 160 * roomy))),
       aw = Math.min(L / z, (s / z) * 2.62),
       ah = Math.min(s / z, aw / 1.3),
       dx = (L - aw * z) / 2,
-      dy = (s - ah * z) / 2;
-    Object.assign(TV, {z, rot, x: rot ? w - dy : dx, y: rot ? dx : dy});
+      dy = (s - ah * z) / 2,
+      slim = aw < 740,
+      // the shop gets what the map leaves over
+      side = Math.round(clamp(aw - 720 * Math.min(1, (ah < 440 ? ah - STRIP : ah) / 405), slim ? 142 : 158 + 8 * roomy, 210));
+    Object.assign(TV, {z, rot, x: rot ? w - dy : dx, y: rot ? dx : dy, w: aw, h: ah, side});
     app.style.width = aw + 'px';
     app.style.height = ah + 'px';
     app.style.setProperty('--w', aw + 'px');
+    app.style.setProperty('--h', ah + 'px');
+    app.style.setProperty('--side', side + 'px');
     app.style.transform = `translate(${TV.x}px,${TV.y}px)${rot ? ' rotate(90deg)' : ''} scale(${z})`;
     document.body.classList.toggle('turned', rot);
-    document.body.classList.toggle('slim', aw < 740);
+    document.body.classList.toggle('slim', slim);
+    document.body.classList.toggle('tall', ah >= 440);
     size();
+    shopSize();
   }
   // a touch, in the game's own measure
   const spot = ev => (TV.rot ? [(ev.clientY - TV.y) / TV.z, (TV.x - ev.clientX) / TV.z] : [(ev.clientX - TV.x) / TV.z, (ev.clientY - TV.y) / TV.z]);
@@ -359,64 +409,32 @@
     k = 1,
     ox = 0,
     oy = 0,
-    grow = 1,
     bg = null,
-    bgOld = null,
-    bgFade = 0,
+    soft = null,
+    taken = null, // where the counters and messages lie, for mayStand
     stage = -1;
-  const stageOf = w => Math.min(C.stages.length - 1, Math.max(0, Math.floor((w - 1) / 10)));
+  // The whole map is always on the screen. What is left over goes to the counters above it and the buttons under it
   function size() {
     const f = $('field'),
       w = f.clientWidth,
       h = f.clientHeight;
     if (!w || !h) return;
-    const cx = W ? (W / 2 - ox) / k : 360,
-      cy = H ? (H / 2 - oy) / k : 202;
     W = w;
     H = h;
     dpr = Math.min(cap, (window.devicePixelRatio || 1) * TV.z);
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
-    k = Math.max(W / 720, H / 405) * zm;
-    grow = 1;
-    look2(W / 2 - cx * k, H / 2 - cy * k);
+    k = Math.min(W / 720, H / 405);
+    if (H - 405 * k < STRIP) k = Math.min(W / 720, (H - STRIP) / 405);
+    const left = H - 405 * k;
+    ox = (W - 720 * k) / 2;
+    oy = left < 40 ? left : left < 112 ? left * 0.5 : 46 + (left - 112) * 0.4;
+    taken = null;
+    // figures are drawn bigger on a small screen
+    const fig = clamp(1.17 / (k * TV.z), 1.1, 1.3);
+    Sim.scaleAt = () => 0.655 * fig;
+    document.body.classList.toggle('over', left < 40); // the counters lie on the map
   }
-  // where the map may slide to. It can go a little past the screen at the top and bottom, so nothing hides behind the buttons
-  const TOPM = 46,
-    LOWM = 56;
-  function look2(x, y) {
-    ox = clamp(x, W - 720 * k, 0);
-    oy = clamp(y, H - 405 * k - LOWM, TOPM);
-  }
-  function zoom(q, x = W / 2, y = H / 2) {
-    const n = clamp(q, 1.1, 2.4),
-      a = (x - ox) / k,
-      b = (y - oy) / k;
-    zm = n;
-    k = Math.max(W / 720, H / 405) * zm;
-    look2(x - a * k, y - b * k);
-  }
-  // slide the map so a place on it comes into the free part of the screen
-  function lookCrew(fast = 1) {
-    const L = save.crew.map(id => Sim.SPOTS[save.spots[id]]).filter(Boolean);
-    if (!L.length) return;
-    const m = i => (Math.min(...L.map(q => q[i])) + Math.max(...L.map(q => q[i]))) / 2;
-    lookTo(m(0), m(1) + 4, fast);
-  }
-  function lookTo(x, y, fast) {
-    const fw = W - (document.body.classList.contains('picked') ? 172 : 0),
-      nx = clamp(fw / 2 - x * k, W - 720 * k - (fw < W ? 172 : 0), 0),
-      ny = clamp(H * 0.54 - y * k, H - 405 * k - LOWM, TOPM);
-    if (fast || FX.calm) {
-      ox = nx;
-      oy = ny;
-    } else glide = [nx, ny];
-  }
-  window.LOOK = (x, y) => {
-    glide = null;
-    look2(x, y);
-  };
-  window.VIEW = () => [ox, oy, k, W, H].map(q => Math.round(q * 100) / 100);
   function paintBg(i) {
     const T = C.stages[i],
       im = pic(`map-${i + 1}`),
@@ -430,22 +448,35 @@
     if (im.ok) q.drawImage(im, 0, 0, 2240, 1260);
     else
       im.ready.then(() => {
-        if (stage === i && im.ok) bg = paintBg(i);
+        if (stage === i && im.ok) {
+          bg = paintBg(i);
+          soft = null;
+        }
       });
     return c;
   }
   function setStage(i) {
-    const was = stage;
-    if (!S) {
-      Sim.setMap(i);
-      home = standing();
-    }
+    if (!S) Sim.setMap(i);
+    document.body.dataset.map = i;
     if (stage === i) return;
-    bgOld = bg;
-    bgFade = bgOld ? 1 : 0;
     stage = i;
     bg = paintBg(i);
-    if (W) lookCrew();
+    soft = null;
+  }
+  // the same picture, dark and out of focus, around the map
+  function around(g) {
+    if (!soft && bg) {
+      soft = document.createElement('canvas');
+      soft.width = 40;
+      soft.height = 24;
+      const q = soft.getContext('2d');
+      q.imageSmoothingQuality = 'high';
+      q.drawImage(bg, 0, 0, 40, 24);
+      q.fillStyle = 'rgba(10,6,28,.62)';
+      q.fillRect(0, 0, 40, 24);
+    }
+    g.imageSmoothingQuality = 'high';
+    if (soft) g.drawImage(soft, 0, 0, cv.width, cv.height);
   }
 
   /* ---- sound: the effects sheet and songs from the card game, plus small attack sounds made here ---- */
@@ -568,8 +599,14 @@
       case 'wave':
         if (e.w % 10 !== 0 && e.w > 1) s('turn', {v: 0.7, x: 200});
         return;
-      case 'tour':
-        return s('open', {x: 200, duck: 1.4});
+      case 'hired':
+        return s('turn', {v: 0.9, r: 1.2});
+      case 'sold':
+        return s('hype', {v: 1.2});
+      case 'final':
+        return s('r6', {duck: 1.6});
+      case 'won':
+        return s('win', {x: 200, duck: 3});
       case 'boss':
         return s('boss', {x: 200, duck: 2.4});
       case 'bossdown':
@@ -601,9 +638,12 @@
       case 'quiet':
         return s('quiet', {x: 200});
       case 'seal':
-        return s('seal', {x: 200, duck: 3});
+        s('sing1', {x: 200, v: 0.8});
+        return s('sing2', {x: 200, v: 0.9, wait: 0.7 / (save.speed || 1), duck: 2});
+      case 'shut':
+        return victory() ? 0 : s('seal', {x: 200, v: 0.85, duck: 2});
       case 'unseal':
-        return s('unseal', {x: 200});
+        return victory() ? 0 : s('unseal', {x: 200});
       case 'trio':
         return s(e.g === 'sj' ? ['b_ring', 'move', 'b_flame'][e.i] : 'trio' + e.i, {duck: e.i === 2 ? 1.6 : 0.8});
     }
@@ -611,9 +651,7 @@
   const blip = () => {};
 
   /* ---- a run ---- */
-  let moving = null,
-    S = null,
-    home = [],
+  let S = null,
     sel = null,
     mode = 'home',
     paused = false,
@@ -626,102 +664,547 @@
     cutin = null,
     shownMoves = '';
   const kindOf = id => WHO[id].attack,
-    free = () => Sim.SPOTS.map((_, i) => i).filter(i => !save.crew.some(id => save.spots[id] === i));
-  const crewList = () =>
-    save.crew.map(id => {
-      if (save.spots[id] === undefined || save.crew.some(o => o !== id && save.spots[o] === save.spots[id])) save.spots[id] = free()[0] ?? 0;
-      return {
-        id,
-        kind: kindOf(id),
-        form: save.on[id] ? 4 : save.forms[id],
-        path: save.on[id],
-        train: save.train[id] || 0,
-        spot: save.spots[id],
-        aim: save.aim[id] || 'first'
-      };
-    });
-  const standing = () =>
-    crewList().map(c => ({...c, x: Sim.SPOTS[c.spot][0], y: Sim.SPOTS[c.spot][1], face: c.spot % 2 ? 1 : 1, lvl: 0, act: 0, mute: 0}));
-  function goHome() {
-    S = null;
-    moving = null;
-    document.body.classList.remove('picked');
-    mode = 'home';
-    sel = null;
-    setStage(stageOf((save.from || 0) + 1));
-    document.body.dataset.mode = 'home';
-    $('banner').className = '';
-    $('say').className = '';
-    $('meet').className = '';
-    meets.length = 0;
-    meetT = 0;
-    cutin = null;
-    dash = null;
-    $('newscv').className = '';
-    document.body.classList.remove('shielded');
-    nextKey = '';
+    // everybody the player owns, the cheapest first: the order in the shop
+    owned = () =>
+      C.fighters
+        .map(w => w.id)
+        .filter(id => save.forms[id])
+        .sort((a, b) => B.price[a] - B.price[b]);
+  // Every line of text that could still stand there from the last show
+  function hush() {
+    for (const id of ['banner', 'say', 'meet', 'newscv']) $(id).className = '';
+    meets.length = meetT = tipT = saidT = soon = ban = 0;
+    waitLine = cutin = dash = null;
     $('bossbar').hidden = true;
+    document.body.classList.remove('shielded', 'dim', 'wins');
     tip('');
-    song('main');
-    drawDock();
-    hud();
-    size();
-    lookCrew();
   }
-  function begin() {
-    flying = 0;
-    const from = save.from || 0;
+  // the curtain, for every way in and out. It opens when the picture of the map is there
+  const curtain = f => HOME.curtain(f, () => S && pic(`map-${S.map + 1}`).ready);
+  // The maps. Every visit starts here, and every show ends here
+  function goHome() {
+    sync();
+    picking = false;
+    S = run = null;
+    tidy();
+    mode = 'home';
+    sel = hold = null;
+    wonT = 0;
+    document.body.className = document.body.className.replace(/\b(picked|holding|building|calls)\b/g, '');
+    setStage(save.map);
+    document.body.dataset.mode = 'home';
+    hush();
+    nextKey = '';
+    song('main');
+    arrive();
+    size();
+  }
+  // A new show on the picked map, or one that waits. tier: 0 to 2, how hard. from: what saved() gives. fresh: {souls, hype}, for the second chance.
+  // It does not end a show that waits on this map: startOver() does. False if the saved show could not be read
+  function begin({tier = 1, from = null, fresh} = {}) {
+    sync();
+    const auto = save.auto !== false;
+    let next = null;
+    if (from) {
+      // to the letter, or if that goes wrong as after an update: fighters, hype, souls and wave
+      for (const rules of [from.d.rules, ''])
+        try {
+          next ||= Sim.resume({...from.d, rules}, {auto, fresh});
+        } catch {}
+      if (!next) {
+        end(from.d.S.map);
+        goHome();
+        return false;
+      }
+      save.map = next.map;
+    }
+    // nothing on the screen comes along from the last show
+    flying = cheer = bossIn = stopT = slowT = punchT = red = 0;
+    press = handTo = null;
+    thieves = {};
+    faceKey = actKey = shownMoves = '';
+    document.body.dataset.hint = '';
+    showHand();
+    cv.style.transition = 'none';
+    cv.style.scale = 1;
     FX.clear();
+    S =
+      next ||
+      Sim.start({
+        map: save.map,
+        tier,
+        roster: owned().map(id => ({id, kind: kindOf(id), form: save.forms[id], path: save.on[id], train: save.train[id] || 0, aim: 'first'})),
+        moves: save.moves,
+        seed: Math.random() * 1e9,
+        boost: save.boost,
+        perks: save.wear,
+        auto
+      });
+    const h = from && save.shows[S.map];
+    run = h ? {id: h.id, had: true, text: !from.loose, lost: false} : {id: `${Date.now().toString(36)}-${TAB}`, had: false, text: false, lost: false};
+    if (h) h.tab = TAB;
+    S.onWave = store;
+    hush();
+    rookie = green();
+    flow();
     for (const d of [...Object.keys(C.demons), C.boss.id]) demonPic(d);
     pic(`cut-${C.boss.id}`);
-    for (const id of save.crew) {
+    for (const {id, form, path} of S.roster) {
       pic(`cut-${id}`);
-      if (C.feel.hd) {
-        pic(`eye-${id}-${look(id)}`);
-        new Image().src = hdSrc(id, look(id));
+      for (const f of path ? [form, path] : [form]) {
+        formPic(id, f);
+        if (C.feel.hd) pic(`eye-${id}-${f}`);
       }
     }
-    for (const m of C.moves) if (m.face && save.moves[m.id]) pic(`cut-${m.face}`);
-    S = Sim.start({crew: crewList(), moves: save.moves, from, seed: Math.random() * 1e9, boost: save.boost, perks: save.wear});
+    for (const m of C.moves) if (m.face && S.moves[m.id]) pic(`cut-${m.face}`);
     mode = 'run';
-    over = 0;
-    sel = null;
-    moving = null;
-    drawPanel();
+    over = wonT = 0;
+    sel = hold = null;
     paused = false;
+    nextKey = '';
+    warned = {};
+    hint = -1;
     document.body.dataset.mode = 'run';
-    setStage(stageOf(from + 1));
+    setStage(save.map);
     song(C.stages[stage].song);
-    drawDock();
+    fit();
+    buildShop();
+    drawPanel();
+    drawGo();
     hud();
-    size();
-    lookCrew();
-    play('open', 0.8);
-    banner('Show time', C.stages[stage].name);
-    tipAt = save.runs ? 99 : 0;
-    soon = 3.4;
+    drawMoves(true);
     drawActs(true);
     upNext();
+    keep();
+    play('open', 0.8);
+    if (!from) {
+      banner(C.stages[stage].name, C.tiers[S.tier].name);
+      soon = 6;
+    } else if (S.back >= 1) tip(`The show was updated. ${Math.round(S.back)} hype came back.`, 5);
+    // demons are on the road already: the player says when it goes on
+    if (S.phase === 'wave') pause();
+    return true;
   }
-  const HELP = [
-    [3.2, 'Your crew attacks by itself.'],
-    [8, 'Demons drop hype. Tap a green button to level up.'],
-    [17, 'Tap a fighter to see their upgrades. The show waits.'],
-    [26, 'Step 2 of the first branch gives a move you can tap.'],
-    [36, '']
+  // Does the next wave start by itself? As the switch says, but not before wave 5 for somebody who has never come that far: a breath to look and to buy
+  let rookie = false;
+  const green = () => save.best < 5 && save.open === 1;
+  function flow() {
+    S.auto = save.auto !== false && !(rookie && S.wave < 5);
+  }
+  /* ---- shows that wait. One for each map: a line in the save, and the whole show as a text of its own ---- */
+  // The text only counts if its number is the one in the save. So the pay and the end of a show are one single write of the save, and nothing is ever paid twice
+  const SHOW = map => `${KEY}-show-${map}`,
+    kept = {}; // the last text of each map in this window, for when the storage is full or switched off
+  // the running show: {id, had: it is in the save, text: its text is in the storage, lost: it goes on in another window}
+  let run = null;
+  // the saved show of a map, or null. loose: only in this window, not in the storage
+  function saved(map) {
+    const h = save.shows[map],
+      read = (t, loose) => {
+        try {
+          const o = JSON.parse(t);
+          return o.v === 1 && o.id === h.id && o.d.S.map === map ? {...o, loose} : null;
+        } catch {
+          return null;
+        }
+      };
+    if (!h) return null;
+    let t = null;
+    try {
+      t = localStorage.getItem(SHOW(map));
+    } catch {}
+    const a = read(t, 0),
+      b = read(kept[map], 1);
+    return a && !(b?.at > a.at) ? a : b;
+  }
+  function forget(map) {
+    delete kept[map];
+    try {
+      localStorage.removeItem(SHOW(map));
+    } catch {}
+  }
+  // a show whose text is gone or broken cannot go on. It is paid and leaves the map
+  function tidy() {
+    for (let i = 0; i < 6; i++) if (save.shows[i] && !saved(i)) end(i);
+  }
+  // is the running show still ours? Another window may have ended it or gone on with it. Always after sync()
+  function mine() {
+    if (!S || !run || run.lost) return false;
+    const h = save.shows[S.map];
+    if (!written || (run.had ? h?.id === run.id && h.tab === TAB : !h)) return true;
+    run.lost = true; // frame() takes the player to the maps
+    return false;
+  }
+  function lose() {
+    closeSheet();
+    paused = false;
+    goHome();
+    HOME.plus('This show goes on in the other window.');
+  }
+  // nothing is going on: before a wave, and in the short rest between two that start by themselves
+  const calm = () => !!S && !S.over && (S.phase === 'build' || (S.cleared >= S.wave && !S.foes.length && !S.queue.length && !S.born.length));
+  // Keeps the running show. Called right before every wave, after everything that is bought or sold on an empty road, and when leaving. An empty stage is not kept
+  function store() {
+    if (!S || S.over || !(S.crew.length || run.had)) return;
+    sync();
+    if (!mine()) return;
+    const map = S.map,
+      t = JSON.stringify({v: 1, id: run.id, at: Date.now(), d: S.pack()});
+    let ok = true;
+    kept[map] = t;
+    try {
+      localStorage.setItem(SHOW(map), t);
+    } catch {
+      ok = false; // no room: the text of an earlier wave stays, and the line in the save has to fit it
+    }
+    if (ok || !run.text)
+      save.shows[map] = {
+        fell: 0,
+        again: 0,
+        deal: null,
+        ...save.shows[map],
+        id: run.id,
+        tab: TAB,
+        tier: S.tier,
+        w: S.wave + 1,
+        souls: S.voices,
+        hype: Math.floor(S.hype),
+        crew: S.crew.length,
+        c: S.cleared,
+        b: S.beat,
+        won: +S.won,
+        endless: +S.endless
+      };
+    else Object.assign(save.shows[map], {c: S.cleared, b: S.beat}); // what it has earned counts all the same
+    run.had = true;
+    run.text ||= ok;
+    write();
+  }
+
+  /* ---- pay. Only pay() gives echoes, picks, crystals and packs for a show ---- */
+  let got = null; // what the last show has paid, for the windows at its end
+  // the line of a show in the save, up to this moment if it is running here
+  const upTo = map => {
+      const h = save.shows[map];
+      return h && S && S.map === map && run.id === h.id ? {...h, c: S.cleared, b: S.beat, won: +S.won} : h;
+    },
+    newDeal = map => ({
+      first: 0,
+      won: 0,
+      best: save.mapBest[map],
+      discs: B.records(save.best, save.boss),
+      scout: +(wears('scout') && (save.runs + 1) % 3 === 0),
+      e: 0,
+      gems: 0,
+      packs: 0,
+      due: 0
+    }),
+    wage = (map, h) => SaveShow.wage(B, map, h, {boss: save.boss, sales: sales(), prize: window.LINK && LINK.prize});
+  // What a show would still pay now: {e, gems, packs, due, paid: it has paid something already}. Changes nothing
+  function due(map) {
+    const h = upTo(map);
+    return h ? {...wage(map, {...h, deal: h.deal || newDeal(map)}), paid: !!h.deal} : {e: 0, gems: 0, packs: 0, due: 0, paid: false};
+  }
+  // Pays what a show has earned since it was last paid. Gives back the card packs: the caller does one keep() and hands them over only then
+  function pay(map) {
+    sync();
+    const h = save.shows[map] && Object.assign(save.shows[map], upTo(map));
+    if (!h?.c) return 0; // nothing cleared: no pay, and it does not count as a show
+    if (!h.deal) {
+      h.deal = newDeal(map);
+      save.runs++;
+      if (wears('reroll')) save.rolls = 1;
+    }
+    const d = h.deal,
+      x = wage(map, h),
+      disc = B.records(save.best, save.boss),
+      best = save.mapBest[map];
+    d.first = x.first;
+    for (const k of ['e', 'gems', 'packs', 'due']) d[k] += x[k];
+    save.echo += x.e;
+    save.gem += x.gems;
+    save.due += x.due;
+    save.boss = Math.max(save.boss, x.boss);
+    save.best = Math.max(save.best, B.rank(h.c, map));
+    save.mapBest[map] = Math.max(save.mapBest[map], h.c);
+    let stick = 0;
+    if (h.won && !d.won) {
+      d.won = 1;
+      save.mapWins[map]++;
+      if (save.lit[map] <= h.tier) stick = save.lit[map] = h.tier + 1;
+    }
+    got = {
+      id: h.id,
+      map,
+      tier: h.tier,
+      w: h.c,
+      won: !!h.won,
+      due: d.due,
+      // only what has come since the show was last paid: that is what the window at its end says
+      now: {e: x.e, gems: x.gems, packs: x.packs, due: x.due, discs: B.records(save.best, save.boss) - disc},
+      isBest: h.c > best,
+      stick: got?.id === h.id ? got.stick || stick : stick // the light stick that is new, 1 to 3
+    };
+    return x.packs;
+  }
+  // the end of a show, running or waiting: paid and gone in one write
+  function end(map) {
+    const packs = pay(map);
+    if (run && save.shows[map]?.id === run.id) run.had = false;
+    delete save.shows[map];
+    keep();
+    forget(map);
+    if (packs) LINK.packs(packs);
+  }
+  // the end of the running show, if it is still ours
+  function finish() {
+    sync();
+    if (mine() && run.had) end(S.map);
+  }
+  // The last soul is gone. Paid at once, not after the pause: the page may be closed in between. With a second chance left the show stays
+  function fell() {
+    sync();
+    if (!mine() || !run.had) return;
+    const map = S.map,
+      h = save.shows[map],
+      z = !h.again && !S.won && saved(map);
+    if (!z) return end(map);
+    const packs = pay(map);
+    save.shows[map].fell = 1;
+    save.shows[map].w = z.d.S.cleared + 1;
+    keep();
+    if (packs) LINK.packs(packs);
+  }
+  // The second chance of a lost show: {w: the wave that starts, souls: how many there will be, hype: how much comes on top}, or null
+  function chance(map) {
+    const h = save.shows[map],
+      z = h?.fell && !h.again && saved(map),
+      s = z && z.d.S;
+    if (!z) return null;
+    const w = (s.cleared | 0) + 1;
+    return {w, souls: Math.max(s.voices | 0, Math.ceil(s.full * B.again.souls)), hype: B.again.hype * w};
+  }
+
+  /* ---- in and out of a show ---- */
+  // the show that waits on a map goes on: a normal one, a lost one with its second chance, or a won one without an end
+  function resume(map) {
+    sync();
+    const h = save.shows[map],
+      z = saved(map),
+      c = chance(map);
+    closeSheet();
+    paused = false;
+    if (!z) {
+      goHome();
+      return false;
+    }
+    if (c) {
+      h.fell = 0;
+      h.again = 1;
+    }
+    if (!begin({from: z, fresh: c || undefined})) return false;
+    if (c) store();
+    if (S.won && !S.endless) onward();
+    return true;
+  }
+  const again = resume; // "Try wave 14 again"
+  // the old show of this map is paid and ends, a new one begins on an empty stage
+  function startOver(map, tier = 1) {
+    S && S.map === map ? finish() : end(map);
+    save.map = map;
+    closeSheet();
+    paused = false;
+    return begin({tier});
+  }
+  // To the maps, the show waits. On an empty road as it is now, in a wave from the start of it
+  function leave() {
+    if (calm()) store();
+    closeSheet();
+    paused = false;
+    goHome();
+  }
+  // To the maps, the show is over
+  function quit() {
+    finish();
+    closeSheet();
+    paused = false;
+    goHome();
+  }
+  function onward() {
+    if (!S.onward()) return;
+    store();
+    song(C.stages[stage].song);
+    banner('Endless waves', 'Stronger and faster now.');
+    drawGo();
+    hud();
+  }
+  // The back button of a phone: one step out. False if we are on the maps already
+  function back() {
+    if (scene) {
+      // the picture jumps to its end first
+      if (!hurry()) {
+        $('show').hidden = true;
+        endScene();
+        goHome();
+      }
+      return true;
+    }
+    const open = !$('sheet').hidden;
+    if (open && mode !== 'pick' && !$('sheet').querySelector('.g-won, .g-lost')) return stepOut();
+    // at the end of a show the second chance, or the choice after a win, waits on the map
+    if (!open && !S) return false;
+    leave();
+    return true;
+  }
+  // One window back. A page inside the pause goes back to the pause, so the demons never start by surprise
+  function stepOut() {
+    const e = $('sheet').querySelector('.x, .g-ask .yes'),
+      x = e?.dataset.do;
+    if (S && !$('sheet').querySelector('.g-pause')) pause();
+    else if (x && x !== 'close') e.click();
+    else {
+      closeSheet();
+      paused = false;
+      if (!S) drawHome();
+    }
+    return true;
+  }
+  // What the player keeps when a show is ended: "You keep its 686 echoes and 1 reward."
+  function keeps(map) {
+    const p = due(map),
+      n = p.due;
+    return p.e ? `You keep its ${fmt(p.e)} echoes${n ? ` and ${n} reward${n > 1 ? 's' : ''}` : ''}.` : p.paid ? 'Its pay is already yours.' : '';
+  }
+  // the wave that comes, or the one that is running
+  const waveNow = () => Math.max(1, calm() ? S.wave + 1 : S.wave);
+  addEventListener('storage', ev => {
+    if (ev.key !== KEY || !sync()) return;
+    if (S) !S.over && mine();
+    else if (mode === 'home') {
+      hud();
+      drawHome();
+    }
+  });
+
+  // The first show: one line at a time. Each one stays until it has been done. [done, ready, words, what glows]
+  const HINTS = [
+    [() => S.crew.length > 0, () => true, () => `Drag ${nick(WHO[S.roster[0].id])} from the right onto the map, close to the road.`, 'shop'],
+    [() => S.crew.length > 1 || S.wave > 0, () => true, () => 'Good! There is enough hype for a second fighter.', 'shop'],
+    [() => S.wave > 0, () => true, () => 'Now press the green button. The demons are coming!', 'go'],
+    [
+      () => S.crew.length > 2 || S.crew.some(c => c.t.some(Boolean)),
+      () => S.roster.some(r => !S.whyNot(r.id)),
+      () => 'Beaten demons give hype. Green means you can buy it.',
+      'shop'
+    ],
+    [() => !!sel, () => S.t > 25, () => 'Tap a fighter on the map to make them stronger.', '']
   ];
+  let hint = -1,
+    hintAt = 0;
+  function teach() {
+    if (save.met._shop || !S || S.over || hold || performance.now() < ban) return;
+    let i = 0;
+    while (i < HINTS.length && HINTS[i][0]()) i++;
+    if (i >= HINTS.length) {
+      save.met._shop = 1;
+      document.body.dataset.hint = '';
+      showHand();
+      tip('');
+      return keep();
+    }
+    if (!HINTS[i][1]()) {
+      // the last one is done and the next one has to wait: say nothing
+      if (hint >= 0 && hint < i) {
+        hint = -1;
+        hintAt = 0;
+        document.body.dataset.hint = '';
+        showHand();
+        tip('');
+      }
+      return;
+    }
+    if (i !== hint || (T > hintAt && !$('tip').className && !$('meet').className)) {
+      hint = i;
+      hintAt = T + 9;
+      document.body.dataset.hint = HINTS[i][3];
+      showHand(i === 0);
+      tip(HINTS[i][2](), S.wave ? 6 : 0);
+    }
+  }
+  // a finger that carries the first fighter from her card to a good place, again and again until it is done
+  let handTo = null; // the good place, for the ring on the ground
+  function showHand(on) {
+    handTo = null;
+    const h = $('hand'),
+      card = on && shop.querySelector(`[data-buy="${S.roster[0].id}"]`);
+    h.hidden = !card;
+    h.getAnimations?.().forEach(a => a.cancel());
+    for (const e of shop.children) e.classList.toggle('first', e === card);
+    if (!card || !h.animate) return;
+    let to = null,
+      most = -1;
+    for (let x = 60; x < 560; x += 20)
+      for (let y = 130; y < 340; y += 15) {
+        if (mayStand(S.roster[0].id, x, y)) continue;
+        let n = 0;
+        for (let d = 40; d < Sim.LEN * 0.8; d += 20) {
+          const [a, b] = Sim.at(d);
+          if (Math.hypot(a - x, b - y) < 95) n++;
+        }
+        n -= Math.abs(x - 330) / 60;
+        if (n > most) {
+          most = n;
+          to = [x, y];
+        }
+      }
+    if (!to) return;
+    const c = [TV.w - TV.side + card.offsetLeft + card.offsetWidth / 2, $('side').offsetTop + card.offsetTop + card.offsetHeight * 0.45],
+      z = [ox + to[0] * k, oy + to[1] * k],
+      at = (p, o, q = 1) => ({transform: `translate(${p[0]}px,${p[1]}px) scale(${q})`, opacity: o});
+    h.animate(
+      FX.calm
+        ? [at(c, 1), at(c, 1)]
+        : [
+            {...at(c, 0, 1.2), offset: 0},
+            {...at(c, 1), offset: 0.14},
+            {...at(c, 1, 0.9), offset: 0.24},
+            {...at(z, 1, 0.9), offset: 0.7},
+            {...at(z, 1, 1.1), offset: 0.82},
+            {...at(z, 0, 1.1), offset: 1}
+          ],
+      {duration: 2600, iterations: Infinity, easing: 'ease-in-out'}
+    );
+    handTo = to;
+  }
   let tipT = 0;
+  // While Gwi-Ma is here a tip takes the place of his name, so his health always stays in sight
+  const BOSSNAME = esc(C.boss.name)
+    .replace(esc(C.boss.short), `</u>${esc(C.boss.short)}`)
+    .replace(/^/, '<u>');
   function tip(s, secs = 0) {
-    const e = $('tip');
-    if (s && performance.now() < ban) $('banner').className = '';
+    if (S?.over) s = ''; // the lights are out: nobody talks
+    const e = $('tip'),
+      bar = $('bossbar'),
+      fight = !!(S && S.boss && !bar.hidden);
+    put(bar.querySelector('b'), fight && s ? esc(s) : BOSSNAME);
+    bar.classList.toggle('talks', fight && !!s);
+    if (fight) {
+      e.className = '';
+      tipT = s && secs ? T + secs : s ? T + 4 : 0;
+      return;
+    }
+    if (s) {
+      $('banner').className = '';
+      ban = 0;
+    }
     e.textContent = s;
     e.className = s ? 'on' : '';
     tipT = secs ? T + secs : 0;
   }
-  let ban = 0;
+  let ban = 0; // until when the banner stands there. Nothing that comes by itself talks over it
   function banner(a, b = '', c = '') {
-    if (c === 'small' && (cutin || $('tip').className === 'on' || $('meet').className === 'on')) return;
-    ban = c === 'small' ? performance.now() + 1250 : 0;
+    if (c === 'small' && (cutin || $('tip').className === 'on' || $('meet').className === 'on' || (S && S.boss))) return;
+    ban = performance.now() + (c === 'small' ? 1250 : c === 'win' ? 3350 : 1950);
     const e = $('banner');
     e.className = '';
     void e.offsetWidth;
@@ -734,8 +1217,24 @@
 
   /* ---- things that happen in the fight, turned into pictures and sound ---- */
   const PROPC = ['#ffe79a', '#ffffff', '#ffb04a'],
-    cs = c => FX.skinOf(c)?.c || (c.form > 3 ? FX.PATH[c.path] : null) || WHO[c.id]?.colors || PROPC,
+    cs = c => (c.form > 3 ? FX.PATH[c.path] : FX.skinOf(c)?.c) || WHO[c.id]?.colors || PROPC,
     sc = y => Sim.scaleAt(y);
+  // hired, sold, upgraded, final form: one short effect on the figure itself. Sounds, panels and words are somewhere else
+  function figure(e) {
+    const c = e.c,
+      s = sc(c.y);
+    if (e.k === 'hired') {
+      c.putT = T;
+      FEEL.placed(c, s);
+    } else if (e.k === 'sold') {
+      FEEL.sold(c, s);
+      for (let i = 0; i < 3; i++) hypeStar(c.x + (i - 1) * 16, c.y - 10, 1, i * 0.07);
+    } else {
+      LOOKS.change(c);
+      c.newT = T;
+      FEEL.better(c, s, e.k === 'final' ? 6 : e.step);
+    }
+  }
   function handle(e) {
     heard(e);
     hushed = true;
@@ -747,92 +1246,27 @@
   }
   function happens(e) {
     const s = e.y !== undefined ? sc(e.y) : 1;
+    if (e.k === 'hired' || e.k === 'sold' || e.k === 'level' || e.k === 'final') figure(e);
     if (e.k === 'hit') {
+      // a white flash, a squash and a nudge. Fire that keeps burning does not shake anybody
       const q = e.e;
-      if (!q.accT) q.accT = T + 0.28;
-      if (T - (q.hitT ?? -9) > 0.1) {
+      if (T - (q.hitT ?? -9) > 0.25 && !(q.burn > 0 && e.d < q.burnP * 0.9)) {
         q.hitT = T;
         q.hitD = e.by ? Math.sign(q.x - e.by.x) || 1 : 0;
       }
-      q.acc = (q.acc || 0) + e.d;
       if (e.by) FX.hitArt(e, e.by, s);
     } else if (e.k === 'kill') {
-      if (!e.boss && T - popAt > 0.012) {
-        popAt = T;
-        const px = e.x,
-          py = e.y - 17 * s,
-          R = (17 + 7 * Math.min(2, B.kinds[e.kind].size || 1)) * s,
-          tw = Math.random(),
-          pc =
-            {red: '#ff5a72', gold: '#ffc83a', imp: '#ff7a9a', ember: '#ff8a2a', frost: '#7fdcff', kite: '#ffb0d8', brute: '#a07aff'}[e.kind] ||
-            '#b98aff';
-        FX.show(0.24, (g, u) => {
-          const z = u < 0.35 ? 0.45 + 0.75 * (u / 0.35) : 1.2 - 0.5 * ((u - 0.35) / 0.65),
-            al = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
-          g.save();
-          g.globalAlpha = al;
-          g.translate(px, py);
-          g.rotate(tw);
-          for (const [q, c] of [
-            [1.22, '#160722'],
-            [1, pc],
-            [0.62, '#fff']
-          ]) {
-            g.fillStyle = c;
-            g.beginPath();
-            for (let i = 0; i < 16; i++) {
-              const a = (i * TAU) / 16,
-                m = R * z * q * (i % 2 ? 0.56 : 1);
-              g.lineTo(cos(a) * m, sin(a) * m);
-            }
-            g.closePath();
-            g.fill();
-          }
-          g.restore();
-        });
-      }
-      if (T - kill1 > 0.1) {
-        kill1 = T;
-        killN = 0;
-      }
-      if (++killN === 9 && T - stop1 > 2.4 && !FX.calm) {
+      const K = B.kinds[e.kind],
+        size = e.boss ? 2 : K.big || K.tough ? 1 : 0,
+        h = 92 * s * (K.size || 1);
+      FEEL.popped(e.kind, e.x, e.y - h * 0.32 - (K.fly ? 34 * s : 0), h, size);
+      if (size && !FX.calm && T - stop1 > (size > 1 ? 0 : 0.9)) {
         stop1 = T;
-        stopT = 0.055;
-        FX.shake(4);
+        stopT = size > 1 ? 0.25 : 0.06;
+        FX.shake(size > 1 ? 8 : K.big ? 4 : 2);
       }
-      blip('pop');
-      const im = demonPic(e.kind),
-        K = B.kinds[e.kind],
-        h = 92 * s * (K.size || 1),
-        fl = e.e.face < 0;
-      if (e.e.acc) numb(e.e);
-      if (K.drops) {
-        const cc = {
-          red: ['#ff7a7a', '#ffd0d0', '#b8264f'],
-          gold: ['#ffd35a', '#fff3c0', '#1f8f8a'],
-          ember: ['#ff8a2a', '#ffd35a', '#3a1210'],
-          frost: ['#bfefff', '#ffffff', '#3f8dff'],
-          brute: ['#8a6ad8', '#c98a34', '#ffd98a'],
-          lantern: ['#ff4a5e', '#3f6dff', '#ffd35a'],
-          bus: ['#5b3fa8', '#ff5fae', '#ffd35a', '#8fe6ff']
-        }[e.kind] || ['#b98aff', '#fff', '#7a4dff'];
-        if (e.kind === 'bus') {
-          FX.shake(11);
-          play('shatter', 0.9);
-          FX.burst('smoke', e.x, e.y - 20, 18, {v: 180, up: 40, cs: ['#7a4dff', '#ff8a2a', '#3a1f7a'], s: 20, T: 0.9});
-          FX.ringWave(e.x, e.y - 10, 120, '#ffd35a', 10, 0.6, 0.6);
-        }
-        FX.burst('shard', e.x, e.y - 22 * s, e.kind === 'brute' ? 14 : 9, {v: 130, up: 60, g: 380, cs: cc, s: e.kind === 'brute' ? 9 : 6, T: 0.55});
-        FX.ringWave(e.x, e.y - 16 * s, 26 * s, cc[0], 4, 0.25, 0.9);
-        if (e.kind === 'brute') {
-          FX.shake(3);
-          blip('slam');
-        }
-      } else FX.show(e.boss ? 1.1 : 0.42, (g, u) => sprite(g, im, 3, Math.min(5, u * 6), e.x, e.y, h, fl));
-      FX.kill(e.x, e.y, s, e.boss);
-      if (e.pay !== 0) hypeStar(e.x, e.y, B.kinds[e.kind]?.big || e.boss);
+      if (e.pay !== 0) hypeStar(e.x, e.y, size, 0.07);
       if (e.boss) {
-        FX.shake(9);
         play('shatter', 1);
         play('cheer', 1);
       }
@@ -859,20 +1293,10 @@
         n = bigName(c);
       play('big', 0.5);
       slowT = 0.3;
-      punch(c.x, c.y, 1.12);
+      punch(c.x, c.y, 1.04);
       cutin = {...eyes(c.id, formOf(c)), t: 0, T: 1.3, c: cs(c)[0], name: n, sub: WHO[c.id].name};
       FX.ringWave(c.x, c.y, 70, cs(c)[0], 8, 0.5, 0.5);
-      FX.show(0.7, (g, u) => {
-        g.globalCompositeOperation = 'screen';
-        const G = g.createLinearGradient(0, c.y - 260, 0, c.y);
-        G.addColorStop(0, FX.hexA(cs(c)[0], 0));
-        G.addColorStop(1, FX.hexA(cs(c)[1], 0.8 * (1 - u)));
-        g.fillStyle = G;
-        const w = 30 * (1 - u) + 4;
-        g.fillRect(c.x - w, c.y - 260, w * 2, 260);
-      });
       cheer = Math.max(cheer, 1.4);
-      drawCards();
     } else if (e.k === 'finale' || e.k === 'quake' || e.k === 'iceage' || e.k === 'vines' || e.k === 'rewind') {
       const c = e.c;
       FX.events[e.k]?.(e, cs(c), s);
@@ -882,17 +1306,9 @@
       } else if (e.k === 'iceage') play('magic', 0.6);
       else if (e.k === 'rewind') play('turn', 0.7);
       else if (e.k === 'finale') play('cheer', 0.6);
-    } else if (e.k === 'meet') {
-      if (!save.met[e.kind]) {
-        save.met[e.kind] = 1;
-        meets.push(e.kind);
-      }
-    } else if (e.k === 'tour') {
-      if (stageOf(e.w) !== stage) setStage(stageOf(e.w));
-      drawPanel();
-      const T = C.stages[stage];
-      cutin = {im: pic(`stage-${T.art}`), t: 0, T: 2, c: T.glow[0], name: T.name, sub: 'New stage', eyes: 0.5};
-      play('rift', 0.7);
+    } else if (e.k === 'meet') save.met[e.kind] = 1;
+    else if (['hired', 'sold', 'level', 'final', 'cleared', 'won'].includes(e.k)) {
+      changed(e);
     } else if (e.k === 'prop') {
       const P = C.props[e.id];
       play('magic', 0.7);
@@ -927,8 +1343,7 @@
       else if (e.k === 'dug' || e.k === 'bump') blip('pop');
       else if (e.k === 'call' || e.k === 'step') play('rift', 0.5);
       else if (e.k === 'hype') play('foe', 0.25);
-    } else if (e.k === 'interest') hud();
-    else if (e.k === 'saved') {
+    } else if (e.k === 'saved') {
       play('win', 0.8);
       play('cheer', 1);
       FX.shake(8);
@@ -973,12 +1388,11 @@
       else if (d === 'hole') blip('bolt');
     } else if (e.k === 'fade') {
     } else if (e.k === 'wave') {
+      thieves = {};
+      flow();
       hud();
-      if (stageOf(e.w) !== stage) {
-        setStage(stageOf(e.w));
-        banner(C.stages[stage].name, `Wave ${e.w}`);
-        play('turn', 0.8);
-      }
+      drawGo();
+      forewarn();
       $('where').animate?.(
         [
           {scale: 1.35, filter: 'brightness(1.6)'},
@@ -988,7 +1402,7 @@
       );
       if (!S.boss) song(C.stages[stage].song);
       if (e.w % 10 === 8) ready('boss');
-      if (e.w % 10 === 0) ready(C.stages[stageOf(e.w + 1)].song);
+      if (e.w % 10 === 0) ready(C.stages[stage].song);
     } else if (e.k === 'boss') {
       bossIn = 2.6;
       cutin = {
@@ -997,21 +1411,24 @@
         T: 2.4,
         c: '#8a2be2',
         name: C.boss.short,
-        sub: 'He wants every soul here',
+        sub: `He takes ${Sim.B.bossSouls(S.wave)} souls if he gets through`,
         eyes: C.boss.eyes || 0.23
       };
       say('boss', 1, 2.5);
       play('boss', 1);
       FX.shake(7);
       song('boss');
+      tip('');
+      $('meet').className = '';
+      meetT = 0;
       $('bossbar').hidden = false;
     } else if (e.k === 'bossdown') {
-      slowT = 0.8;
-      punch(e.x, e.y, 1.18);
+      tip('');
+      slowT = 0.5;
+      punch(e.x, e.y, 1.05);
       $('bossbar').hidden = true;
       cheer = 5;
-      const n = e.w / 10;
-      banner(n >= 3 ? 'You saved every soul!' : `${C.boss.short} ran away!`, n >= 3 ? 'How far can you go?' : '3 souls come home.', 'win');
+      bossGone(e);
       play('win', 0.9);
       for (let i = 0; i < 90; i++)
         FX.add('paper', Math.random() * 720, 10 + Math.random() * 60, {
@@ -1024,15 +1441,11 @@
         });
     } else if (e.k === 'shield') {
       play('lock', 0.9);
-      tip(
-        Object.keys(S.moves).length || S.group
-          ? 'Break his shield! Tap a glowing button at the bottom.'
-          : 'His shield blocks most hits. HUNTR/X can break it.',
-        4
-      );
+      const wait = Math.min(...Object.values(S.moves).map(m => m.cd), ...S.crew.filter(S.canBig).map(c => c.big), S.group ? S.gcd : Infinity);
+      tip(wait === Infinity ? 'His shield is up.' : wait <= 0 ? 'Shield! Tap a move.' : `Shield! Move ready in ${Math.ceil(wait)}.`, 4);
     } else if (e.k === 'break') {
       slowT = 0.4;
-      punch(e.x, e.y, 1.14);
+      punch(e.x, e.y, 1.04);
       play('shatter', 1);
       tip('Shield broken! Hit him now!', 2.4);
       FX.shake(8);
@@ -1054,46 +1467,14 @@
       FX.burst('note', e.c.x, e.c.y - 50, 6, {v: 70, up: 30, c: '#fff3c0', s: 8, T: 0.6});
       play('tap', 0.8);
     } else if (e.k === 'heal') FX.ringWave(e.e.x, e.e.y - 10, 58, '#7dff9a', 3, 0.5, 0.6);
-    else if (e.k === 'level') {
-      const c = e.c;
-      c.lv = 0.5;
-      if (e.path !== undefined) {
-        const u = TREE(c.id).ups[e.path][e.step - 1];
-        if (reading()) {
-          FX.events.learn({c}, cs(c));
-          play(e.step > 3 ? 'r3' : 'gift', 0.6);
-          drawPanel();
-          drawCards();
-          const q = $('panel').querySelectorAll('.br')[e.path];
-          bump(q, 1.07);
-          bump($('panel').querySelector('.art'), 1.05);
-          spray(q.querySelector('.cost'), 16);
-          return;
-        }
-        FX.events.learn({c}, cs(c));
-        c.show = 1;
-        play(e.step > 3 ? 'r3' : 'gift', 0.6);
-        cutin = {...eyes(c.id, formOf(c)), t: 0, T: 1.6, c: cs(c)[0], name: u[0], sub: u[1].replace('NEW MOVE: ', 'New move: ')};
-        hero(
-          c.id,
-          formOf(c),
-          WHO[c.id].name,
-          e.step === 5 ? 'Top of the branch!' : TREE(c.id).branches[e.path] + ' ' + e.step,
-          e.step > 3 ? 1.9 : 1.35
-        );
-        drawPanel();
-        drawCards();
-        return;
+    else if (e.k === 'steal') {
+      if (e.e) {
+        const q = (thieves[e.e.kind] ||= {n: 0, souls: 0});
+        q.n++;
+        q.souls += e.n;
       }
-      if (reading()) {
-        drawPanel();
-        bump($('panel').querySelector('.lvup'), 1.03);
-        spray($('panel').querySelector('.lvup .cost'), 6);
-      }
-      FX.ringWave(c.x, c.y, 30, cs(c)[0], 4, 0.4, 0.46);
-      FX.burst('spark', c.x, c.y - 30, 5, {v: 60, up: 40, c: cs(c)[1], s: 8, T: 0.45});
-      drawCards();
-    } else if (e.k === 'steal') {
+      // the last soul: no red light and no shaking, the lamps go out instead
+      if (S.over) return hud();
       FEEL.hurt();
       if (S.voices > 0 && S.voices <= 9) say('low', 1);
       play('hurt', 0.8);
@@ -1102,6 +1483,18 @@
       for (let i = 0; i < e.n; i++)
         FX.add('note', 180 + Math.random() * 40, 420, {c: '#ff6d92', s: 11, vy: -60, vx: (Math.random() - 0.5) * 60, T: 1});
       hud();
+      if (e.e?.boss && !S.boss) {
+        // he got what he wanted and leaves
+        $('bossbar').hidden = true;
+        if (S.voices > 0) {
+          song(C.stages[stage].song);
+          banner(`${C.boss.short} took ${e.n} soul${e.n > 1 ? 's' : ''}`, 'Next time he must not reach the stage.', 'lose');
+        }
+      }
+    } else if (e.k === 'again') {
+      play('rift', 0.6);
+      if (S.saved && S.voices === B.pk.back) return;
+      banner(`${C.boss.short} comes back!`, 'He is weaker now. Finish him.', 'lose');
     } else if (e.k === 'cast') cast(e.id, e.lvl);
     else if (e.k === 'sing') {
       play('ooh', 0.55);
@@ -1122,21 +1515,26 @@
       say('quiet', 1);
     } else if (e.k === 'seal') {
       $('encore').className = 'go';
-      FEEL.encore($('fxv'), save.speed);
+      FX.shake(2);
       cheer = Sim.B.crowd.t;
-      banner('Encore!', e.home > 0 ? `The Rift is shut, ${e.home} soul${e.home > 1 ? 's' : ''} came home` : 'The Rift is shut', 'win');
+      banner('Encore!', 'Here come the fans', 'win');
       hud();
+    } else if (e.k === 'fright' || e.k === 'swept') STORM.event(e);
+    else if (e.k === 'shut') {
+      STORM.event(e);
+      hud();
+      // the show was won by this very Encore: that message stays
+      if (victory()) return;
+      banner('The Rift is shut', e.home > 0 ? `${e.home} soul${e.home > 1 ? 's' : ''} came home` : '', 'win');
       if (e.home) say('rescue');
-    } else if (e.k === 'swept') {
-      FX.burst('spark', e.x, e.y - 14, 7, {v: 120, up: 50, cs: FEEL.HUE, s: 10, T: 0.5});
-      FX.ringWave(e.x, e.y - 8, 26, '#ffffff', 4, 0.3, 0.7);
     } else if (e.k === 'unseal') {
+      if (victory()) return;
       play('rift', 0.4);
       banner('The Rift opens again', '', 'small');
     } else if (e.k === 'leap') {
       if (e.show) e.c.pop = {x: e.x, y: e.y, t: S.t};
     } else if (e.k === 'claw') {
-      FEEL.claw(e, cs(e.c), s);
+      FEEL.claw(e);
     } else if (e.k === 'bird') {
       FEEL.bird(e);
       hud();
@@ -1151,67 +1549,90 @@
         slowT = 0.22;
         if (e.g === 'hx') {
           dash = {c: who, x: e.x, y: e.y, t: T};
-          punch(e.x, e.y, 1.1);
+          punch(e.x, e.y, 1.04);
         }
       }
       cheer = Math.max(cheer, 2.5);
       cutin = {...eyes(who.id, formOf(who)), t: 0, T: e.i === 2 ? 1.15 : 0.85, c: cs(who)[0], name: q.replace('{n}', nick(WHO[who.id]))};
       drawActs(true);
     } else if (e.k === 'over') {
-      over = 1.5;
-      play('lose', 0.9);
-      song(S.cleared > save.best ? 'win' : 'lose', 'main');
+      over = DARK;
+      wonT = 0;
+      fell();
+      song(S.won ? 'win' : 'lose', 'main');
+      hold = sel = null;
+      drawPanel();
       ready('main');
+      tip('');
+      $('meet').className = $('say').className = $('banner').className = '';
       $('bossbar').hidden = true;
-      banner('The music stops', `You cleared ${S.cleared} wave${S.cleared === 1 ? '' : 's'}`, 'lose');
+      document.body.classList.toggle('dim', !S.won);
+      if (S.won) {
+        cheer = 5;
+        paper(90, 120);
+      }
     }
   }
-  let flying = 0,
-    bumpAt = -9;
-  function hypeStar(x, y, big) {
-    if (flying > 12 || FX.calm) return;
-    const a = $('cash');
-    if (!a.offsetWidth || !k) return;
+  const DARK = 1.8; // how long the lamps take to go out
+  let thieves = {}, // who got through since the wave began: {kind: {n, souls}}
+    flying = 0,
+    bumpAt = -9,
+    starAt = -9,
+    purseAt = -9,
+    purse = null;
+  // where the hype counter is, in the measure of the map. Works wherever the top bar puts it
+  function counter() {
+    if (T - purseAt < 0.5) return purse;
+    purseAt = T;
+    const a = $('cash'),
+      mid = e => {
+        const r = e.getBoundingClientRect();
+        return r.width ? spot({clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}) : null;
+      },
+      i = mid(a.querySelector('svg,img,i') || a) || mid(a),
+      f = $('field');
+    let x = 0,
+      y = 0;
+    for (let e = f; e && e !== app; e = e.offsetParent) {
+      x += e.offsetLeft;
+      y += e.offsetTop;
+    }
+    return (purse = i && k ? [(i[0] - x - ox) / k, (i[1] - y - oy) / k] : null);
+  }
+  // one star flies to the counter. Never more than six, so the map stays calm
+  function hypeStar(x, y, big, wait = 0) {
+    if (FX.calm || (!big && (flying > 5 || T - starAt < 0.1))) return;
+    const to = counter();
+    if (!to) return;
+    starAt = T;
     flying++;
-    const X = (a.offsetLeft + $('top').offsetLeft + 20 - ox) / k,
-      Y = (22 - oy) / k,
-      sx = x + (Math.random() - 0.5) * 50,
-      sy = y - 34 - Math.random() * 24,
-      R = big ? 9 : 6;
+    const [X, Y] = to,
+      sx = x + (Math.random() - 0.5) * 30,
+      sy = y - 30 - Math.random() * 16,
+      R = big ? 9 : 6.5,
+      D = 0.52 + wait;
     let hit = false;
-    FX.show(0.62, (g, u) => {
-      let px, py;
-      if (u < 0.3) {
-        const z = 1 - (1 - u / 0.3) ** 2;
-        px = x + (sx - x) * z;
-        py = y - 18 + (sy - y + 18) * z;
-      } else {
-        const z = ((u - 0.3) / 0.7) ** 2;
-        px = sx + (X - sx) * z;
-        py = sy + (Y - sy) * z;
-      }
-      FX.starAt(g, px, py, R + 2.4, u * 9, '#160722');
-      FX.starAt(g, px, py, R, u * 9, '#ffd75a');
+    FX.show(D, (g, _, t) => {
+      const u = (t - wait) / (D - wait);
+      if (u < 0) return;
+      const z = u < 0.28 ? 1 - (1 - u / 0.28) ** 2 : ((u - 0.28) / 0.72) ** 2,
+        [ax, ay, bx, by] = u < 0.28 ? [x, y - 18, sx, sy] : [sx, sy, X, Y],
+        px = ax + (bx - ax) * z,
+        py = ay + (by - ay) * z;
+      FX.starAt(g, px, py, R + 2.4, u * 7, '#160722');
+      FX.starAt(g, px, py, R, u * 7, '#ffd75a');
       if (u > 0.9 && !hit) {
         hit = true;
         flying--;
-        if (T - bumpAt > 0.13) {
+        if (T - bumpAt > 0.16) {
           bumpAt = T;
-          $('cash').animate?.(
-            [
-              {scale: 1.13, filter: 'brightness(1.35)'},
-              {scale: 1, filter: 'none'}
-            ],
-            {duration: 170, easing: 'ease-out'}
-          );
-          if (save.sfx) SND.play('hype', {v: 0.45, x: 270, gap: 0.24});
+          $('cash').animate?.([{scale: 1.1}, {scale: 1}], {duration: 150, easing: 'ease-out'});
+          if (save.sfx) SND.play('hype', {v: 0.35, x: 270, gap: 0.4});
         }
       }
     });
   }
-  let kill1 = -9,
-    killN = 0,
-    stop1 = -9,
+  let stop1 = -9,
     stopT = 0,
     dash = null,
     red = 0,
@@ -1224,31 +1645,6 @@
     cv.style.scale = z;
     punchT = 0.34;
   };
-  let nums = 0;
-  function numb(q) {
-    if (!q.boss && !B.kinds[q.kind].big) {
-      q.acc = 0;
-      q.accT = 0;
-      return;
-    }
-    if ((nums > 7 && q.acc < q.max * 0.5 && !q.boss) || nums > 16) {
-      q.accT = T + 0.3;
-      if (q.dead) q.acc = 0;
-      return;
-    }
-    nums++;
-    setTimeout(() => nums--, 620 / save.speed);
-    FX.add('text', q.x + (Math.random() - 0.5) * 12, q.y - 46 * sc(q.y) * (q.size || 1), {
-      txt: fmt(q.acc),
-      c: q.weak > 0 ? '#ffd75a' : '#ffffff',
-      s: clamp(9 + Math.log10(q.acc + 1) * 2, 9, 17),
-      vy: -34,
-      T: 0.62,
-      r: 0
-    });
-    q.acc = 0;
-    q.accT = 0;
-  }
   function cast(id, l) {
     cheer = Math.max(cheer, 3);
     for (const c of S.crew) c.show = 1.1;
@@ -1329,8 +1725,7 @@
       y = 0,
       sx = 1 + 0.016 * bt,
       sy = 1 - 0.028 * bt,
-      r = 0,
-      gh = 0;
+      r = 0;
     if (!FX.calm && c.act > 0) {
       const p = 0.5 - c.act;
       if (p < 0.2) {
@@ -1361,27 +1756,29 @@
           sx += 0.1 * w;
           sy -= 0.05 * w;
         }
-        gh = q < 0.13 ? 1 - q / 0.13 : 0;
       }
     }
-    if (c.lv > 0) {
-      const q = 0.5 - c.lv,
-        w = Math.exp(-q * 7) * sin(q * 24);
-      sy += 0.24 * w;
-      sx -= 0.15 * w;
+    // hired: drops in from a little above and lands on both feet
+    if (!FX.calm && T - (c.putT ?? -9) < 0.42) {
+      const q = (T - c.putT) / 0.42,
+        w = q < 0.36 ? 0 : Math.exp(-(q - 0.36) * 6) * cos((q - 0.36) * 14);
+      y -= q < 0.36 ? 34 * (1 - (q / 0.36) ** 2) : 0;
+      sy -= 0.2 * w;
+      sx += 0.16 * w;
     }
+    // somebody painted in a single picture breathes a little
+    if (im.still && !FX.calm && c.act <= 0) sy += 0.012 * sin(T * 2.7 + c.x);
+    // a new upgrade: down in the old clothes, white for a blink, up in the new ones
+    const nw = LOOKS.snap(c, T - (c.newT ?? -9), c.form > 3);
+    sx *= nw.sx;
+    sy *= nw.sy;
+    if (nw.old) [im, row, fr] = nw.old;
     g.save();
     g.translate(c.x + x, c.y + y);
     if (r) g.rotate(r);
     g.scale(sx, sy);
-    if (gh > 0 && cap > 1)
-      for (let i = 2; i; i--) {
-        g.save();
-        g.globalAlpha = gh * 0.24;
-        silhouette(g, im, row, fr, land ? 0 : -d * i * 9, land ? -i * 9 : 0, h, col, 1, fl);
-        g.restore();
-      }
     sprite(g, im, row, fr, 0, 0, h, fl);
+    if (nw.white) shade(g, im, row, fr, 0, 0, h, '#ffffff', nw.white, fl);
     g.restore();
   }
   // a thrown thing starts in the hand, small, and grows into its flight. A short flash marks the throw
@@ -1392,20 +1789,18 @@
       q.u0 = T;
       const s = sc(c.y);
       q.hand = Math.hypot(q.x - c.x, (q.y - c.y) * 1.3) < 34 ? 1 : 0;
-      if (q.hand && !FX.calm && T - (c.fl0 ?? -9) > 0.12) {
+      if (q.hand && !FX.calm && FX.shows() < 40 && T - (c.fl0 ?? -9) > 0.2) {
         c.fl0 = T;
         const d = c.face < 0 ? -1 : 1,
           X = c.x + d * 21 * s,
           Y = c.y - 33 * s,
           A = cs(c);
-        FX.show(0.17, (g, u) => {
+        FX.show(0.1, (g, u) => {
           const z = 1 - (1 - u) ** 2,
             a = 1 - u;
-          g.globalCompositeOperation = 'screen';
-          FX.blob(g, A[0], X, Y, 17 * s, 0.8 * a);
           g.translate(X, Y);
           g.rotate(d * 0.3);
-          g.fillStyle = '#fff';
+          g.fillStyle = A[1];
           g.globalAlpha = a;
           g.beginPath();
           for (let i = 0; i < 8; i++) {
@@ -1420,6 +1815,40 @@
   }
 
   /* ---- drawing the fight ---- */
+  // a frame of a figure in one flat color. The last 140 are kept, because painting them again every time is slow
+  const SHADES = new Map();
+  let ims = 0;
+  function shade(g, im, row, col, x, y, h, color, al = 1, flip) {
+    if (!im.ok || al <= 0) return;
+    const f = (col % 6) | 0,
+      id = `${(im.nr ??= ++ims)}/${row}/${f}/${color}`;
+    let e = SHADES.get(id);
+    if (e) SHADES.delete(id);
+    else {
+      const cw = im.naturalWidth / (im.room.cols || 6),
+        ch = im.naturalHeight / (im.room.rows || 4),
+        z = Math.min(1, 170 / ch);
+      e = document.createElement('canvas');
+      e.width = Math.ceil(cw * z);
+      e.height = Math.ceil(ch * z);
+      const q = e.getContext('2d');
+      q.imageSmoothingQuality = 'high';
+      q.drawImage(im, f * cw, row * ch, cw, ch, 0, 0, e.width, e.height);
+      q.globalCompositeOperation = 'source-in';
+      q.fillStyle = color;
+      q.fillRect(0, 0, e.width, e.height);
+      if (SHADES.size > 140) SHADES.delete(SHADES.keys().next().value);
+    }
+    SHADES.set(id, e);
+    h /= im.room.size;
+    const w = (h * im.naturalWidth * (im.room.rows || 4)) / (im.naturalHeight * (im.room.cols || 6));
+    g.save();
+    g.globalAlpha *= al;
+    g.translate(x, y);
+    if (flip) g.scale(-1, 1);
+    g.drawImage(e, -w / 2, -h * im.room.feet, w, h);
+    g.restore();
+  }
   function fighter(c, t) {
     // the tiger sinks where he stands and comes up somewhere else
     if (c.pop && S) {
@@ -1431,7 +1860,7 @@
           Y = there ? c.pop.y + 8 : c.y,
           up = u < 0.16 ? 1 - u / 0.16 : u > 0.84 ? (u - 0.84) / 0.16 : clamp(Math.min((u - 0.16) / 0.14, (0.84 - u) / 0.14)),
           s = sc(Y),
-          h = (c.form > 3 ? 126 : 114) * s * grow,
+          h = (c.form > 3 ? 126 : 114) * s,
           im = formPic(c.id, c.form > 3 ? c.path : c.form);
         FX.floor(g, c, sc(c.y), t, cs(c)[0]);
         g.save();
@@ -1442,7 +1871,14 @@
         g.beginPath();
         g.rect(X - 90, Y - 170, 180, 172);
         g.clip();
-        sprite(g, im, there ? 1 : 0, there ? clamp(((u - 0.16) / 0.68) * 6, 0, 5.99) : 0, X, Y + (1 - up) * 62 * s, h, c.face < 0);
+        sprite(
+          g,
+          ...LOOKS.frame(c, im, there ? 1 : 0, there ? clamp(((u - 0.16) / 0.68) * 6, 0, 5.99) : 0, t),
+          X,
+          Y + (1 - up) * 62 * s,
+          h,
+          c.face < 0
+        );
         g.restore();
         return;
       }
@@ -1455,25 +1891,25 @@
           x = c.x + (dash.x - 26 - c.x) * z,
           y = c.y + (dash.y + 6 - c.y) * z,
           s = sc(y),
-          h = (c.form > 3 ? 126 : 114) * s * grow,
+          h = (c.form > 3 ? 126 : 114) * s,
           im = formPic(c.id, c.form > 3 ? c.path : c.form);
         FX.floor(g, c, sc(c.y), t, cs(c)[0]);
         for (let i = 3; i--;) {
           const q = Math.max(0, z - i * 0.16);
-          silhouette(g, im, 1, 3, c.x + (dash.x - 26 - c.x) * q, c.y + (dash.y + 6 - c.y) * q, h, cs(c)[0], 0.16);
+          silhouette(g, ...LOOKS.frame(c, im, 1, 3, 0), c.x + (dash.x - 26 - c.x) * q, c.y + (dash.y + 6 - c.y) * q, h, cs(c)[0], 0.16);
         }
-        sprite(g, im, 1, clamp(u * 7.5, 0, 5.99), x, y, h, dash.x < c.x);
+        sprite(g, ...LOOKS.frame(c, im, 1, clamp(u * 7.5, 0, 5.99), t), x, y, h, dash.x < c.x);
         return;
       }
     }
-    const f4 = c.form > 3,
-      im = formPic(c.id, f4 ? c.path : c.form),
-      s = sc(c.y),
-      h = (f4 ? 126 : 114) * s * grow,
+    const f4 = c.form > 3;
+    let im = formPic(c.id, f4 ? c.path : c.form);
+    const s = sc(c.y),
+      h = (f4 ? 126 : 114) * s,
       col = cs(c),
       f = c.form;
     let row = 0,
-      fr = (t * 7 + c.spot * 1.7) % 6;
+      fr = (t * 7 + (c.uid || 0) * 1.7) % 6;
     if (c.mute > 0) {
       row = 3;
       fr = (t * 7) % 6;
@@ -1484,6 +1920,7 @@
       row = 2;
       fr = 1 + ((t * 8) % 5);
     }
+    if (S) [im, row, fr] = LOOKS.frame(c, im, row, fr, t);
     if (S) FX.gearBack(g, c, s, t);
     if (f4) FX.aura(g, c, s, t);
     else FX.floor(g, c, s, t, col[0]);
@@ -1580,18 +2017,18 @@
       if (e.kind === 'mole') row = 0;
       fr = (t * 10) % 6;
     }
-    if (e.pop > 0) e.pop -= 0.016;
+    // what was inside another demon is a little too big for a moment, then settles in
+    if (e.pop > 0) e.inT ??= T;
+    const fresh = e.inT === undefined || FX.calm ? 1 : 1 + 0.16 * clamp(1 - (T - e.inT) / 0.13);
     const hop = e.fly
       ? 34 * s + sin(t * 3 + e.id) * 5
-      : e.fly2 && !e.fly2.slow
-        ? sin(Math.min(1, e.fly2.t) * Math.PI) * 54 * s
+      : e.fly2 && (!e.fly2.slow || e.fly2.fans)
+        ? sin(Math.min(1, e.fly2.t) * Math.PI) * (e.fly2.fans ? 78 : 54) * s
         : e.up > 0
           ? sin(Math.min(1, e.up / 1.1) * Math.PI) * 40 * s
           : e.dance > 0
             ? Math.abs(sin(t * 9 + e.id)) * 11 * s
-            : e.pop > 0
-              ? sin((e.pop / 0.18) * Math.PI) * 16 * s
-              : 0;
+            : 0;
     const rise = clamp((t - e.born) / 0.5);
     g.save();
     g.fillStyle = 'rgba(4,2,16,.42)';
@@ -1613,34 +2050,24 @@
     }
     const fl = e.dance > 0 ? Math.floor(t * 2.5 + e.id) % 2 === 0 : e.dizzy > 0 ? e.face > 0 : e.face < 0,
       hid = e.hide && !(e.seen > 0) ? 0.3 : 1;
+    const since = T - (e.hitT ?? -9);
     g.save();
     if (!FX.calm) {
-      const q = T - (e.hitT ?? -9),
-        big = e.boss ? 0.3 : B.kinds[e.kind].big ? 0.5 : 1,
-        w = q < 0.32 ? Math.exp(-q * 11) * cos(q * 26) * big : 0,
+      const big = e.boss ? 0.3 : B.kinds[e.kind].big ? 0.5 : 1,
+        w = since < 0.24 ? Math.exp(-since * 13) * cos(since * 24) * big : 0,
         go = row === 0 && !e.fly && !(e.stun > 0 || e.ice > 0 || e.nap > 0) ? 1 : 0,
         a = (((t - e.born) * sp * Math.PI) / 3) * (slow ? 0.45 : 1),
         Y = e.y + 2 - hop;
-      g.translate(e.x + (e.hitD || 0) * 5 * Math.abs(w), Y - go * Math.abs(sin(a)) * 2.2 * s);
-      g.rotate(go * sin(a) * 0.055 + (e.hitD || 0) * 0.1 * w);
-      g.scale(1 + 0.2 * w, 1 - 0.2 * w);
+      g.translate(e.x + (e.hitD || 0) * 3 * Math.abs(w), Y - go * Math.abs(sin(a)) * 2.2 * s);
+      g.rotate(go * sin(a) * 0.055 + (e.hitD || 0) * 0.06 * w + STORM.tilt(e) * (e.face < 0 ? -0.9 : 0.9));
+      g.scale((1 + 0.12 * w) * fresh, (1 - 0.12 * w) * fresh);
       g.translate(-e.x, -Y);
     }
     sprite(g, im, row, fr, e.x, e.y + 2 - hop, h * (0.4 + 0.6 * rise), fl, rise * hid);
     const tc = FX.tint(e);
-    if (tc && im.ok) silhouette(g, im, row, fr, e.x, e.y + 2 - hop, h, tc[0], tc[1] * rise, fl);
-    if (e.ally) {
-      g.save();
-      g.globalAlpha = 0.38;
-      silhouette(g, im, row, fr, e.x, e.y + 2 - hop, h, '#ff5fae', 1, fl);
-      g.restore();
-    }
-    if (e.flash > 0 && im.ok) {
-      g.save();
-      g.globalCompositeOperation = 'screen';
-      sprite(g, im, row, fr, e.x, e.y + 2 - hop, h, fl, 0.75);
-      g.restore();
-    }
+    if (tc) shade(g, im, row, fr, e.x, e.y + 2 - hop, h, tc[0], tc[1] * rise, fl);
+    if (e.ally) shade(g, im, row, fr, e.x, e.y + 2 - hop, h, '#ff5fae', 0.38, fl);
+    if (since < 0.08) shade(g, im, row, fr, e.x, e.y + 2 - hop, h, '#ffffff', (FX.calm ? 0.25 : e.boss ? 0.35 : 0.62) * hid, fl);
     g.restore();
     g.save();
     g.translate(0, -hop * 0.9);
@@ -1675,18 +2102,9 @@
       }
       g.restore();
     }
-    if (!e.boss && !(e.z < 1) && e.hp < e.max && !(e.under > 0) && !e.ally) {
-      const w = 24 * s * Math.min(1.6, e.size),
-        y = e.y - h * 0.72 - 3 - (e.fly ? hop : 0);
-      g.fillStyle = '#160722';
-      g.fillRect(e.x - w / 2 - 1.5, y - 1.5, w + 3, 6);
-      g.fillStyle = e.hp / e.max > 0.5 ? '#7dff9a' : e.hp / e.max > 0.25 ? '#ffd75a' : '#ff5a7d';
-      g.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.max), 3);
-    }
-    if (e.accT && T > e.accT) numb(e);
   }
   function rift(t) {
-    let big = (S && S.seal > 0 ? 0.45 : 1) + (bossIn > 0 ? 0.5 : 0) + (S && S.queue.length ? 0.12 : 0);
+    let big = (S && S.seal > 0 ? 0.45 + 0.55 * STORM.open() : 1) + (bossIn > 0 ? 0.5 : 0) + (S && S.queue.length ? 0.12 : 0);
     big *= 0.62;
     for (const q of Sim.MAP.rifts) tear(t, q, big);
   }
@@ -1755,7 +2173,7 @@
   }
   function theStage(t) {
     const all = 10,
-      n = Math.ceil(((S ? S.voices : B.voices) / B.voices) * all),
+      n = Math.ceil((S ? S.voices / S.full : 1) * all),
       [x, y] = Sim.MAP.goal;
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / all) * TAU - TAU / 4 + sin(t * 0.3) * 0.12,
@@ -1768,10 +2186,63 @@
       g.restore();
     }
   }
-  function crowd(t) {
+  // out: the show is lost, the light sticks go out in three steps
+  function crowd(t, out) {
     g.save();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    FEEL.crowd(g, {W, H, t, b: bn, home: !S, fans: S ? S.fans : 0, seal: S ? S.seal > 0 : 0});
+    FEEL.crowd(g, {
+      W,
+      H,
+      t,
+      b: bn,
+      fans: out ? Math.min(S.fans, Math.max(0, 3 - Math.ceil(out * 4))) : S.fans,
+      seal: !out && (S.seal > 0 || wonT > 0)
+    });
+    g.restore();
+  }
+  // the dark comes from the stage and runs over the whole map
+  function dark(u) {
+    const [x, y] = Sim.MAP.goal,
+      X = (ox + x * k) * dpr,
+      Y = (oy + y * k) * dpr,
+      far = Math.hypot(cv.width, cv.height),
+      r = far * u * u * (3 - 2 * u) * 1.5 + 1,
+      G = g.createRadialGradient(X, Y, 0, X, Y, r);
+    G.addColorStop(0, 'rgba(8,3,26,.68)');
+    G.addColorStop(0.62, 'rgba(8,3,26,.62)');
+    G.addColorStop(1, 'rgba(8,3,26,0)');
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = G;
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.restore();
+  }
+  // before the first wave: three soft lights run from the Rift to the stage and show the way
+  function roadLights(t) {
+    const u = (t / 2) % 1;
+    g.save();
+    // the first one is the biggest, the others follow it
+    for (let i = 2; i >= 0; i--) {
+      const v = u * 1.12 - i * 0.04;
+      if (v <= 0 || v >= 1) continue;
+      const [x, y] = Sim.at(v * Sim.LEN),
+        m = (a, b) => Math.round(a + (b - a) * v),
+        // violet at the Rift, gold at the stage
+        c = '#' + [m(150, 255), m(70, 190), m(255, 40)].map(n => n.toString(16).padStart(2, '0')).join(''),
+        z = (1 - i * 0.22) * sc(y) * Math.min(1, v * 9, (1 - v) * 9);
+      const G = g.createRadialGradient(x, y, 0, x, y, 30 * z + 0.1);
+      G.addColorStop(0, FX.hexA(c, 0.95));
+      G.addColorStop(0.35, FX.hexA(c, 0.6));
+      G.addColorStop(1, FX.hexA(c, 0));
+      g.fillStyle = G;
+      g.beginPath();
+      g.arc(x, y, 30 * z, 0, TAU);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(x, y, 6 * z, 0, TAU);
+      g.fill();
+    }
     g.restore();
   }
   const drops = Array.from({length: 46}, () => [Math.random(), Math.random(), 0.6 + Math.random() * 0.6]);
@@ -1814,26 +2285,15 @@
     const z = FX.takeShake(dt),
       jx = z ? (Math.random() - 0.5) * z : 0,
       jy = z ? (Math.random() - 0.5) * z : 0;
-    if (glide) {
-      const a = Math.min(1, dt * 7);
-      ox += (glide[0] - ox) * a;
-      oy += (glide[1] - oy) * a;
-      if (Math.abs(glide[0] - ox) + Math.abs(glide[1] - oy) < 0.5) glide = null;
-    }
-    g.fillStyle = C.stages[stage].ground;
-    g.fillRect(0, 0, cv.width, cv.height);
+    around(g);
     const mw = 720 * k * dpr,
       mh = 405 * k * dpr,
       mx = ox * dpr + jx,
       my = oy * dpr + jy;
     g.drawImage(bg, mx, my, mw, mh);
-    if (bgFade > 0 && bgOld) {
-      g.globalAlpha = bgFade;
-      g.drawImage(bgOld, mx, my, mw, mh);
-      g.globalAlpha = 1;
-      bgFade -= dt * 1.2;
-    }
-    if (!FX.calm) {
+    // the lights over the hall only come on when something big happens
+    if (!FX.calm && cheer > 0) {
+      const on = Math.min(1, cheer);
       g.save();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.globalCompositeOperation = 'screen';
@@ -1846,7 +2306,7 @@
         g.translate(x, -14);
         g.rotate(-a);
         const G = g.createLinearGradient(0, 0, 0, L);
-        G.addColorStop(0, FX.hexA(c, 0.08 + 0.07 * bt + 0.16 * Math.min(1, cheer)));
+        G.addColorStop(0, FX.hexA(c, (0.1 + 0.04 * bt) * on));
         G.addColorStop(1, FX.hexA(c, 0));
         g.fillStyle = G;
         g.beginPath();
@@ -1860,8 +2320,9 @@
       g.restore();
     }
     g.setTransform(dpr * k, 0, 0, dpr * k, dpr * (ox + jx), dpr * (oy + jy));
+    STORM.tick(S, mode === 'run' && !paused ? dt * save.speed : 0);
     rift(t);
-    if (S && S.seal > 0) FEEL.stitches(g, t, Math.min(1, S.seal * 2));
+    if (S && S.seal > 0) FEEL.stitches(g, t, Math.min(1, S.seal * 2) * (1 - STORM.open()));
     g.save();
     g.globalCompositeOperation = 'screen';
     for (let i = 0; i < 15; i++) {
@@ -1870,9 +2331,27 @@
       FX.blob(g, C.stages[stage].glow[0], x, y, 5 * sc(y), 0.5);
     }
     g.restore();
-    const crew = S ? S.crew : home;
+    if (S && !S.wave && S.phase === 'build' && !FX.calm) roadLights(t);
+    if (handTo && !hold) {
+      // the first show: a good place for the first fighter
+      const u = (t * 0.8) % 1;
+      g.save();
+      g.strokeStyle = '#fff';
+      for (const [r, a] of [
+        [26, 0.9],
+        [26 + 20 * u, 0.8 * (1 - u)]
+      ]) {
+        g.globalAlpha = a;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.ellipse(...handTo, r, r / 1.6, 0, 0, TAU);
+        g.stroke();
+      }
+      g.restore();
+    }
+    const crew = S ? S.crew : [];
     if (sel) {
-      const R = Math.min(460, S ? S.rangeOf(sel) : Sim.attack(sel).range),
+      const R = Math.min(460, S.rangeOf(sel)),
         c = cs(sel)[0];
       g.save();
       g.fillStyle = FX.hexA(c, 0.1);
@@ -1891,22 +2370,6 @@
       g.stroke();
       g.restore();
     }
-    if (moving)
-      for (const [x, y] of Sim.SPOTS) {
-        const s = sc(y),
-          me = x === moving.x && y === moving.y;
-        g.save();
-        g.strokeStyle = me ? '#fff' : '#ffd75a';
-        g.fillStyle = me ? 'rgba(255,255,255,.15)' : 'rgba(255,215,90,.28)';
-        g.lineWidth = 3.4;
-        g.globalAlpha = 0.65 + 0.35 * sin(t * 6);
-        g.beginPath();
-        g.ellipse(x, y, 30 * s, 15 * s, 0, 0, TAU);
-        g.fill();
-        g.stroke();
-        g.restore();
-        if (!me && !crew.some(c => c.x === x && c.y === y)) upArrow(x, y - 15 - Math.abs(sin(t * 4)) * 4, true);
-      }
     FX.draw(g, 0);
     if (S)
       for (const p of S.pools) {
@@ -1915,13 +2378,30 @@
         g.restore();
       }
     if (S) for (const r of S.ropes) FX.rope(g, r, t);
-    if (S) FEEL.honmoon(g, {t, fans: S.fans, seal: S.seal});
+    // lost: how far the lights are out, 0 to 1. Won: the Honmoon closes over the map
+    const out = S && S.over && !S.won ? (over > 0 ? clamp(1 - over / DARK) : 1) : 0,
+      safe = S && wonT > 0 ? Math.max(0.6, B.crowd.t - 2.8 + wonT) : 0;
+    if (out) FEEL.torn(g, out, t);
+    else if (S) FEEL.honmoon(g, {t, fans: S.fans, seal: safe || S.seal});
+    if (safe) FEEL.stitches(g, t, 1);
     theStage(t);
-    const L = crew.map(c => [c.y, 0, c]);
-    if (S) for (const e of S.foes) L.push([e.y, 1, e]);
+    if (safe) FEEL.victory(g, 1 - wonT / (FX.calm ? 1.6 : 2.8), t);
+    STORM.ground(g);
+    const L = crew.map(c => [c.y - (Math.max(...c.t) > 4 ? 6 : 0), 0, c]); // big wings and capes go behind a neighbor's face
+    STORM.join(L);
+    if (S) for (const e of S.foes) if (e.d >= 0 && !e.dead) L.push([e.y, 1, e]);
     L.push([Sim.MAP.at[1], 2, 0]);
     L.sort((a, b) => a[0] - b[0]);
-    for (const [, q, o] of L) q === 2 ? STAGE.prop(g, !!S && S.prop <= 0, t, S ? S.prop / S.propCd : 0) : q ? demon(o, S.t) : fighter(o, t);
+    for (const [, q, o] of L)
+      q === 3
+        ? STORM.fan(g, o)
+        : q === 2
+          ? STAGE.prop(g, !!S && S.prop <= 0 && !(wonT > 0), t, S ? S.prop / S.propCd : 0)
+          : q
+            ? demon(o, S.t)
+            : fighter(o, t);
+    if (S && S.prop <= 0 && !(wonT > 0)) STAGE.sign(g, t);
+    STORM.sky(g);
     if (S) {
       for (const v of S.vines) {
         g.save();
@@ -1949,13 +2429,14 @@
           g.restore();
         }
       }
-    if (S && S.seal > 0) FEEL.honmoon(g, {t, fans: 0, seal: S.seal, front: 1});
+    if (S && (safe || S.seal > 0) && !out) FEEL.honmoon(g, {t, fans: 0, seal: safe || S.seal, front: 1});
     FX.draw(g, 1);
+    if (hold) drawHold(t);
     weather(t);
-    crowd(t);
+    if (out) dark(out);
+    crowd(t, out);
     glow();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    warn(t);
     if (S && S.slow > 0) edgeGlow('#7fe9ff', Math.min(1, S.slow) * 0.5);
     if (S && S.encore > 0) edgeGlow('#ffd75a', Math.min(1, S.encore) * 0.55);
     if (S && S.seal > 0) edgeGlow('#ff9ae0', Math.min(1, S.seal) * 0.4);
@@ -2094,47 +2575,128 @@
   const ic = n => (PI[n] !== undefined ? pi(n) : `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n] || I.spark}</svg>`),
     stars = f =>
       `<i class="stars">${[1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= f ? 'on' : ''}" aria-hidden="true">${I.spark}</svg>`).join('')}</i>`;
+  let shown = save.echo, // the echoes on the counter, and while it runs up: {from, now, t}
+    tally = null;
+  function countUp(dt) {
+    if (!tally) return;
+    tally.t += dt;
+    const u = clamp(tally.t / 0.8);
+    tally.now = Math.round(tally.from + (save.echo - tally.from) * (1 - (1 - u) ** 3));
+    if (!S) $('cash').querySelector('b').textContent = fmt(tally.now);
+    if (u >= 1) tally = null;
+  }
   function hud() {
-    $('cash').innerHTML = S ? ic('spark') + `<b>${fmt(S.hype)}</b>` : ic('echo') + `<b>${fmt(save.echo)}</b><small>echoes</small>`;
+    document.body.classList.toggle('rich', !!S && S.hype >= 1000);
+    if (!S && save.echo !== shown) {
+      // more echoes than the last time: they are counted up
+      tally = save.echo > shown && mode === 'home' && !FX.calm ? {from: tally ? tally.now : shown, now: tally ? tally.now : shown, t: -0.3} : null;
+      shown = save.echo;
+    }
+    $('cash').innerHTML = S ? ic('spark') + `<b>${hyp(S.hype)}</b>` : ic('echo') + `<b>${fmt(tally ? tally.now : save.echo)}</b>`;
+    $('cash').setAttribute('aria-label', S ? 'Hype' : 'Echoes');
     if (S) {
-      const w = Math.max(1, S.wave),
+      // on an empty road the wave that comes, the same number as on the maps and on the button
+      const w = Math.max(1, S.phase === 'build' && !(S.won && !S.endless) ? S.wave + 1 : S.wave),
         n = (w - 1) % 10;
       $('where').innerHTML =
-        `<b>Wave ${w}</b><i class="track" aria-label="Boss in ${9 - n} waves">${Array.from({length: 10}, (_, i) => `<u class="${i < n ? 'on' : i === n ? 'now' : ''}${i === 9 ? ' boss' : ''}"></u>`).join('')}</i>`;
-      const v = $('voices');
-      v.innerHTML = ic('note') + `<b>${S.voices}</b>`;
-      v.setAttribute('aria-label', `${S.voices} ${C.voiceWord} left`);
-      v.classList.toggle('low', S.voices <= 9);
-    } else {
-      $('where').innerHTML =
-        `<b class="logo">${esc(C.title)}</b><small>${save.best ? 'Best wave ' + save.best : 'First show'} · ${esc(C.stages[stage]?.name || '')}</small>`;
-      $('next').innerHTML = `<p>${esc(C.tagline)}</p>`;
-    }
+        `<b>Wave ${w}${S.endless ? '' : `<small>/${S.goal}</small>`}</b><i class="track" aria-label="Boss in ${9 - n} waves">${Array.from({length: 10}, (_, i) => `<u class="${i < n ? 'on' : i === n ? 'now' : ''}${i === 9 ? ' boss' : ''}"></u>`).join('')}</i>`;
+      const v = $('voices'),
+        q = STORM.souls(S);
+      v.innerHTML = ic('note') + `<b>${q}</b>`;
+      v.setAttribute('aria-label', `${q} ${C.voiceWord} left`);
+      v.classList.toggle('low', q <= 9);
+    } else $('where').innerHTML = `<b class="logo">${esc(C.title)}</b>`;
   }
-  function drawDock() {
-    drawMoves();
-    const n = Object.keys(save.forms).length;
-    $('roster').innerHTML = `${ic('crew')}Crew`;
-    $('ups').innerHTML = `${ic('up')}Upgrades`;
-    $('ups').classList.toggle('new', news());
-    const slots = [...save.crew];
-    while (slots.length < Sim.CREW) slots.push('');
-    $('crew').innerHTML = slots
-      .map(id => {
-        if (!id)
-          return `<div class="col none"><button class="big" disabled aria-hidden="true"></button><button class="card" data-empty="1" aria-label="Add a fighter"><i class="lk">${ic('plus')}</i><canvas></canvas></button><b class="nm">${n > save.crew.length ? 'Add' : 'Empty'}</b></div>`;
-        const w = WHO[id];
-        return `<div class="col" data-id="${id}" style="--c:${tint(id)}"><button class="big" data-big="${id}"><i>${pi(w.attack + 0)}</i><em></em></button><button class="card" data-open="${id}" aria-label="${esc(w.name)}: open upgrades"><canvas></canvas>${save.on[id] ? `<i class="pt">${ic(save.on[id])}</i>` : ''}<span class="lv"></span></button><button class="lvl" data-lvl="${id}"></button><b class="nm">${esc(nick(w))}</b></div>`;
-      })
-      .join('');
-    for (const e of $('crew').children) if (e.dataset.id) face(e.querySelector('canvas'), e.dataset.id, look(e.dataset.id));
-    drawCards();
-    const p = $('from'),
-      opts = C.stages.map((_, i) => i * 10).filter(w => save.boss * 10 >= w);
-    p.hidden = opts.length < 2;
-    p.innerHTML =
-      `<span>Start at wave</span>` +
-      opts.map(w => `<button data-w="${w}" aria-pressed="${save.from === w}" aria-label="Start from wave ${w + 1}">${w + 1}</button>`).join('');
+
+  /* ---- the maps: six posters, what waits on them, and what is yours for good. The boxes are in home.js ---- */
+  // nobody has come as far as wave 5 here: one tap and the show begins, on Rehearsal
+  const newcomer = () => green() && !Object.keys(save.shows).length;
+  let opened = 0; // the map that has opened since the last visit: its lock bursts
+  function ribbon(i) {
+    const h = save.shows[i];
+    if (h) return h.won && !h.endless ? {ribbon: 'Won', kind: 'won'} : {ribbon: `Wave ${h.w}`, kind: 'wait'};
+    if (newcomer()) return i ? {} : {ribbon: 'Start here', kind: 'first'};
+    return i < save.open && !save.mapBest[i] ? {ribbon: 'New', kind: 'new'} : {};
+  }
+  // Redrawn every minute and when another window saves: then nothing may move. stick: {map, n}, a light stick that is new. lock: a map that has just opened
+  function drawHome({stick, lock} = {}) {
+    put(
+      $('maps'),
+      HOME.maps(
+        C.stages.map((q, i) => ({
+          name: q.name,
+          short: q.short,
+          pic: file(`art/mini-${i + 1}.webp`),
+          open: i < save.open,
+          lit: save.lit[i],
+          fresh: stick?.map === i ? stick.n : 0,
+          opens: !!lock && lock === i,
+          ...ribbon(i)
+        }))
+      )
+    );
+    put($('menu'), HOME.menu({due: save.due, news: news()}));
+    face($('menu').querySelector('[data-face]'), TRIO[0], look(TRIO[0]));
+  }
+  // Coming to the maps: the posters pop in, then what the last show brought: the light stick, the new map, the gift
+  let visit = 0;
+  function arrive() {
+    const n = ++visit,
+      z = got && !got.seen ? got : {},
+      lock = opened,
+      later = (ms, f) => setTimeout(() => n === visit && mode === 'home' && $('load').hidden && f(), ms);
+    if (got) got.seen = true;
+    opened = 0;
+    drawHome({stick: z.stick && {map: z.map, n: z.stick}, lock: !FX.calm && lock});
+    hud();
+    const box = $('maps');
+    box.classList.remove('comes');
+    $('menu').classList.remove('hop');
+    if (!FX.calm) {
+      void box.offsetWidth;
+      box.classList.add('comes');
+    }
+    if (z.stick)
+      later(620, () => {
+        play('gift', 0.8);
+        spray(box.children[z.map]?.querySelectorAll('.wand')[z.stick - 1], 7);
+      });
+    if (lock) later(560, () => play('shatter', 0.5));
+    if (z.due && save.due) later(z.stick || lock ? 1100 : 600, () => $('menu').classList.add('hop'));
+    // the first gift ever: a finger shows where it is
+    $('hand').hidden = true;
+    if (save.due && !save.met._gift) later(1500, pointGift);
+  }
+  function pointGift() {
+    const b = $('dues'),
+      h = $('hand');
+    if (!b || !$('sheet').hidden) return;
+    save.met._gift = 1;
+    keep();
+    const x = $('menu').offsetLeft + b.offsetLeft + b.offsetWidth * 0.6,
+      y = $('menu').offsetTop + b.offsetTop + b.offsetHeight * 0.55,
+      at = (d, o) => ({transform: `translate(${x + d}px,${y + d}px)`, opacity: o});
+    h.hidden = false;
+    h.getAnimations?.().forEach(a => a.cancel());
+    h.animate?.(FX.calm ? [at(0, 1), at(0, 1)] : [at(14, 1), at(0, 1), at(14, 1)], {duration: 900, iterations: Infinity, easing: 'ease-in-out'});
+  }
+  // a tap on a poster: the show that waits there, or how hard the new one shall be
+  function tapPoster(b, i) {
+    if (i >= save.open) {
+      play('no', 0.4);
+      nudge(b);
+      const e = $('maps').children[save.open - 1];
+      e.classList.add('look');
+      setTimeout(() => e.classList.remove('look'), 1500);
+      return HOME.plus(`Beat ${C.boss.short} on ${C.stages[save.open - 1].name} first. He comes on wave 10.`, 1);
+    }
+    play('tap', 0.7);
+    save.map = i;
+    pic(`map-${i + 1}`);
+    if (save.shows[i] && !saved(i)) end(i);
+    if (save.shows[i]) showWait(i);
+    else if (newcomer()) curtain(() => startOver(i, 0));
+    else showTiers(i);
   }
   const put = (e, h) => {
     if (e.dataset.h !== h) {
@@ -2142,96 +2704,625 @@
       e.innerHTML = h;
     }
   };
-  function drawCards() {
-    for (const e of $('crew').children) {
-      const id = e.dataset.id;
-      if (!id) continue;
-      const lv = e.querySelector('.lvl'),
-        big = e.querySelector('.big'),
-        tag = e.querySelector('.lv');
-      if (S) {
-        const c = S.crew.find(c => c.id === id);
-        if (!c) continue;
-        const p = S.lvlCost(c);
-        put(lv, ic('up2') + fmt(p));
-        lv.classList.toggle('can', S.hype >= p);
-        lv.setAttribute('aria-label', `Level up ${WHO[id].name} for ${p} hype`);
-        put(tag, 'Lv ' + c.lvl);
-        e.classList.toggle('sel', sel === c);
-        e.classList.toggle(
-          'up',
-          [0, 1, 2].some(q => {
-            const z = S.stepCost(c, q);
-            return z && S.hype >= z;
-          })
-        );
-        const has = S.canBig(c),
-          on = has && c.big <= 0;
-        big.classList.toggle('has', has);
-        big.classList.toggle('ready', on);
-        big.style.setProperty('--u', has ? clamp(c.big / S.bigCd(c)) * 100 + '%' : '0%');
-        const em = big.querySelector('em'),
-          t = has && c.big > 0 ? String(Math.ceil(c.big)) : '';
-        if (em.textContent !== t) em.textContent = t;
-        big.setAttribute('aria-label', has ? `${bigName(c)}${on ? ', ready' : ', ' + t + ' seconds'}` : 'No move yet');
+  let cashAt = 0;
+  // Moves to tap, bottom left: the crew's moves, then one button for every kind of fighter on the map who has a move
+  function drawMoves(force) {
+    if (!S) return;
+    const box = $('moves'),
+      own = [...new Set(S.crew.filter(S.canBig).map(c => c.id))],
+      L = C.moves.filter(m => S.moves[m.id]),
+      key = L.map(m => m.id).join() + '/' + own.join();
+    if (key !== shownMoves || force) {
+      shownMoves = key;
+      box.innerHTML =
+        L.map(
+          m =>
+            `<button data-m="${m.id}" style="--c:${m.color}" aria-label="${esc(m.name)}"><i>${pi('m-' + m.id)}</i><b>${esc(m.short || m.name)}</b><em></em></button>`
+        ).join('') +
+        own
+          .map(
+            id =>
+              `<button data-big="${id}" style="--c:${WHO[id].colors[0]}"><i>${pi(kindOf(id) + 0)}</i><b>${esc(nick(WHO[id]))}</b><em></em></button>`
+          )
+          .join('');
+    }
+    for (const e of box.children) {
+      let cd, all;
+      if (e.dataset.m) {
+        cd = S.moves[e.dataset.m].cd;
+        all = B.moves[e.dataset.m].cd;
       } else {
-        const p = B.trainCost(save.train[id] || 0);
-        put(tag, '');
-        e.classList.toggle('up', save.echo >= p);
+        const c = mover(e.dataset.big);
+        if (!c) continue;
+        cd = c.big;
+        all = S.bigCd(c);
+        e.setAttribute('aria-label', `${WHO[c.id].name}: ${bigName(c)}`);
       }
+      dial(e, cd, all);
     }
   }
-  let cashAt = 0;
-  function drawMoves(force) {
-    const box = $('moves');
-    const key = C.moves.map(m => save.moves[m.id] || 0).join();
-    if (key !== shownMoves || force === 'new' || !box.children.length) {
-      shownMoves = key;
-      box.innerHTML = C.moves
-        .map(m => {
-          const l = save.moves[m.id] || 0;
-          return `<button data-m="${m.id}" style="--c:${m.color}" class="${l ? '' : 'none'}" aria-label="${esc(m.name)}"><i>${l ? pi('m-' + m.id) : ic('lock')}</i><b>${l ? esc(m.short || m.name) : 'Locked'}</b><em></em></button>`;
-        })
-        .join('');
-    }
-    if (S)
-      for (const e of box.children) {
-        const m = S.moves[e.dataset.m];
-        if (!m) continue;
-        const cd = m.cd,
-          M = B.moves[e.dataset.m].cd;
-        e.style.setProperty('--u', clamp(cd / M) * 100 + '%');
-        e.classList.toggle('ready', cd <= 0);
-        const t = cd > 0 ? Math.ceil(cd) : '';
-        const em = e.querySelector('em');
-        if (em.textContent !== String(t)) {
-          em.textContent = t;
-          e.classList.toggle('cool', cd > 0);
-        }
-      }
+  // the one of this kind whose move is ready first
+  const mover = id => S.crew.filter(c => c.id === id && S.canBig(c)).sort((a, b) => a.big - b.big)[0];
+  function dial(e, cd, all) {
+    const t = cd > 0 ? String(Math.ceil(cd)) : '',
+      em = e.querySelector('em');
+    e.style.setProperty('--u', clamp(cd / all) * 100 + '%');
+    e.classList.toggle('ready', cd <= 0);
+    e.classList.toggle('cool', cd > 0);
+    if (em.textContent !== t) em.textContent = t;
   }
 
-  const AIM = {first: 'The leader', last: 'The last one', strong: 'The strongest', close: 'The closest'};
-  function upArrow(x, y, down) {
+  /* ---- the shop at the side, and putting fighters on the map ---- */
+  const shop = $('shop'),
+    AIM = {first: 'First', last: 'Last', strong: 'Strongest', close: 'Closest'},
+    WHYNOT = {
+      road: 'Not on the road.',
+      near: 'Too close to something else.',
+      edge: 'Too close to the edge.',
+      head: 'Their head would hide the road here.'
+    };
+  const LIFT = 30; // a dragged fighter floats this far above the finger, or the hand would hide them
+  let hold = null; // the fighter being placed: {id, x, y, why, by: 'drag' or 'tap', seen}
+  function buildShop() {
+    shop.innerHTML = S.roster
+      .map(
+        ({id}) =>
+          `<button class="sc" data-buy="${id}" style="--c:${WHO[id].colors[0]}"><canvas></canvas><small>${esc(nick(WHO[id]))}</small><span class="job">${esc(WHO[id].job)}</span><i class="eye"></i><i class="have"></i><b class="p"></b></button>`
+      )
+      .join('');
+    shop.scrollTop = 0;
+    shopSize();
+    for (const e of shop.children) face(e.querySelector('canvas'), e.dataset.buy, S.roster.find(r => r.id === e.dataset.buy).form);
+    drawShop();
+  }
+  // Cards share the height. When there are too many, half a row stays in sight, so it is clear that there is more
+  function shopSize() {
+    if (!S || !shop.children.length) return;
+    const h = TV.h - ($('play').offsetHeight || 60) - 24,
+      rows = Math.ceil(shop.children.length / 2),
+      gap = 7,
+      each = (h + gap) / rows - gap;
+    let c = Math.min(104, each);
+    if (each < (document.body.classList.contains('tall') ? 62 : 74)) {
+      const n = Math.max(2, Math.floor((h - 30) / (72 + gap)));
+      c = (h - gap * n) / (n + 0.45);
+    }
+    shop.style.setProperty('--ch', c.toFixed(1) + 'px');
+  }
+  // Hidden and armoured ones: as long as nobody on the map can answer them, the shop and the upgrades mark who could
+  const SOLVED = {sneak: c => c.f.see || c.f.radar, bell: c => c.f.pierce || c.kind === 'slam' || c.kind === 'bolt'};
+  let asked = [];
+  const asks = () =>
+      Object.keys(SOLVED).filter(
+        q => (S.plan?.n[q] || S.queue.some(e => e.k === q) || S.foes.some(e => e.kind === q && !e.dead)) && !S.crew.some(SOLVED[q])
+      ),
+    answer = id =>
+      asked.some(q => {
+        const by = C.demonAsk[q][1][id];
+        return by === '' || (by && !S.crew.some(c => c.id === id));
+      }),
+    // the step of this branch that answers, or 0
+    wanted = (c, i) => Math.max(0, ...asked.map(q => C.demonAsk[q][1][c.id]).map(by => (by && by[0] === i && c.t[i] < by[1] ? by[1] : 0)));
+  function drawShop() {
+    asked = asks();
+    for (const e of shop.children) {
+      const id = e.dataset.buy,
+        y = S.whyNot(id),
+        n = S.crew.filter(c => c.id === id).length;
+      e.className = `sc${y ? ' ' + y : ' can'}${hold?.id === id ? ' hold' : ''}${e.classList.contains('first') ? ' first' : ''}`;
+      put(e.querySelector('.eye'), answer(id) ? ic('target') : '');
+      put(e.querySelector('.p'), y === 'max' ? 'All 3 here' : y === 'full' ? 'Full' : ic('spark') + S.price(id));
+      put(e.querySelector('.have'), '<u></u>'.repeat(n));
+      e.setAttribute('aria-label', `${WHO[id].name}, ${WHO[id].job}, ${S.price(id)} hype`);
+    }
+  }
+  function take(id, by) {
+    const y = S.whyNot(id),
+      w = WHO[id];
+    if (y) {
+      play('no', 0.5);
+      nudge(shop.querySelector(`[data-buy=${id}]`));
+      tip(
+        y === 'max'
+          ? `You have three of ${nick(w)} already.`
+          : y === 'full'
+            ? 'The map is full. Sell somebody first.'
+            : `${nick(w)} costs ${S.price(id)} hype. ${w.does}`,
+        3
+      );
+      return false;
+    }
+    sel = null;
+    drawPanel();
+    const q = S.roster.find(r => r.id === id);
+    hold = {
+      id,
+      by,
+      seen: false,
+      why: 'edge',
+      x: 0,
+      y: 0,
+      R: Sim.attack({kind: q.kind, form: q.form, t: [0, 0, 0]}).range * (1 + B.boosts.reach[0] * (S.boost.reach || 0))
+    };
+    play('tap', 0.7);
+    if (by === 'tap') tip(S.boss ? `Tap the map to place ${nick(w)}.` : `${nick(w)}, ${w.job.toLowerCase()}. ${w.does} Tap the map to place.`, 5);
+    drawGo();
+    drawShop();
+    return true;
+  }
+  // may somebody stand here? The rules decide, and nobody may hide behind the buttons, or behind the counters where those lie on the map
+  function mayStand(id, x, y) {
+    const why = S.canPlace(id, x, y);
+    if (why) return why;
+    // the counters, the messages and the buttons that lie on the map, in the game's own measure
+    taken ||= ['voices', 'cash', 'box', 'right', 'acts'].map(id => {
+      const r = $(id).getBoundingClientRect(),
+        a = spot({clientX: r.left, clientY: r.top}),
+        b = spot({clientX: r.right, clientY: r.bottom});
+      return r.width > 6 ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] : null;
+    });
+    const X = ox + x * k,
+      Y = oy + y * k,
+      up = 80 * sc(y) * k;
+    return taken.some(q => q && X + 12 > q[0] && X - 12 < q[2] && Y > q[1] + 4 && Y - up < q[3] - 5) ? 'edge' : '';
+  }
+  // p: the finger, in the game's own measure. A free place right next to it is good enough
+  function holdAt(p, up = 0) {
+    const x = (p[0] - ox) / k,
+      y = (p[1] - up - oy) / k;
+    taken = null;
+    Object.assign(hold, {x, y, seen: p[0] < W, why: mayStand(hold.id, x, y)});
+    if (hold.why)
+      for (const r of [4, 8, 12])
+        for (let i = 0; i < 8; i++) {
+          const X = x + cos((i * TAU) / 8) * r,
+            Y = y + sin((i * TAU) / 8) * r;
+          if (!mayStand(hold.id, X, Y)) return Object.assign(hold, {x: X, y: Y, why: ''});
+        }
+  }
+  function letGo() {
+    hold = null;
+    drawGo();
+    drawShop();
+  }
+  // let the fighter down here. After a drag a bad place gives them back, after a tap the player may try again
+  function drop() {
+    const {id, x, y, why, by, seen} = hold;
+    if (seen && !why && S.hire(id, x, y)) {
+      tip('');
+      return letGo();
+    }
+    if (seen) {
+      play('no', 0.5);
+      tip(WHYNOT[why] || 'Not here.', 2.4);
+    }
+    if (by === 'drag' || !seen) letGo();
+  }
+  function drawHold(t) {
+    if (!hold.seen) return;
+    const {id, x, y, why, R} = hold,
+      f = save.forms[id],
+      s = sc(y);
     g.save();
-    g.translate(x, y);
-    if (down) g.scale(1.2, -1.2);
+    g.fillStyle = why ? 'rgba(255,60,90,.28)' : 'rgba(255,255,255,.17)';
+    g.strokeStyle = why ? '#ff5a78' : '#fff';
+    g.lineWidth = 2.4;
     g.beginPath();
-    g.moveTo(0, -8);
-    g.lineTo(8, 1);
-    g.lineTo(3.4, 1);
-    g.lineTo(3.4, 8);
-    g.lineTo(-3.4, 8);
-    g.lineTo(-3.4, 1);
-    g.lineTo(-8, 1);
-    g.closePath();
-    g.lineJoin = 'round';
-    g.lineWidth = 4.5;
-    g.strokeStyle = '#160722';
-    g.stroke();
-    g.fillStyle = '#ffd75e';
+    g.ellipse(x, y, R, R / Sim.FLAT, 0, 0, TAU);
     g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(10,4,30,.45)';
+    g.beginPath();
+    g.ellipse(x, y, 22 * s, 10 * s, 0, 0, TAU);
+    g.fill();
+    g.globalAlpha = why ? 0.6 : 1;
+    sprite(g, formPic(id, f), 0, (t * 7) % 6, x, y, 114 * s);
     g.restore();
+  }
+  // Fingers and mouse on the shop. Up and down scrolls, sideways picks a fighter up. A mouse always picks up, it has a wheel to scroll
+  let press = null,
+    shutAt = -999; // when the upgrades closed
+  shop.addEventListener('pointerdown', ev => {
+    if (!S || S.over || press || ev.button > 0 || performance.now() - shutAt < 350) return;
+    const p = spot(ev);
+    press = {
+      id: ev.target.closest('[data-buy]')?.dataset.buy,
+      n: ev.pointerId,
+      p,
+      last: p,
+      top: shop.scrollTop,
+      how: '',
+      v: 0,
+      touch: ev.pointerType !== 'mouse'
+    };
+    try {
+      shop.setPointerCapture(ev.pointerId);
+    } catch {}
+  });
+  shop.addEventListener('pointermove', ev => {
+    const q = press;
+    if (!q || q.n !== ev.pointerId || !S) return;
+    const p = spot(ev),
+      dx = p[0] - q.p[0],
+      dy = p[1] - q.p[1];
+    if (!q.how) {
+      if (Math.hypot(dx, dy) < 9) return;
+      const long = shop.scrollHeight > shop.clientHeight + 4;
+      if (q.touch && long && Math.abs(dy) > Math.abs(dx)) q.how = 'scroll';
+      else q.how = q.id && take(q.id, 'drag') ? 'drag' : 'no';
+    }
+    if (q.how === 'scroll') {
+      shop.scrollTop = q.top - dy;
+      q.v = 0.6 * q.v + 0.4 * (q.last[1] - p[1]);
+      // the finger leaves the shop for the map: that is a drag after all
+      if (q.id && p[0] < W - 8) q.how = take(q.id, 'drag') ? 'drag' : 'no';
+    }
+    if (q.how === 'drag' && hold) holdAt(p, q.touch ? LIFT : 0);
+    q.last = p;
+  });
+  shop.addEventListener('pointerup', ev => {
+    const q = press;
+    if (!q || q.n !== ev.pointerId) return;
+    press = null;
+    if (!S) return;
+    if (q.how === 'drag' && hold) drop();
+    else if (q.how === 'scroll') glideShop(q.v);
+    else if (!q.how && q.id) tapCard(q.id);
+  });
+  shop.addEventListener('pointercancel', () => {
+    if (press?.how === 'drag' && hold) letGo();
+    press = null;
+  });
+  // the keyboard has no pointer
+  shop.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-buy]');
+    if (b && S && !ev.detail) tapCard(b.dataset.buy);
+  });
+  const tapCard = id => (hold?.id === id ? letGo() : take(id, 'tap'));
+  function glideShop(v) {
+    if (Math.abs(v) < 0.6 || press || FX.calm) return;
+    shop.scrollTop += v;
+    requestAnimationFrame(() => glideShop(v * 0.93));
+  }
+
+  /* ---- the big button: start, speed, next wave ---- */
+  const TRI = n =>
+    `<svg viewBox="0 0 ${10 + n * 11} 24" class="tri" aria-hidden="true">${Array.from({length: n}, (_, i) => `<path d="M${4 + i * 11} 4v16l12-8z"/>`).join('')}</svg>`;
+  function drawGo() {
+    if (!S) return;
+    const e = $('go'),
+      n = $('skip'),
+      how = hold ? 'drop' : S.phase === 'build' || choosing() ? 'start' : 'speed';
+    e.className = how;
+    put(e, how === 'drop' ? ic('x') + '<span>Cancel</span>' : how === 'start' ? TRI(1) : TRI(save.speed));
+    e.setAttribute(
+      'aria-label',
+      how === 'drop' ? 'Cancel' : how === 'start' ? (S.phase === 'build' ? 'Start the wave' : 'Go on') : 'Game speed ' + save.speed
+    );
+    n.hidden = how !== 'speed';
+    n.disabled = !S.canGo();
+    document.body.classList.toggle('building', S.phase === 'build');
+    // in the very first show the next wave waits for the green button, so it glows
+    document.body.classList.toggle('calls', rookie && S.phase === 'build' && S.wave > 0 && S.wave < 5);
+    document.body.classList.toggle('holding', !!hold);
+    document.body.classList.toggle('wins', wonT > 0);
+  }
+  function pressGo() {
+    if (wonT > 0) return; // everybody cheers, the window comes by itself
+    if (hold) return letGo();
+    // the show waits while somebody is picked: the button means go on
+    if (choosing()) {
+      sel = null;
+      drawPanel();
+      if (S.phase !== 'build') return drawGo();
+    }
+    if (S.phase === 'build') {
+      if (S.won && !S.endless) return showWin();
+      if (!S.crew.length) {
+        play('no', 0.4);
+        return tip('Put a fighter on the map first.', 2.6);
+      }
+      if (S.go()) play('open', 0.5);
+    } else {
+      save.speed = (save.speed % 3) + 1;
+      keep();
+      play('tap', 0.7);
+    }
+    drawGo();
+  }
+
+  /* ---- what happened in the shop, and winning ---- */
+  function changed(e) {
+    const c = e.c;
+    if (e.k === 'cleared') {
+      coins();
+      if (calm()) store();
+      return;
+    }
+    if (e.k === 'won') return won();
+    if (e.k === 'sold') {
+      if (sel === c) sel = null;
+      drawPanel();
+    } else {
+      const col = cs(c);
+      if (e.k !== 'hired') c.show = 1;
+      if (e.k === 'level') play(e.step > 3 ? 'r3' : 'gift', 0.6);
+      if (e.step === 5 || e.k === 'final') {
+        const f = formOf(c);
+        cutin = {
+          ...eyes(c.id, f),
+          t: 0,
+          T: 1.8,
+          c: col[0],
+          name: e.k === 'final' ? formName(WHO[c.id], f) : TREE(c.id).ups[e.path][4][0],
+          sub: e.k === 'final' ? formDoes(WHO[c.id], f) : WHO[c.id].name
+        };
+        punch(c.x, c.y, 1.04);
+        cheer = Math.max(cheer, 2);
+      }
+      drawPanel();
+      if (sel === c && e.k !== 'hired') {
+        const b = $('panel').querySelector(`[data-up="${e.k === 'final' ? 'final' : e.path}"]`);
+        bump(b, 1.05);
+        spray(b?.querySelector('.cost'), 8);
+      }
+    }
+    hud();
+    drawShop();
+    drawMoves();
+    drawActs(true);
+    if (calm()) store();
+  }
+  function coins() {
+    hud();
+    drawGo();
+    $('cash').animate?.(
+      [
+        {scale: 1.1, filter: 'brightness(1.5)'},
+        {scale: 1, filter: 'none'}
+      ],
+      {duration: 380, easing: 'ease-out'}
+    );
+  }
+  // after a win: the next map, if this show has opened it
+  const nextMap = () => (S && S.won && opened === S.map + 1 ? opened : 0);
+  // the first Gwi-Ma on a map opens the next one, right away, so nothing is lost if the page is closed
+  function bossGone(e) {
+    sync();
+    const next = S.map + 1,
+      fresh = next < C.stages.length && save.open <= next;
+    if (fresh) {
+      opened = next;
+      save.open = next + 1;
+      keep();
+    }
+    if (e.w === S.goal) return;
+    banner(`${C.boss.short} ran away!`, fresh ? `New map: ${C.stages[next].name}` : '3 souls come home.', 'win');
+  }
+  const paper = (n, y = 60) => {
+    for (let i = 0; i < n; i++)
+      FX.add('paper', Math.random() * 720, 10 + Math.random() * y, {
+        vy: 40 + Math.random() * 60,
+        vx: (Math.random() - 0.5) * 40,
+        vr: 5,
+        T: 3 + Math.random() * 1.5,
+        s: 5,
+        c: ['#ffd75a', '#ff7ad9', '#7fe9ff', '#fff'][i % 4]
+      });
+  };
+  let wonT = 0;
+  const victory = () => wonT > 0 || !!(S && S.won && !S.endless);
+  function won() {
+    // everything earned so far is paid and saved now, so nothing is lost if the page is closed on the next sheet
+    sync();
+    if (!mine()) return;
+    const packs = pay(S.map);
+    store();
+    keep();
+    if (packs) LINK.packs(packs);
+    hold = null;
+    sel = null;
+    wonT = FX.calm ? 1.6 : 2.8;
+    drawPanel();
+    drawGo();
+    hush();
+    document.body.classList.add('wins');
+    $('bravo').querySelector('span').textContent = `${C.stages[S.map].name} is safe.`;
+    cheer = 7;
+    for (const c of S.crew) c.show = 4;
+    song('win', 'main');
+    paper(120, 120);
+    FX.ringWave(...Sim.MAP.goal, 420, '#ffd75a', 12, 1, 0.9);
+  }
+  /* ---- the windows around a show. The words and boxes are in home.js, here they get their data ---- */
+  const win = (n, d) => {
+    // a new window does not listen for a moment: the second tap of a hurried finger was meant for the button before it
+    const same = !$('sheet').hidden && $('sheet').querySelector('.g-' + HOME.cls[n].split('g-')[1]),
+      e = sheet(HOME[n](d), HOME.cls[n]);
+    if (!same) quiet(450);
+    for (const c of e.querySelectorAll('canvas[data-tall]')) {
+      demonPic(c.dataset.demon);
+      live.add({cv: c, demon: c.dataset.demon, tall: +c.dataset.tall, feet: +c.dataset.feet, n: +c.dataset.n || 1});
+    }
+    return e;
+  };
+  const pays = q => {
+    const r = q?.now;
+    return r && {e: r.e ? fmt(r.e) : 0, due: r.due, packs: r.packs, gems: r.gems, discs: r.discs, pack: file('../art/pack/1.webp')};
+  };
+  // the fighter who beat most demons in this show, and the figure for the end windows
+  const starOf = () => S.crew.reduce((a, c) => (!a || c.pops > a.pops ? c : a), null),
+    figOf = c => (c ? hd(c.id, formOf(c), 'full') : '');
+  function showWin() {
+    const map = S.map,
+      star = starOf(),
+      next = nextMap(),
+      r = got?.id === run.id ? got : null;
+    wonT = 0;
+    drawGo();
+    paused = true;
+    win('won', {
+      lit: save.lit[map],
+      fresh: r?.stick,
+      text: `${C.stages[map].name}, ${C.tiers[S.tier].name}. ${S.voices} of ${S.full} ${C.voiceWord} saved.`,
+      star: star && {name: nick(WHO[star.id]), n: fmt(star.pops)},
+      fig: figOf(star),
+      pay: pays(r),
+      next: next && {name: C.stages[next].name, pic: file(`art/mini-${next + 1}.webp`)}
+    });
+    calmDown();
+    if (r?.stick) setTimeout(() => $('sheet').querySelector('.g-won') && play('gift', 0.8), 500);
+  }
+  // who got through, and who is good against them
+  function blame() {
+    const [k, q] = Object.entries(thieves).sort((a, b) => b[1].souls - a[1].souls)[0] || [];
+    if (!k) return {demon: 'shade', n: 1, text: ''};
+    const boss = k === C.boss.id,
+      name = C.demons[k],
+      all = Object.keys(C.demonAsk[k]?.[1] || {}),
+      mine = all.filter(id => save.forms[id]),
+      // naming everybody the player has helps nobody
+      L = mine.length >= owned().length ? [] : (mine.length ? mine : all).slice(0, 4).map(id => nick(WHO[id]));
+    return {
+      demon: k,
+      n: boss ? 0 : Math.min(3, q.n),
+      text:
+        (boss ? C.boss.short : `${q.n} ${name}${q.n > 1 ? (/s$/.test(name) ? 'es' : 's') : ''}`) +
+        ' got through.' +
+        (L.length ? ` Good against ${boss ? 'him' : q.n > 1 ? 'them' : 'it'}: ${L.join(', ')}.` : '')
+    };
+  }
+  // lost: why, what it paid, and the second chance if there is one left
+  function showLost() {
+    const map = S.map,
+      c = chance(map),
+      n = S.cleared,
+      name = C.stages[map].name,
+      r = got?.id === run.id ? got : null;
+    paused = true;
+    if (S.won)
+      win('lost', {
+        title: 'What a show!',
+        where: name + '.',
+        text: `You cleared ${n} waves${r?.isBest ? ', your best so far.' : `. Your best is ${save.mapBest[map]}.`}`,
+        fig: figOf(starOf()),
+        pay: pays(r)
+      });
+    else
+      win('lost', {
+        title: 'The lights went out',
+        where: `${name}, wave ${c ? c.w : n + 1}.`,
+        ...blame(),
+        best: r?.isBest,
+        pay: pays(r),
+        tip: !B.picks(n) && !r?.due && 'Clear wave 8 for a reward.',
+        again: c && `Try wave ${c.w} again`,
+        small: c && `${c.souls} souls, ${c.hype} extra hype`
+      });
+    calmDown();
+  }
+  // The map a window asks about, and the show that waited there. save.map is not enough: another window may have picked another map since
+  let about = {map: 0};
+  // Did another window change this map in the meantime? Then the question is asked again with what is true now
+  function stale() {
+    if (S || save.shows[about.map]?.id === about.id) return false;
+    saved(about.map) ? showWait(about.map) : showTiers(about.map);
+    return true;
+  }
+  // a show waits on this map: continue or start over
+  function showWait(map) {
+    about = {map, id: save.shows[map].id};
+    const h = save.shows[map],
+      c = chance(map),
+      won = h.won && !h.endless,
+      name = C.tiers[h.tier].name,
+      e = win('wait', {
+        name: C.stages[map].name,
+        pic: file(`art/map-${map + 1}.webp`),
+        tier: h.tier,
+        line: c ? `The lights went out in wave ${c.w}.` : won ? `${name}, won!` : `${name}, wave ${h.w}${h.endless ? ', endless' : ` of ${B.goal}`}`,
+        souls: c ? undefined : h.souls,
+        hype: hyp(h.hype),
+        big: c ? `Try wave ${c.w} again` : won ? 'Keep going' : '',
+        small: c ? `${c.souls} souls, ${c.hype} extra hype` : won ? 'Endless waves' : ''
+      });
+    drawCrew(e.querySelector('[data-crew]'), saved(map));
+  }
+  // your own fighters where they stand
+  function drawCrew(cv, z) {
+    const L = (z?.d.crew || []).slice(0, z.d.n).sort((a, b) => a.y - b.y),
+      ims = L.map(c => formPic(c.id, c.form > 3 ? c.path : c.form)),
+      draw = () => {
+        if (!cv.isConnected) return;
+        const w = cv.clientWidth,
+          h = cv.clientHeight,
+          d = Math.min(3, Math.max(2, (window.devicePixelRatio || 1) * TV.z)),
+          q = w / 720,
+          g = cv.getContext('2d');
+        cv.width = w * d;
+        cv.height = h * d;
+        g.scale(d, d);
+        g.imageSmoothingQuality = 'high';
+        L.forEach((c, i) => {
+          g.fillStyle = 'rgba(8,4,28,.45)';
+          g.beginPath();
+          g.ellipse(c.x * q, c.y * q, 11, 4, 0, 0, TAU);
+          g.fill();
+          sprite(g, LOOKS.dressed(c, 0, 0) || ims[i], 0, 0, c.x * q, c.y * q, 62); // in the clothes of their upgrades
+        });
+      };
+    LOOKS.load(L);
+    draw();
+    Promise.all([...ims, ...Object.values(LOOKS.files)].map(i => i.ready)).then(draw);
+  }
+  // how hard. over: a show on this map ends for it
+  function showTiers(map, over) {
+    const h = save.shows[map],
+      p = over && keeps(map);
+    about = {map, id: h?.id};
+    win('tiers', {
+      title: over ? 'Start over' : C.stages[map].name,
+      note: over && `${h.won && !h.endless ? 'Your won show' : `Your show at wave ${h.w}`} ends. ${p}`.trim(),
+      back: over && 'map',
+      cards: C.tiers.map((q, i) => ({
+        ...q,
+        souls: Math.round(B.maps[map].souls * B.tiers[i].souls),
+        echoes: fmt(Math.round(B.echoes(B.goal, map) * B.tiers[i].pay * sales())),
+        lit: save.lit[map] > i
+      }))
+    });
+  }
+  // the show stands still
+  function pause() {
+    if (!S) return;
+    paused = true;
+    hold = null;
+    drawGo();
+    const any = S.crew.length || run.had,
+      won = S.won && !S.endless;
+    win('pause', {
+      line: `${C.stages[S.map].name}, ${C.tiers[S.tier].name}, ${won ? 'won' : `wave ${waveNow()}${S.endless ? '' : ` of ${S.goal}`}`}`,
+      keep: !any
+        ? ''
+        : calm()
+          ? 'Maps keeps your show as it is now.'
+          : `Maps keeps your show. You come back at the start of wave ${save.shows[S.map]?.w || S.wave}.`,
+      give: S.won ? 'Finish' : ''
+    });
+  }
+  // one question before a show is ended. On a stage where nobody stands yet there is nothing to ask
+  function ask(quits) {
+    const map = S.map;
+    if (!S.crew.length && !run.had) return curtain(quits ? quit : () => startOver(map, S?.tier));
+    const p = keeps(map);
+    win('ask', {
+      title: quits ? (S.won ? 'Finish?' : 'Give up?') : 'Start over?',
+      text: quits
+        ? `The show ends here. ${p}`.trim()
+        : `This show ends at wave ${waveNow()}. ${p} The stage starts empty, your fighters keep their training.`.replace('  ', ' '),
+      yes: quits ? (S.won ? 'Finish' : 'Give up') : 'Start over',
+      red: quits
+    });
   }
   const bump = (e, z) =>
     e?.animate?.(
@@ -2270,81 +3361,6 @@
         {duration: 520 + Math.random() * 260, easing: 'cubic-bezier(.15,.7,.4,1)'}
       ).onfinish = () => o.remove();
     }
-  }
-  let popAt = -9,
-    handAt = -9;
-  function follow(dt) {
-    if (!S || S.over || save.follow === false || moving || drag || pinch || FX.calm || T - handAt < 5) return;
-    let a = 0,
-      x = 0,
-      y = 0;
-    const L = Sim.LEN;
-    for (const e of S.foes) {
-      if (e.dead || e.ally) continue;
-      const w = e.boss ? 14 : 0.4 + 2 * (e.d / L) ** 2;
-      a += w;
-      x += e.x * w;
-      y += e.y * w;
-    }
-    if (!a) {
-      if (!S.queue.length) return;
-      [x, y] = Sim.MAP.rift;
-      a = 1;
-    }
-    const X = ox + (x / a) * k,
-      Y = oy + (y / a) * k,
-      m = (v, lo, hi) => (v < lo ? lo - v : v > hi ? hi - v : 0),
-      dx = m(X, W * 0.36, W * 0.64),
-      dy = m(Y, H * 0.4, H * 0.62);
-    if (!dx && !dy) return;
-    glide = null;
-    const q = 1 - Math.exp(-dt * 1.15),
-      top = 150 * dt;
-    look2(ox + clamp(dx * q, -top, top), oy + clamp(dy * q, -top, top));
-  }
-  let far = null;
-  function warn(t) {
-    far = null;
-    if (!S || S.over || moving) return;
-    const L = Sim.LEN;
-    let q = S.boss && !S.boss.dead ? S.boss : null;
-    if (!q) for (const e of S.foes) if (!e.dead && !e.ally && e.d > L * 0.74 && (!q || e.d > q.d)) q = e;
-    if (!q) return;
-    const x = ox + q.x * k,
-      y = oy + (q.y - 16) * k;
-    if (x > 8 && x < W - 8 && y > 40 && y < H - 8) return;
-    const X = clamp(x, 42, W - 42),
-      Y = clamp(y, 86, H - 100),
-      a = Math.atan2(y - Y, x - X),
-      p = 1 + Math.sin(t * 9) * 0.08,
-      c = q.boss ? '#ff5fa8' : '#ff8a4a';
-    far = [X, Y, q];
-    g.save();
-    g.translate(X, Y);
-    g.scale(p, p);
-    g.globalAlpha = 0.95;
-    g.fillStyle = '#160722';
-    g.beginPath();
-    g.arc(0, 0, 19, 0, TAU);
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = c;
-    g.stroke();
-    g.rotate(a);
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(31, 0);
-    g.lineTo(20, -9);
-    g.lineTo(20, 9);
-    g.closePath();
-    g.fill();
-    g.rotate(-a);
-    g.fillStyle = '#fff';
-    g.font = "400 20px 'Dela Gothic One',Impact,sans-serif";
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('!', 0, 1);
-    g.restore();
   }
   const iconArt = new Image();
   iconArt.src = file('art/icons.webp');
@@ -2403,100 +3419,171 @@
       });
     }
   }
-  // The fighter's page. It covers the whole screen and the show waits until it is closed.
-  const reading = () => !!(S && (sel || moving) && mode === 'run' && !S.over);
-  $('app').append($('panel'));
-  $('panel').innerHTML =
-    '<div class="art"></div><div class="who"></div><button class="x" data-do="unpick" aria-label="Back to the show"></button><div class="lv"></div><div class="brs"></div><nav class="mates" aria-label="Your crew"></nav>';
-  let artKey = '',
-    mateKey = '',
-    aimOpen = false;
-  function drawPanel() {
-    const p = $('panel'),
-      c = S && sel,
-      on = !!c && !moving,
-      Q = q => p.querySelector(q);
-    document.body.classList.toggle('picked', on);
-    document.body.classList.toggle('moving', !!moving);
-    if (moving)
-      put(
-        $('movebar'),
-        `<b>Where should ${esc(WHO[moving.id].name)} stand?</b><small>Tap a gold spot. Drag the map to see more of them. Tapping another fighter swaps them.</small><button class="go soft" data-do="nomove">Cancel</button>`
-      );
-    if (!on) {
-      aimOpen = false;
-      if (artKey) {
-        artKey = '';
-        Q('.art').innerHTML = '';
-      }
-      return;
-    }
-    const w = WHO[c.id],
-      t = TREE(c.id),
-      f = formOf(c),
-      pc = S.lvlCost(c),
-      max = c.lvl >= B.maxLvl,
-      col = tint(c.id, f),
-      n1 = v => (v < 10 ? String(Math.round(v * 10) / 10) : fmt(v));
-    if (artKey !== c.id + f) {
-      artKey = c.id + f;
-      Q('.x').innerHTML = ic('x');
-      Q('.art').innerHTML = hd(c.id, f, 'full');
-      p.style.setProperty('--c', col);
-      p.scrollTop = 0;
-    }
-    put(
-      Q('.who'),
-      `<h2>${esc(formName(w, f))}</h2><p>${S.lead === c ? '<em>Lead singer</em>' : ''}${esc(f && isPath(f) ? formDoes(w, f) + '.' : w.does)}</p><dl><div><dt>Damage</dt><dd>${n1(S.dmgOf(c))}</dd></div><div><dt>Attacks</dt><dd>${c.A.cd > 0 ? n1(1 / c.A.cd) + ' a sec' : 'Nonstop'}</dd></div><div><dt>Reach</dt><dd>${Math.round(S.rangeOf(c))}</dd></div></dl><div class="tools"><button data-up="aim">${ic('target')}<span><small>Aims at</small>${AIM[c.aim]}</span></button><button data-do="move">${ic('move')}<span>Move</span></button></div>`
-    );
-    put(
-      Q('.lv'),
-      `<span class="bag">${ic('spark')}<b>${fmt(S.hype)}</b><small>hype</small></span><button class="lvup${!max && S.hype >= pc ? ' can' : ''}" data-lvl="${c.id}">${ic('up2')}<b>Level ${c.lvl}${max ? '' : ' to ' + (c.lvl + 1)}</b><small>${max ? 'Highest level' : 'Hits 19% harder'}</small><span class="cost">${max ? 'Done' : ic('spark') + fmt(pc)}</span></button>`
-    );
-    put(
-      Q('.brs'),
-      t.branches
-        .map((n, i) => {
-          const l = c.t[i],
-            z = S.stepCost(c, i),
-            y = S.why(c, i),
-            u = UPS.of(w.attack, i, y === 'max' ? 4 : Math.min(4, l)),
-            can = z && S.hype >= z;
-          return `<button data-up="${i}" class="br${can ? ' can' : ''}${y ? ' ' + y : ''}" style="--k:${UPS.COL[u.type]}"><span class="bn"><b>${esc(n)}</b><i class="pips">${[1, 2, 3, 4, 5].map(q => `<u class="${q <= l ? 'on' : q === l + 1 && !y ? 'next' : ''}"></u>`).join('')}</i></span><span class="pic"><canvas data-dm="${i}"></canvas><em>${UPS.icon(u.type)}${UPS.NAME[u.type]}</em>${y === 'shut' ? `<i class="shade">${ic('lock')}</i>` : ''}</span><span class="tx">${y === 'shut' ? (l ? 'Closed. Only one branch can go past step 2' : 'Closed. You picked the other two') : esc(u.text)}</span><span class="cost">${y === 'max' ? 'All done' : y === 'shut' ? 'Closed' : y === 'train' ? `${ic('lock')}Needs training ${B.treeOpen[l]}` : ic('spark') + fmt(z)}</span></button>`;
-        })
-        .join('')
-    );
-    const mk = S.crew.map(q => q.id + formOf(q)).join() + c.id;
-    if (mk !== mateKey) {
-      mateKey = mk;
-      const m = Q('.mates');
-      m.innerHTML =
-        S.crew
-          .map(
-            q =>
-              `<button data-open="${q.id}" class="${q === c ? 'now' : ''}" aria-label="${esc(WHO[q.id].name)}" style="--c:${tint(q.id)}"><canvas></canvas></button>`
-          )
-          .join('') + '<span>The show waits for you</span>';
-      [...m.querySelectorAll('canvas')].forEach((cv, i) => face(cv, S.crew[i].id, formOf(S.crew[i])));
-      demonPic('shade');
-      demonPic('brolly');
-      demonPic('brolly2');
-      demonPic('sneak');
-      demonPic('hyper');
-    }
-    for (const [i, q] of S.crew.entries())
-      Q('.mates').children[i]?.classList.toggle(
-        'up',
-        q !== c &&
-          (S.hype >= S.lvlCost(q) ||
-            [0, 1, 2].some(j => {
-              const z = S.stepCost(q, j);
-              return z && S.hype >= z;
-            }))
-      );
+  /* ---- a fighter on the map: the upgrades take the place of the shop ---- */
+  // Only with the setting "Wait while I choose" does the show stop while somebody is being placed or upgraded
+  const choosing = () => !!(S && save.wait && !(wonT > 0) && (sel || hold) && mode === 'run' && !S.over);
+  const panel = $('panel');
+  panel.innerHTML =
+    '<div class="who"><button class="face" data-do="use-move"><canvas></canvas><i></i><em></em></button><div><small></small><b></b></div><button class="x" data-do="unpick" aria-label="Back to the shop"></button></div>' +
+    [0, 1, 2]
+      .map(
+        i =>
+          `<button class="br" data-up="${i}"><span class="pic"><canvas data-dm="${i}"></canvas></span><i class="ico"></i><canvas class="nx"></canvas><b></b><span class="tx"></span><i class="pips"><u></u><u></u><u></u><u></u><u></u></i><span class="cost"></span></button>`
+      )
+      .join('') +
+    '<button class="br fin" data-up="final"><i class="ico"></i><b></b><span class="tx"></span><span class="cost"></span></button><div class="foot"><button data-up="aim"><small>Aims at</small><b></b></button><button data-up="sell"><small>Sell</small><b></b></button></div>';
+  const PQ = q => panel.querySelector(q),
+    BRS = [...panel.querySelectorAll('.br')];
+  let faceKey = '';
+  // the words for a branch: the short name, the whole line, and why it cannot be bought
+  function branch(c, i) {
+    const l = c.t[i],
+      why = S.why(c, i),
+      u = UPS.of(WHO[c.id].attack, i, why === 'max' ? 4 : Math.min(4, l));
+    return {
+      l,
+      why,
+      u,
+      z: S.stepCost(c, i),
+      line:
+        why === 'shut'
+          ? l
+            ? 'Closed. One branch goes past step 2.'
+            : 'Closed. You picked the other two.'
+          : why === 'taken'
+            ? `Another ${nick(WHO[c.id])} has this last step.`
+            : why === 'train'
+              ? `${u.text}. Train ${nick(WHO[c.id])} to level ${B.treeOpen[l]} between shows to open it.`
+              : u.text + '.'
+    };
   }
+  function finalStep(c) {
+    const why = S.whyFinal(c),
+      path = c.path || S.roster.find(r => r.id === c.id)?.path;
+    if (why === 'none') return null;
+    const [name, does] = WHO[c.id].finals[path];
+    return {
+      why,
+      path,
+      z: S.finalCost(c),
+      name: PA[path].name + ' form',
+      line: why === 'step' ? `${name}: buy a step 3 first.` : why === 'taken' ? `Another ${nick(WHO[c.id])} has the final form.` : `${name}. ${does}.`
+    };
+  }
+  function drawPanel() {
+    const c = S && sel;
+    if (!c && document.body.classList.contains('picked')) shutAt = performance.now();
+    document.body.classList.toggle('picked', !!c);
+    if (S) LOOKS.tidy(S.crew, c);
+    if (!c) return;
+    const w = WHO[c.id],
+      f = formOf(c),
+      sharp = Math.min(3, Math.max(2, (window.devicePixelRatio || 1) * TV.z));
+    if (faceKey !== c.uid + '/' + f) {
+      faceKey = c.uid + '/' + f;
+      panel.style.setProperty('--c', tint(c.id, f));
+      PQ('.face canvas').dataset.look = '';
+      if (!c.t.some(Boolean)) face(PQ('.face canvas'), c.id, f);
+      PQ('.face i').innerHTML = pi(w.attack + 0);
+      for (const k of ['shade', 'brolly', 'brolly2', 'sneak', 'hyper']) demonPic(k);
+    }
+    // with the first upgrade the figure takes the place of the painted face, because that is what changes
+    if (c.t.some(Boolean)) LOOKS.paint(PQ('.face canvas'), c, 'bust', sharp);
+    put(PQ('.who small'), esc(w.job));
+    put(PQ('.who b'), esc(nick(w)));
+    PQ('.who b').className = nick(w).length > 6 ? 'long' : '';
+    const mv = S.canBig(c),
+      fb = PQ('.face');
+    fb.classList.toggle('has', mv);
+    fb.disabled = !mv;
+    dial(fb, mv ? c.big : 0, S.bigCd(c));
+    fb.setAttribute('aria-label', mv ? bigName(c) : w.name);
+    for (const i of [0, 1, 2]) {
+      const e = BRS[i],
+        q = branch(c, i);
+      const want = q.why ? 0 : wanted(c, i);
+      e.className = 'br' + (q.z && S.hype >= q.z ? ' can' : '') + (q.why ? ' ' + q.why : '') + (want ? ' want' : '');
+      // how they will look with it
+      e.classList.toggle('seen', !q.why);
+      if (!q.why) LOOKS.paint(e.querySelector('.nx'), LOOKS.after(c, i), 'next', sharp);
+      e.style.setProperty('--k', UPS.COL[q.u.type]);
+      put(e.querySelector('.ico'), pi(w.attack + i));
+      put(e.querySelector('b'), esc(q.u.short));
+      put(e.querySelector('.tx'), esc(q.line));
+      [...e.querySelectorAll('.pips u')].forEach((p, n) => (p.className = n < q.l ? 'on' : n === want - 1 ? 'aim' : ''));
+      put(e.querySelector('.cost'), q.why === 'max' ? ic('check') : q.why ? ic('lock') : ic('spark') + hyp(q.z));
+    }
+    const fin = finalStep(c),
+      e = BRS[3];
+    // the final form shows up once a step 3 is bought, so it is not in the way before
+    e.hidden = !fin || fin.why === 'step';
+    panel.classList.toggle('four', !e.hidden);
+    if (!e.hidden) {
+      e.className = 'br fin' + (fin.z && S.hype >= fin.z ? ' can' : '') + (fin.why ? ' ' + fin.why : '');
+      e.style.setProperty('--k', PA[fin.path].color);
+      put(e.querySelector('.ico'), ic(fin.path));
+      put(e.querySelector('b'), esc(fin.name));
+      put(e.querySelector('.tx'), esc(fin.line));
+      put(e.querySelector('.cost'), fin.why === 'done' ? ic('check') : fin.why ? ic('lock') : ic('spark') + hyp(fin.z));
+    }
+    put(PQ('[data-up=aim] b'), AIM[c.aim]);
+    put(PQ('[data-up=sell] b'), ic('spark') + hyp(S.sellValue(c)));
+  }
+  // the whole line of an upgrade, in the top row
+  const explain = u => {
+    if (!S || !sel) return;
+    const q = u === 'final' ? finalStep(sel) : branch(sel, +u),
+      l = sel.t[+u],
+      then = u !== 'final' && !q.why && l < 4 ? UPS.of(WHO[sel.id].attack, +u, l + 1).short : '';
+    if (q) tip(q.line + (then ? ` Then: ${then}.` : ''), 4);
+  };
+  function upgrade(u, b) {
+    const c = sel;
+    if (u === 'aim') {
+      const ks = Object.keys(AIM);
+      c.aim = ks[(ks.indexOf(c.aim) + 1) % 4];
+      // the next one of this kind does the same, for this show only
+      for (const r of S.roster) if (r.id === c.id) r.aim = c.aim;
+      if (calm()) store();
+      play('tap', 0.7);
+    } else if (u === 'sell') {
+      const sure = b.dataset.sure === c.uid + '';
+      // somebody who got upgrades, or cost a lot, asks once more
+      if ((c.paid < 120 && !c.t.some(Boolean)) || sure) S.sell(c);
+      else {
+        b.dataset.sure = c.uid;
+        setTimeout(() => (b.dataset.sure = ''), 4000);
+        play('tap', 0.6);
+        tip(`Tap Sell again to let ${nick(WHO[c.id])} go for ${fmt(S.sellValue(c))} hype.`, 4);
+      }
+    } else if (!(u === 'final' ? S.goFinal(c) : S.buy(c, +u))) {
+      play('no', 0.5);
+      nudge(b);
+      const q = u === 'final' ? finalStep(c) : branch(c, +u);
+      tip((q.why ? '' : 'Not enough hype yet. ') + (q.why === 'max' || q.why === 'done' ? 'This one is finished.' : q.line), 3.5);
+    }
+    drawPanel();
+  }
+  // hold a finger on an upgrade, or rest the mouse on it, to read what it does
+  let readT = 0,
+    readIt = false;
+  panel.addEventListener('pointerdown', ev => {
+    const u = ev.target.closest('.br')?.dataset.up;
+    readIt = false;
+    clearTimeout(readT);
+    if (u)
+      readT = setTimeout(() => {
+        readIt = true;
+        explain(u);
+      }, 420);
+  });
+  for (const n of ['pointerup', 'pointercancel']) panel.addEventListener(n, () => clearTimeout(readT));
+  panel.addEventListener('pointerover', ev => {
+    const u = ev.pointerType === 'mouse' && !document.body.classList.contains('tall') && ev.target.closest('.br')?.dataset.up;
+    if (u) explain(u);
+  });
 
-  /* ---- the two big buttons: the Honmoon and the group attack ---- */
+  /* ---- the crowd's Encore, the group attack, and what comes next ---- */
   let actKey = '';
   function drawActs(force) {
     const gb = $('grp'),
@@ -2510,64 +3597,78 @@
       if (up) en.className = 'on';
       else if (en.className === 'on') en.className = '';
     }
-    const key = S.group + S.girls + S.boys;
+    const G3 = C.feel.group[S.group],
+      ids = G3
+        ? S.crew
+            .filter(c => WHO[c.id].crew === G3.crew)
+            .map(c => c.id)
+            .filter((id, i, a) => a.indexOf(id) === i)
+            .slice(0, 3)
+        : [],
+      key = S.group + ids.join();
+    gb.hidden = !G3;
     if (force || key !== actKey) {
       actKey = key;
-      const G3 = C.feel.group[S.group || 'hx'],
-        ids =
-          S.group === 'sj'
-            ? S.crew
-                .filter(c => WHO[c.id].crew === G3.crew)
-                .slice(0, 3)
-                .map(c => c.id)
-            : TRIO;
       const fs = gb.querySelector('i');
-      if (fs.dataset.k !== ids.join()) {
-        fs.dataset.k = ids.join();
-        fs.innerHTML = ids.map(() => '<canvas></canvas>').join('');
-        [...fs.children].forEach((cv, i) => face(cv, ids[i], look(ids[i])));
-      }
-      [...fs.children].forEach((cv, i) => (cv.className = S.crew.some(c => c.id === ids[i]) ? '' : 'away'));
-      put(gb.querySelector('b'), esc(G3.crew));
+      fs.innerHTML = ids.map(() => '<canvas></canvas>').join('');
+      [...fs.children].forEach((cv, i) => face(cv, ids[i], save.forms[ids[i]]));
+      put(gb.querySelector('b'), G3 ? esc(G3.crew) : '');
+      if (G3) gb.setAttribute('aria-label', G3.crew + ' attack');
     }
-    const cd = S.gcd,
-      on = !!S.group && cd <= 0;
-    gb.className = S.group ? (on ? 'ready' : 'cool') : 'none';
-    gb.style.setProperty('--u', S.group ? clamp(cd / S.groupCd) * 100 + '%' : '0%');
-    const t = S.group && cd > 0 ? String(Math.ceil(cd)) : '',
-      em = gb.querySelector('em');
-    if (em.textContent !== t) em.textContent = t;
-    gb.setAttribute(
-      'aria-label',
-      S.group ? `${C.feel.group[S.group].crew} attack${on ? ', ready' : ', ' + t + ' seconds'}` : `${S.girls} of 3 members are here`
-    );
+    dial(gb, S.gcd, S.groupCd);
+    const on = !!G3 && S.gcd <= 0 && S.phase === 'wave';
     if (on && !save.met._trio && S.foes.length > 2) {
       save.met._trio = 1;
       tip(C.feel.group[S.group].hint, 4.5);
     }
     document.body.classList.toggle('shielded', !!S.boss && S.boss.shield > 0);
+    const a = $('acts'),
+      w = en.firstElementChild;
+    document.body.classList.toggle('lift', a.offsetLeft + a.offsetWidth > en.offsetLeft - en.offsetWidth / 2 + w.offsetLeft - 4);
   }
   let nextKey = '';
   function upNext() {
     if (!S || !S.plan) return;
     const p = S.plan,
-      key = p.w + p.top.join();
+      key = p.w + p.top.join() + document.body.classList.contains('rich');
     if (key === nextKey && $('next').querySelector('canvas')) return;
     nextKey = key;
-    const boss = p.top[0] === C.boss.id;
+    const boss = p.top[0] === C.boss.id,
+      slim = document.body.classList.contains('slim');
     $('next').innerHTML =
-      `<small>Next<br>wave</small>` +
+      `<small>Next</small>` +
       p.top
-        .slice(0, boss ? 1 : 3)
+        .slice(0, boss ? 1 : slim ? 2 : 3)
         .map(
           k =>
-            `<span class="${boss ? 'boss' : ''}"><canvas></canvas>${boss ? `<b>${esc(C.boss.short)} is coming</b>` : `<b>${p.n[k]}</b>`}${!boss && !save.met[k] ? '<em>New</em>' : ''}</span>`
+            `<span class="${boss ? 'boss' : ''}"><canvas></canvas>${boss ? `<b>${slim ? 'Next' : esc(C.boss.short) + ' is coming'}</b>` : `<b>${p.n[k]}</b>`}${!boss && !save.met[k] ? '<em>New</em>' : ''}</span>`
         )
         .join('');
-    [...$('next').querySelectorAll('canvas')].forEach((cv, i) => {
+    // up to the wave counter and no further
+    const box = $('next');
+    box.style.right = 'auto';
+    box.style.width = Math.max(60, $('where').offsetLeft - $('news').offsetLeft - 8) + 'px';
+    if (boss && box.scrollWidth > box.clientWidth + 1) box.querySelector('b').textContent = 'Next';
+    while (box.children.length > 2 && box.scrollWidth > box.clientWidth + 1) box.lastElementChild.remove();
+    [...box.querySelectorAll('canvas')].forEach((cv, i) => {
       demonPic(p.top[i]);
       live.add({cv, demon: p.top[i], row: 0});
     });
+  }
+  // Something new in the next wave: say what it does, and who of the player's fighters is good against it
+  let warned = {};
+  function forewarn() {
+    if (!S.plan) return;
+    for (const kind of S.plan.top.concat(Object.keys(S.plan.n))) {
+      if (save.met[kind] || warned[kind] || !C.demonAsk[kind]) continue;
+      warned[kind] = 1;
+      const [does, by] = C.demonAsk[kind],
+        good = Object.keys(by).filter(id => save.forms[id]),
+        L = good.slice(0, 3).map(id => nick(WHO[id]) + (by[id] ? ` (${['first', 'second', 'third'][by[id][0]]} upgrade ${TIMES[by[id][1]]})` : ''));
+      // when everybody is good against it, there is nothing to say
+      meets.push([kind, does + (L.length && (good.length < owned().length || good.some(id => by[id])) ? ` Good: ${L.join(', ')}.` : '')]);
+      return;
+    }
   }
   let soon = 0,
     saidT = 0,
@@ -2588,6 +3689,7 @@
     speak(q);
   }
   function speak([id, txt]) {
+    if (S.boss) return tip(`${nick(WHO[id])}: ${txt}`, 3);
     const e = $('say');
     e.innerHTML = `<canvas></canvas><p>${esc(txt)}</p>`;
     e.style.setProperty('--c', WHO[id].colors[0]);
@@ -2634,6 +3736,26 @@
       const z = q.cv.getContext('2d');
       z.setTransform(d, 0, 0, d, 0, 0);
       z.clearRect(0, 0, w, h);
+      if (q.tall) {
+        // a demon who walks on the spot in a window: its size and its feet are given
+        const dm = demonPic(q.demon);
+        for (let i = q.n - 1; i >= 0; i--) {
+          // two more stand behind the first one, smaller and in the shadow
+          z.globalAlpha = i ? 0.72 : 1;
+          sprite(
+            z,
+            dm,
+            0,
+            FX.calm ? 0 : (t * 6 + i * 2) % (dm.room.walk || 6),
+            w * [0.5, 0.2, 0.8][i],
+            h - q.feet - (i ? 52 : 0),
+            ((q.tall * (i ? 0.66 : 1)) / 0.65) * dm.room.size,
+            i === 2
+          );
+        }
+        z.globalAlpha = 1;
+        continue;
+      }
       if (q.demon) {
         const dm = demonPic(q.demon),
           Z = q.demon === 'bus' ? h * 0.92 : h * 1.24;
@@ -2650,6 +3772,7 @@
   function sheet(html, cls = '') {
     live.clear();
     const e = $('sheet');
+    if (!S) $('hand').hidden = true;
     e.innerHTML = `<div class="card-in ${cls}" role="dialog" aria-modal="true">${html}</div>`;
     e.hidden = false;
     for (const c of e.querySelectorAll('canvas[data-id]'))
@@ -2663,7 +3786,23 @@
     e.querySelector('button')?.focus({preventScroll: true});
     return e;
   }
+  // Sheets that open by themselves under a busy finger wait a moment before they listen, and a tap that began before them is ignored
+  let openedAt = -9999,
+    quietTo = 0,
+    downAt = 0;
+  addEventListener('pointerdown', () => (downAt = performance.now()), {capture: true, passive: true});
+  const quiet = ms => {
+      openedAt = performance.now();
+      quietTo = openedAt + ms;
+    },
+    calmDown = () => {
+      quiet(800);
+      $('sheet').firstElementChild.classList.add('comes');
+    },
+    tooSoon = e => e.detail > 0 && !$('sheet').hidden && (performance.now() < quietTo || downAt < openedAt);
   const closeSheet = () => {
+    quietTo = 0;
+    openedAt = -9999;
     rosterOpen = false;
     keepOpen = false;
     $('sheet').hidden = true;
@@ -2693,7 +3832,10 @@
     const t = L.join(', ');
     return t ? t[0].toUpperCase() + t.slice(1) : isNaN(to) ? 'ready, pick one' : 'Ready after your next show';
   };
-  function fighterSheet(id, swap) {
+  // what a step costs in a show, for the first copy
+  const five = n => Math.max(5, Math.round(n / 5) * 5),
+    stepPrice = (id, p, i) => five(B.stepCost(id, kindOf(id), p, i));
+  function fighterSheet(id) {
     const w = WHO[id],
       f = save.forms[id] || 0,
       own = save.paths[id] || [],
@@ -2701,25 +3843,20 @@
       now = look(id),
       tr = save.train[id] || 0,
       p = B.trainCost(tr),
-      dmg =
-        Sim.attack({kind: w.attack, form: on ? 4 : f || 1, path: on}).dmg *
-        B.form[on ? 4 : f || 1] *
-        B.train(tr) *
-        (1 + B.boosts.power[0] * (save.boost.power || 0)),
-      inCrew = save.crew.includes(id);
+      more = t => `+${Math.round(100 * (B.form[f || 1] * B.train(t) - 1))}%`;
     const fig = (k, has, name, does, cls = '') =>
-      `<figure class="${k === now && f ? 'now' : ''} ${cls}" ${isPath(k) ? `style="--c:${PA[k].color}"` : ''}>${hd(id, k, has ? '' : 'dark')}<figcaption>${isPath(k) ? `<i class="tag">${esc(PA[k].name)}</i>` : stars(k)}<b>${esc(name)}</b><small>${esc(does)}</small>${isPath(k) && has ? (k === on ? '<em>Using now</em>' : `<button class="use" data-do="use" data-id="${id}" data-k="${k}">Use this</button>`) : isPath(k) && f === 3 && B.evoNeed(k, tr, save.boss, own.length, save.gem, finals()).ok ? `<button class="use" data-do="awaken" data-id="${id}" data-k="${k}">Awaken ${ic('gem')}${B.evoNeed(k, tr, save.boss, own.length, 0, finals()).gems}</button>` : ''}</figcaption></figure>`;
+      `<figure class="${k === now && f ? 'now' : ''} ${cls}" ${isPath(k) ? `style="--c:${PA[k].color}"` : ''}>${hd(id, k, has ? '' : 'dark')}<figcaption>${isPath(k) ? `<i class="tag">${esc(PA[k].name)}</i>` : stars(k)}<b>${esc(name)}</b><small>${esc(does)}</small>${isPath(k) && has ? (k === on ? '<em>For your shows</em>' : `<button class="use" data-do="use" data-id="${id}" data-k="${k}">Use this</button>`) : isPath(k) && f === 3 && B.evoNeed(k, tr, save.boss, own.length, save.gem, finals()).ok ? `<button class="use" data-do="awaken" data-id="${id}" data-k="${k}">Awaken ${ic('gem')}${B.evoNeed(k, tr, save.boss, own.length, 0, finals()).gems}</button>` : ''}</figcaption></figure>`;
     const T = TREE(id),
       node = (p, i) => {
         const u = T.ups[p][i],
           open = tr >= B.treeOpen[i],
           k = p + '-' + i;
-        return `<button class="tn${open ? ' open' : ''}${i === 1 && p === 0 ? ' mv' : ''}" style="--k:${UPS.COL[UPS.of(w.attack, p, i).type]}" data-do="node" data-id="${id}" data-k="${k}" aria-pressed="${pickNode === k}">${UPS.icon(UPS.of(w.attack, p, i).type)}<b>${UPS.NAME[UPS.of(w.attack, p, i).type]}</b>${open ? '' : `<span>${ic('lock')}${B.treeOpen[i]}</span>`}</button>`;
+        return `<button class="tn${open ? ' open' : ''}${i === 1 && p === 0 ? ' mv' : ''}" style="--k:${UPS.COL[UPS.of(w.attack, p, i).type]}" data-do="node" data-id="${id}" data-k="${k}" aria-pressed="${pickNode === k}">${UPS.icon(UPS.of(w.attack, p, i).type)}<b>${esc(UPS.of(w.attack, p, i).short)}</b>${open ? '' : `<span>${ic('lock')}${B.treeOpen[i]}</span>`}</button>`;
       };
     const [np, ni] = pickNode.split('-').map(Number),
       nu = T.ups[np][ni],
-      tree = `<div class="ttree" style="--c:${w.colors[0]}">${T.branches.map((b, p) => `<div><h3>${pi(w.attack + p)}${esc(b)}</h3>${[0, 1, 2, 3, 4].map(i => node(p, i)).join('')}</div>`).join('')}</div><div class="about"><span class="pic"><canvas data-dm="${np}" data-st="${ni}"></canvas></span><div><b>${esc(UPS.of(w.attack, np, ni).text)}</b><small>${esc(T.branches[np])}, step ${ni + 1}: ${esc(nu[0])}</small><small class="pay">${ic('spark')}${fmt(B.treeCost[ni])} hype in a show${tr >= B.treeOpen[ni] ? '' : `<i>${ic('lock')}Needs training ${B.treeOpen[ni]}</i>`}</small></div></div><p class="sub">You buy these with hype during a show. One branch can go all the way, a second one to step 2. Training opens the deeper steps for good.</p>`;
-    const looks = `<div class="forms" style="--c:${w.colors[0]}">${[1, 2, 3].map(i => fig(i, i <= f, i <= f ? w.forms[i - 1] : f && i === f + 1 ? needText(id, i) : 'Not yet', w.perks[i - 1])).join('')}</div><h3>${own.length > 2 ? 'Final forms' : f < 3 ? 'Final forms: open after evolution 3' : `Final forms: ${esc(needText(id, 'demon'))}`}</h3><div class="forms">${Object.keys(
+      tree = `<div class="ttree" style="--c:${w.colors[0]}">${T.branches.map((b, p) => `<div><h3>${pi(w.attack + p)}${esc(b)}</h3>${[0, 1, 2, 3, 4].map(i => node(p, i)).join('')}</div>`).join('')}</div><div class="about"><span class="pic"><canvas data-dm="${np}" data-st="${ni}"></canvas></span><div><b>${esc(UPS.of(w.attack, np, ni).text)}</b><small>${esc(T.branches[np])}, step ${ni + 1}: ${esc(nu[0])}</small><small class="pay">${ic('spark')}${fmt(stepPrice(id, np, ni))} hype in a show${tr >= B.treeOpen[ni] ? '' : `<i>${ic('lock')}Needs training ${B.treeOpen[ni]}</i>`}</small></div></div><p class="sub">You buy these with hype during a show. One branch can go all the way, a second one to step 2. Training to level ${B.treeOpen[4]} opens the last steps for good.</p>`;
+    const looks = `<div class="forms" style="--c:${w.colors[0]}">${[1, 2, 3].map(i => fig(i, i <= f, i <= f ? w.forms[i - 1] : f && i === f + 1 ? needText(id, i) : 'Not yet', w.perks[i - 1])).join('')}</div><h3>${own.length > 2 ? 'Final forms' : f < 3 ? 'Final forms: open after evolution 3' : `Final forms: ${esc(needText(id, 'demon'))}`}</h3>${own.length ? `<p class="sub">In a show you buy the final form for ${fmt(five(B.base(id) * B.finalCost))} hype, after a step 3.</p>` : ''}<div class="forms">${Object.keys(
       PA
     )
       .map(k => fig(k, own.includes(k), own.includes(k) ? w.finals[k][0] : PA[k].about, w.finals[k][1]))
@@ -2727,10 +3864,10 @@
     const old = $('sheet').querySelector('.card-in.fighter'),
       at = old?.dataset.id === id ? old.scrollTop : 0,
       e = sheet(
-        `<button class="x" data-do="${rosterOpen ? 'roster' : 'close'}" aria-label="Back">${ic('x')}</button><div class="fhead" style="--c:${tint(id)}">${hd(id, now, f ? 'full' : 'full dark')}<canvas data-id="${id}" data-f="${now}" data-row="mix" data-dark="${f ? 0 : 1}"></canvas><div><h2>${esc(f ? formName(w, now) : w.name)}</h2><p class="sub">${esc(on ? formDoes(w, on) + '.' : w.does)}</p></div></div>${f ? `<div class="train"><div><b>Training level ${tr}</b><small>Attack ${fmt(dmg)}, next ${fmt(dmg * B.train(1))}</small></div><button class="go" data-do="train" data-id="${id}" ${save.echo < p ? 'disabled' : ''}>Train ${ic('echo')}${fmt(p)}</button></div>${road(id)}${inCrew ? `<div class="two"><button class="go soft" data-do="place" data-id="${id}">${ic('move')}Move on stage</button>${save.crew.length > 1 ? `<button class="go soft" data-do="out" data-id="${id}">Take out</button>` : ''}</div>` : swap ? `<h3>Who sits out?</h3><div class="swap">${save.crew.map(o => `<button data-do="swap" data-id="${id}" data-out="${o}" style="--c:${tint(o)}"><canvas data-face="${o}"></canvas>${esc(WHO[o].name)}</button>`).join('')}</div>` : `<button class="go wide" data-do="in" data-id="${id}">Put in the crew</button>`}` : '<p class="sub">Unlock new fighters with the pick you get after a show.</p>'}<div class="tabs" role="tablist"><button role="tab" data-do="ftab" data-id="${id}" data-k="tree" aria-selected="${ftab === 'tree'}">Upgrade tree</button><button role="tab" data-do="ftab" data-id="${id}" data-k="looks" aria-selected="${ftab === 'looks'}">Evolutions</button></div>${ftab === 'tree' ? tree : looks}`,
+        `<button class="x" data-do="${rosterOpen ? 'roster' : 'close'}" aria-label="Back">${ic('x')}</button><div class="fhead" style="--c:${tint(id)}">${hd(id, now, f ? 'full' : 'full dark')}<canvas data-id="${id}" data-f="${now}" data-row="mix" data-dark="${f ? 0 : 1}"></canvas><div><h2>${esc(f ? formName(w, now) : w.name)}</h2><p class="jobs"><b>${esc(w.job)}</b>${ic('spark')}${B.price[id]}</p><p class="sub">${esc(on ? formDoes(w, on) + '.' : w.does)}</p></div></div>${f ? `<div class="train"><div><b>Training level ${tr}</b><small>${more(tr)} damage, next ${more(tr + 1)}</small></div><button class="go" data-do="train" data-id="${id}" ${save.echo < p ? 'disabled' : ''}>Train ${ic('echo')}${fmt(p)}</button></div>${road(id)}` : '<p class="sub">Unlock new fighters with the pick you get after a show.</p>'}<div class="tabs" role="tablist"><button role="tab" data-do="ftab" data-id="${id}" data-k="tree" aria-selected="${ftab === 'tree'}">Upgrade tree</button><button role="tab" data-do="ftab" data-id="${id}" data-k="looks" aria-selected="${ftab === 'looks'}">Evolutions</button></div>${ftab === 'tree' ? tree : looks}`,
         'fighter'
       );
-    demoC = {id, form: on ? 4 : f || 1, path: on, t: [0, 0, 0], raw: dmg};
+    demoC = {id, form: on ? 4 : f || 1, path: on, t: [0, 0, 0], raw: B.attacks[w.attack].dmg * B.form[f || 1] * B.train(tr)};
     demonPic('shade');
     demonPic('brolly');
     demonPic('brolly2');
@@ -2751,20 +3888,17 @@
   function roster() {
     rosterOpen = true;
     sheet(
-      `<button class="x" data-do="close" aria-label="Close">${ic('x')}</button><h2>Your crew</h2><p class="sub">Six fighters can play in a show. Tap one to train them, change their form or swap them.</p><div class="ros">${C.fighters
+      `<button class="x" data-do="close" aria-label="Close">${ic('x')}</button><h2>Your fighters</h2><p class="line">Tap one to train them, or to see their upgrades and forms.</p><div class="scrl ros">${C.fighters
         .map(w => {
           const f = save.forms[w.id];
-          return `<button class="card${f ? '' : ' none'}${save.crew.includes(w.id) ? ' in' : ''}" data-do="who" data-id="${w.id}" style="--c:${tint(w.id)}">${hd(w.id, f ? look(w.id) : 1, f ? 'bust' : 'bust dark')}${f ? (save.on[w.id] ? `<i class="pt">${ic(save.on[w.id])}</i>` : stars(f)) : `<i class="lk">${ic('lock')}</i>`}<b>${esc(nick(w))}</b><span>${save.crew.includes(w.id) ? 'In the crew' : f ? 'Resting' : 'Locked'}</span></button>`;
+          return `<button class="card${f ? '' : ' none'}" data-do="who" data-id="${w.id}" style="--c:${tint(w.id)}">${hd(w.id, f ? look(w.id) : 1, f ? 'bust' : 'bust dark')}${f ? (save.on[w.id] ? `<i class="pt">${ic(save.on[w.id])}</i>` : stars(f)) : `<i class="lk">${ic('lock')}</i>`}<b>${esc(nick(w))}</b><span>${f ? `${esc(w.job)}, level ${save.train[w.id] || 0}` : 'Locked'}</span></button>`;
         })
         .join('')}</div>`,
-      'result'
+      HOME.cls.fighters
     );
     for (const c of $('sheet').querySelectorAll('canvas[data-face]'))
       face(c, c.dataset.face, isNaN(c.dataset.k) ? c.dataset.k : +c.dataset.k, !!c.dataset.off);
   }
-  I.crew =
-    '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6.500 6.500-6.500s6.500 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.200c2.200 1 3.500 3 3.500 5.800"/>';
-  I.up = '<path d="M12 20V6M5.500 12.500L12 6l6.500 6.500"/>';
   I.plus = '<path d="M12 5v14M5 12h14"/>';
   I.demon = '<path d="M5 4c0 4 1 6 3 7M19 4c0 4-1 6-3 7M8 11c-2 6 1 9 4 9s6-3 4-9c-2-2-6-2-8 0zM10 14l1 1M14 14l-1 1"/>';
   I.robot = '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M9.5 16h5"/>';
@@ -2789,9 +3923,18 @@
       i = br.indexOf(k);
     return !save.pk.includes(k) && (!i || save.pk.includes(br[i - 1]));
   };
+  // Small boosts are sold four levels at a time, so that every purchase can be felt: [levels, price]
+  const boostBuy = k => {
+    const l = save.boost[k] || 0,
+      [each, max] = B.boosts[k],
+      n = Math.min(max - l, each < 0.01 ? 4 - (l % 4) : 1);
+    let p = 0;
+    for (let i = 0; i < n; i++) p += B.boostCost(k, l + i);
+    return [n, p];
+  };
   const news = () =>
     ALLPERKS.some(k => canPerk(k) && discs() >= perkCost(k)) ||
-    Object.keys(B.boosts).some(k => (save.boost[k] || 0) < B.boosts[k][1] && save.echo >= B.boostCost(k, save.boost[k] || 0));
+    Object.keys(B.boosts).some(k => (save.boost[k] || 0) < B.boosts[k][1] && save.echo >= boostBuy(k)[1]);
   function upgrades() {
     const pct = (k, l) => {
       const v = B.boosts[k][0] * l;
@@ -2802,17 +3945,17 @@
         tempo: 'Attack faster',
         reach: 'Reach farther',
         open: 'Start with more hype',
-        fans: 'Demons pay more hype',
+        fans: 'Demons pay more',
         sales: 'Earn more echoes',
-        encore: 'Moves refill faster',
-        last: 'Ice, fire and stuns last longer'
+        encore: 'Faster moves',
+        last: 'Longer effects'
       },
       row = k => {
         const l = save.boost[k] || 0,
           max = B.boosts[k][1],
-          p = B.boostCost(k, l),
+          [n, p] = boostBuy(k),
           full = l >= max;
-        return `<li>${pi('b-' + k)}<b>${SAY[k]}</b><p>${full ? `<em>+${pct(k, l)}%</em>` : `${l ? '+' + pct(k, l) + '%' : '0%'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><em>+${pct(k, l + 1)}%</em>`}</p><button class="go" data-do="boost" data-k="${k}" ${full || save.echo < p ? 'disabled' : ''} aria-label="${SAY[k]}, ${p} echoes">${full ? 'Max' : ic('echo') + fmt(p)}</button></li>`;
+        return `<li>${pi('b-' + k)}<b>${SAY[k]}</b><p>${full ? `<em>+${pct(k, l)}%</em>` : `${l ? '+' + pct(k, l) + '%' : '0%'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><em>+${pct(k, l + n)}%</em>`}</p><button class="go" data-do="boost" data-k="${k}" ${full || save.echo < p ? 'disabled' : ''} aria-label="${SAY[k]}, ${p} echoes">${full ? 'Max' : ic('echo') + fmt(p)}</button></li>`;
       };
     const node = (k, i) => {
       const own = save.pk.includes(k),
@@ -2831,35 +3974,35 @@
         full = save.wear.length >= B.perkSlots;
       side = `<div class="about"><b>${esc(C.perks[perk][0])}</b><small>${esc(C.perks[perk][1])}</small>${own ? `<button class="go${on ? ' soft' : ''}" data-do="wear" data-k="${perk}" ${!on && full ? 'disabled' : ''}>${on ? 'Take off' : full ? 'All 4 slots are full' : 'Use it'}</button>` : can ? `<button class="go" data-do="getperk" data-k="${perk}" ${discs() < c ? 'disabled' : ''}>${discs() < c ? `Needs ${c} gold record${c > 1 ? 's' : ''}` : `Get it for ${c}`}</button>` : `<small class="why">Get ${esc(C.perks[br[br.indexOf(perk) - 1]][0])} first.</small>`}</div>`;
     }
-    const at = $('sheet').querySelector('.card-in')?.scrollTop || 0,
+    const at = $('sheet').querySelector('.ups .scrl')?.scrollTop || 0,
       e = sheet(
-        `<button class="x" data-do="close" aria-label="Close">${ic('x')}</button><h2>Upgrades</h2><div class="tabs" role="tablist"><button role="tab" data-do="tab" data-k="boosts" aria-selected="${tab === 'boosts'}">Boosts <span>${ic('echo')}${fmt(save.echo)}</span></button><button role="tab" data-do="tab" data-k="perks" aria-selected="${tab === 'perks'}">Perks <span class="disc">${ic('disc')}${discs()}</span></button></div>${
+        `<button class="x" data-do="close" aria-label="Close">${ic('x')}</button><h2>Upgrades</h2><div class="tabs" role="tablist"><button role="tab" data-do="tab" data-k="boosts" aria-selected="${tab === 'boosts'}">Boosts <span>${ic('echo')}${fmt(save.echo)}</span></button><button role="tab" data-do="tab" data-k="perks" aria-selected="${tab === 'perks'}">Perks <span class="disc">${ic('disc')}${discs()}</span></button></div><div class="scrl">${
           tab === 'boosts'
             ? `<ul class="boosts">${Object.keys(B.boosts).map(row).join('')}</ul>`
-            : `<p class="sub">Use up to four in a show: ${save.wear.length}/4. Earn gold records with every 3 waves of a new best, and 2 for each new win over ${esc(C.boss.short)}.</p><div class="tree">${Object.entries(
+            : `<p class="sub">Use up to four in a show: ${save.wear.length}/4. Earn gold records with new best waves and new wins over ${esc(C.boss.short)}. Harder maps count for more.</p><div class="tree">${Object.entries(
                 B.perks
               )
                 .map(([b, L]) => `<div><h3>${esc(C.branches[b])}</h3>${L.map(node).join('')}</div>`)
                 .join('')}</div>${side}`
-        }`,
-        'ups'
+        }</div>`,
+        HOME.cls.ups
       );
     e.querySelector('.card-in').style.animation = at || keepOpen ? 'none' : '';
-    e.querySelector('.card-in').scrollTop = at;
+    e.querySelector('.scrl').scrollTop = at;
     keepOpen = true;
   }
   let keepOpen = false;
   function book() {
     const L = [...Object.keys(C.demons), C.boss.id];
     sheet(
-      `<button class="x" data-do="settings" aria-label="Back">${ic('x')}</button><h2>Demon book</h2><p class="sub">${L.filter(k => save.met[k]).length} of ${L.length} met. New ones join in as the waves go up.</p><ul class="book">${L.map(
+      `<button class="x" data-do="settings" aria-label="Back">${ic('x')}</button><h2>Demon book</h2><p class="line">${L.filter(k => save.met[k]).length} of ${L.length} met. New ones join in as the waves go up.</p><ul class="scrl book">${L.map(
         k => {
           const m = save.met[k],
             boss = k === C.boss.id;
           return `<li class="${m ? '' : 'no'}"><canvas data-demon="${k}" data-dark="${m ? 0 : 1}"></canvas><div><b>${m ? esc(boss ? C.boss.name : C.demons[k]) : 'Not met yet'}</b><small>${m ? esc(boss ? C.boss.does : C.demonDoes[k]) : ''}</small></div></li>`;
         }
       ).join('')}</ul>`,
-      'result'
+      HOME.cls.book
     );
     for (const c of $('sheet').querySelectorAll('[data-demon]')) {
       demonPic(c.dataset.demon);
@@ -2875,48 +4018,20 @@
       meetT -= dt;
       return;
     }
-    if (meetT > 0 || !meets.length || bossIn > 0 || !S || performance.now() < ban) return;
-    const k = meets.shift();
-    if (k === C.boss.id) return;
-    // the whole text if it fits in the strip, or else its first sentence
-    const does = C.demonDoes[k],
-      long = document.body.classList.contains('slim') ? C.demons[k].length + does.length > 48 : does.length > 62;
-    e.innerHTML = `<canvas></canvas><p><b>${esc(C.demons[k])}</b> ${esc(long ? does.split('. ')[0].replace(/\.$/, '') + '.' : does)}</p>`;
+    if (meetT > 0 || !meets.length || bossIn > 0 || !S || S.boss || performance.now() < ban) return;
+    const [k, txt] = meets.shift(),
+      name = k === C.boss.id ? C.boss.short : C.demons[k];
+    e.innerHTML = `<canvas></canvas><p><b>Next: ${esc(name)}.</b> ${esc(txt)}</p>`;
     live.add({cv: e.querySelector('canvas'), demon: k, row: 0});
     e.className = 'on';
-    meetT = 4.2;
+    meetT = 6;
     play('foe', 0.5);
     tip('');
     $('say').className = '';
   }
-  let due = 0,
-    got = null;
-  function results() {
-    const w = S.cleared,
-      from = S.first - 1,
-      isBest = w > save.best,
-      e = Math.round(B.echoes(w) * sales()),
-      was = B.records(save.best, save.boss),
-      need = Math.max(3, Math.ceil(save.best / 2)),
-      ok = w - from >= 3 && w >= need,
-      bossN = Math.floor(S.beat / 10),
-      firstWin = bossN > save.boss;
-    save.runs++;
-    const packs = window.LINK ? LINK.prize(bossN, save.boss, from) : 0;
-    if (packs) LINK.packs(packs);
-    const scout = wears('scout') && save.runs % 3 === 0 && ok;
-    due = (ok ? 1 : 0) + (firstWin ? 1 + bossN - save.boss : 0) + (scout ? 1 : 0);
-    rolls = wears('reroll') ? 1 : 0;
-    const gems = B.gems(bossN, from, save.boss);
-    save.gem += gems;
-    save.echo += e;
-    save.boss = Math.max(save.boss, bossN);
-    save.best = Math.max(save.best, w);
-    keep();
-    got = {w, e, gems, packs, isBest, need, firstWin, from, scout, discs: B.records(save.best, save.boss) - was};
-    mode = 'pick';
-    showResults();
-  }
+  let table = '', // the picks that are on the screen
+    picking = false, // the picks are being taken, one after another
+    chosen = -1;
   function options() {
     const N = wears('draw') ? 4 : 3,
       T = [],
@@ -2934,8 +4049,8 @@
       const l = save.moves[m.id] || 0;
       if (l < 2 || (l < 3 && save.boss)) M.push({t: 'move', id: m.id, l: l + 1});
     }
-    // people in the crew come first, and a first final form before a second one
-    const near = q => save.crew.includes(q.id) && !save.on[q.id],
+    // the first three evolutions of somebody who has no final form yet come first
+    const near = q => !save.on[q.id],
       best = E.filter(near),
       out = [];
     const pickE = () => {
@@ -2948,7 +4063,7 @@
       return q;
     };
     if (!Object.keys(save.moves).length && M.length) out.push(rnd(M));
-    const few = Object.keys(save.forms).length < Sim.CREW;
+    const few = Object.keys(save.forms).length < 6;
     for (const k of few ? 'TEMTEMTE' : 'EETMEETE') {
       if (out.length > N - 1) break;
       const a = {T, E, M}[k];
@@ -2958,12 +4073,38 @@
     while (out.length < N) out.push({t: 'echo', n: 200 + save.best * 40 + out.length * 60});
     return out;
   }
-  let opts = null,
-    rolls = 0;
+  // picks from an older page may not fit any more, for example after a save came from another phone
+  const fits = o =>
+    o &&
+    (o.t === 'echo'
+      ? o.n > 0
+      : o.t === 'new'
+        ? WHO[o.id] && !save.forms[o.id]
+        : o.t === 'evolve'
+          ? save.forms[o.id] === o.f - 1
+          : o.t === 'move' && MOVE[o.id] && (save.moves[o.id] || 0) === o.l - 1);
+  // the rewards that wait: one pick after the other
   function showResults() {
-    const r = got;
-    if (due > 0 && !opts) {
-      opts = options();
+    let extra = 0;
+    chosen = -1;
+    if (save.opts && !(save.opts.length && save.opts.every(fits))) save.opts = null;
+    if (save.due > 0 && !save.opts) {
+      save.opts = options();
+      // everybody and every move is already there: all that is left to pick is echoes, so they come at once
+      if (save.opts.every(o => o.t === 'echo')) {
+        extra = save.due * save.opts[save.opts.length - 1].n;
+        save.echo += extra;
+        save.picks += save.due;
+        save.due = 0;
+        save.opts = null;
+        hud();
+      }
+      keep();
+    }
+    table = JSON.stringify(save.opts);
+    const due = save.due,
+      opts = save.opts;
+    if (due > 0) {
       if (C.feel.hd && window.LIVE) for (const o of opts) if (o.t === 'evolve' || o.t === 'path') LIVE.soon(`${o.id}-${o.f}`);
     }
     const card = (o, i) => {
@@ -2978,26 +4119,26 @@
       return `<button class="pick" data-do="pick" data-i="${i}" style="--c:${tint(o.id, f)}"><span class="tag">${o.t === 'new' ? 'New fighter' : o.t === 'path' ? PA[f].name + ' form' : f === 3 ? 'Rift evolution' : 'Evolution'}</span>${hd(o.id, f)}<b>${esc(formName(w, f))}</b><small>${esc(o.t === 'new' ? w.does : formDoes(w, f))}</small></button>`;
     };
     sheet(
-      `${r.isBest ? '<i class="st tro" aria-hidden="true"></i>' : ''}<h2>${r.isBest ? 'New best: wave ' + r.w : 'You cleared wave ' + r.w}</h2><p class="earn">${ic('echo')}<b>${fmt(r.e)}</b> echoes${r.firstWin ? ', plus bonus picks' : r.scout ? ', plus an extra pick' : ' earned'}</p>${r.packs ? `<p class="packs"><img src="${file('../art/pack/1.webp')}" alt="">${r.packs > 1 ? r.packs + ' card packs' : 'A card pack'} for Rift Summoners</p>` : ''}${r.gems ? `<p class="earn gem">${ic('gem')}<b>${r.gems}</b> soul crystal${r.gems > 1 ? 's' : ''} for final forms</p>` : ''}${r.discs ? `<p class="earn disc">${ic('disc')}<b>${r.discs}</b> gold record${r.discs > 1 ? 's' : ''} for perks</p>` : ''}${due > 0 ? `<h3>${due > 1 ? 'Pick one, then pick again' : 'Pick one to keep'}</h3><div class="picks${opts.length > 3 ? ' four' : ''}">${opts.map(card).join('')}</div>${rolls ? '<button class="quiet" data-do="reroll">Swap for new ones</button>' : ''}` : r.picked ? '' : `<p class="sub">Clear at least ${Math.max(r.need, r.from + 3)} waves to earn a pick. Spend your echoes on upgrades and try again.</p>`}${due > 0 ? '' : `<button class="go wide" data-do="home">Back to the crew</button>`}`,
-      'result'
+      due > 0
+        ? `<div class="hd2"><h2>Your rewards</h2><p class="line"><b>Pick one.</b>${due > 1 ? ` ${due - 1} more after this.` : ''}</p></div><div class="pk"><div class="picks${opts.length > 3 ? ' four' : ''}">${opts.map(card).join('')}</div></div><div class="takes"><button class="yes" data-do="take" disabled>Tap one</button>${save.rolls ? '<button class="alt" data-do="reroll">Swap</button>' : ''}<button class="alt" data-do="later">Later</button></div>`
+        : `<i class="gft"></i><h2>Your rewards</h2><p class="line mid">${extra ? `<b>+${fmt(extra)} echoes</b>, because you have everybody.` : 'Nothing waits for you right now.'}</p><button class="yes" data-do="home">Done</button>`,
+      due > 0 ? HOME.cls.picks : HOME.cls.done
     );
   }
   function choose(i) {
-    const o = opts[i];
-    opts = null;
-    due--;
-    got.picked = true;
+    const o = save.opts?.[i];
+    if (!o) return;
+    save.opts = null;
+    save.due--;
     save.picks++;
     if (o.t === 'new') {
       save.forms[o.id] = 1;
-      if (save.crew.length < Sim.CREW) save.crew.push(o.id);
     } else if (o.t === 'path') {
       save.paths[o.id] = [...(save.paths[o.id] || []), o.f];
       save.on[o.id] = o.f;
     } else if (o.t === 'evolve') save.forms[o.id] = o.f;
     else if (o.t === 'move') save.moves[o.id] = o.l;
     else save.echo += o.n;
-    crewList();
     keep();
     closeSheet();
     if (o.t === 'new' || o.t === 'evolve' || o.t === 'path') reveal(o);
@@ -3007,7 +4148,7 @@
   function next() {
     $('show').hidden = true;
     endScene();
-    if (due > 0) {
+    if (picking && save.due > 0) {
       showResults();
       play('gift', 0.8);
     } else goHome();
@@ -3048,7 +4189,7 @@
     $('show').hidden = false;
     $('show').className = '';
     $('showtx').innerHTML =
-      `<small>${o.t === 'new' ? 'New fighter' : isPath(f) ? PA[f].name + ' form' : f === 3 ? 'Rift evolution' : 'Evolution'}</small><b>${esc(formName(w, f))}</b><span>${esc(o.t === 'new' ? w.does : formDoes(w, f))}${isPath(f) ? '. Super: ' + esc(PA[f].super) : ''}</span><button class="go wide" data-do="next">${due > 0 ? 'Next pick' : 'Back to the crew'}</button>`;
+      `<small>${o.t === 'new' ? 'New fighter' : isPath(f) ? PA[f].name + ' form' : f === 3 ? 'Rift evolution' : 'Evolution'}</small><b>${esc(formName(w, f))}</b><span>${esc(o.t === 'new' ? w.does : formDoes(w, f))}${isPath(f) ? '. Super: ' + esc(PA[f].super) : ''}</span><button class="go wide" data-do="next">${picking && save.due > 0 ? 'Next pick' : 'Back to the maps'}</button>`;
     play('magic', 0.8);
   }
   function revealMove(o) {
@@ -3057,11 +4198,11 @@
     $('show').hidden = false;
     $('show').className = '';
     $('showtx').innerHTML =
-      `<small>${o.l > 1 ? 'Stronger move' : 'New move'}</small><b>${esc(m.name)}</b><span>${esc(m.does[o.l - 1])}. Tap its button during a show.</span><button class="go wide" data-do="next">${due > 0 ? 'Next pick' : 'Back to the crew'}</button>`;
+      `<small>${o.l > 1 ? 'Stronger move' : 'New move'}</small><b>${esc(m.name)}</b><span>${esc(m.does[o.l - 1])}. Tap its button during a show.</span><button class="go wide" data-do="next">${picking && save.due > 0 ? 'Next pick' : 'Back to the maps'}</button>`;
     play('magic', 0.8);
   }
   // The Kling cutscene fills the screen, lands on the new outfit, then the usual reveal takes over with a flash. Tap to skip.
-  function movieStep(q, g, w, h, dt, HIT) {
+  function movieStep(q, g, w, h, dt) {
     const m = q.cut,
       v = m.v;
     m.wait = (m.wait || 0) + dt;
@@ -3135,9 +4276,16 @@
       b = v.videoHeight * z;
     g.drawImage(v, (w - a) / 2, (h - b) * 0.5, a, b);
   };
-  sv.addEventListener('pointerdown', () => {
-    if (scene?.cut && !scene.cut.done) scene.cut.skip = true;
-  });
+  const HIT = 1.75; // the moment of the flash
+  // A tap anywhere jumps to the end of the scene. False if it is there already
+  function hurry() {
+    if (!scene || scene.hit) return false;
+    if (scene.cut?.begun && !scene.cut.done) scene.cut.skip = true;
+    else scene.cut = null;
+    scene.t = Math.max(scene.t, HIT - 0.05);
+    return true;
+  }
+  $('show').addEventListener('pointerdown', hurry);
   function drawScene(dt) {
     const q = scene,
       r = 0,
@@ -3154,14 +4302,13 @@
       cols = q.cols || (q.w ? q.w.colors : [q.m.color, '#ffffff', '#8a5cff']),
       X = w * 0.28,
       Y = h * 0.8,
-      Z = Math.min(h * 0.86, w * 0.95),
-      HIT = 1.75;
+      Z = Math.min(h * 0.86, w * 0.95);
     g.setTransform(d, 0, 0, d, 0, 0);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.fillStyle = '#0d0728';
     g.fillRect(0, 0, w, h);
-    if (q.cut && !q.cut.done && movieStep(q, g, w, h, dt, HIT)) return;
+    if (q.cut && !q.cut.done && movieStep(q, g, w, h, dt)) return;
     const after = t - HIT;
     if (after > 0) {
       if (q.art?.ok && !q.hd?.ok) {
@@ -3345,6 +4492,7 @@
 
   /* ---- echoes earned while away ---- */
   function away() {
+    sync();
     const h = clamp((Date.now() - (save.last || Date.now())) / 36e5, 0, B.idleCap),
       n = Math.floor(B.idle(save.best) * sales() * h);
     if (n < 1) return;
@@ -3352,12 +4500,9 @@
     save.echo += n;
     keep();
     hud();
-    if (h > 0.2 && mode === 'home' && $('sheet').hidden) {
-      play('gift', 0.8);
-      sheet(
-        `<h2>Your fans kept singing</h2><p class="earn">${ic('echo')}<b>${fmt(n)}</b> echoes while you were away</p><p class="sub">They earn ${fmt(B.idle(save.best) * sales())} an hour for up to ${B.idleCap} hours. A better best wave earns more.</p><button class="go wide" data-do="close">Collect</button>`
-      );
-    } else if (mode === 'home') drawCards();
+    if (mode !== 'home') return;
+    if (h > 0.2) HOME.plus(`+${fmt(n)} while you were away`);
+    drawHome();
   }
   setInterval(() => {
     if (!document.hidden) away();
@@ -3368,105 +4513,63 @@
     if (!document.hidden) {
       away();
       last = 0;
-    } else keep();
+    } else {
+      sync();
+      keep();
+    }
   });
 
   /* ---- taps ---- */
-  // Tapping a fighter opens their upgrades. Moving only happens after the Move button.
-  const fing = new Map();
-  let drag = null,
-    pinch = null;
+  // On the map: put down the fighter who was picked in the shop, wake a silenced one, tap the thing on the stage, or open somebody's upgrades
+  let down = null;
   cv.addEventListener('pointerdown', ev => {
-    const p = spot(ev);
-    slide = glide = null;
-    handAt = T;
-    fing.set(ev.pointerId, p);
+    if (!S || S.over || down || wonT > 0) return;
+    down = {n: ev.pointerId, p: spot(ev)};
     try {
       cv.setPointerCapture(ev.pointerId);
     } catch {}
-    if (fing.size === 2) {
-      const [a, b] = [...fing.values()];
-      pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: zm};
-      drag = null;
-    } else drag = {id: ev.pointerId, p, l: p, ox, oy, on: false, vx: 0, vy: 0, t: performance.now()};
+    if (hold) holdAt(down.p);
   });
   cv.addEventListener('pointermove', ev => {
-    if (!fing.has(ev.pointerId)) return;
-    const p = spot(ev);
-    fing.set(ev.pointerId, p);
-    if (pinch && fing.size === 2) {
-      const [a, b] = [...fing.values()];
-      zoom((pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1])) / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-      return;
-    }
-    if (!drag || ev.pointerId !== drag.id) return;
-    handAt = T;
-    const dx = p[0] - drag.p[0],
-      dy = p[1] - drag.p[1];
-    if (!drag.on && Math.hypot(dx, dy) < 9) return;
-    drag.on = true;
-    const n = performance.now(),
-      q = Math.max(1, n - drag.t);
-    drag.vx = 0.6 * drag.vx + (0.4 * (p[0] - drag.l[0])) / q;
-    drag.vy = 0.6 * drag.vy + (0.4 * (p[1] - drag.l[1])) / q;
-    drag.l = p;
-    drag.t = n;
-    look2(drag.ox + dx, drag.oy + dy);
+    if (hold && hold.by === 'tap' && (down ? down.n === ev.pointerId : ev.pointerType === 'mouse')) holdAt(spot(ev));
   });
-  cv.addEventListener('pointercancel', ev => {
-    fing.delete(ev.pointerId);
-    drag = pinch = null;
+  cv.addEventListener('pointerleave', ev => {
+    // a finger that lifts also leaves: the red figure of a wrong tap has to stay
+    if (ev.pointerType === 'mouse' && hold?.by === 'tap' && !down) hold.seen = false;
   });
-  cv.addEventListener(
-    'wheel',
-    ev => {
-      ev.preventDefault();
-      zoom(zm * Math.exp(-ev.deltaY * 0.0012), ...spot(ev));
-      save.zm = zm;
-    },
-    {passive: false}
-  );
+  cv.addEventListener('pointercancel', () => {
+    down = null;
+    if (hold) hold.seen = false;
+  });
+  cv.addEventListener('contextmenu', ev => {
+    ev.preventDefault();
+    if (hold) letGo();
+  });
   cv.addEventListener('pointerup', ev => {
-    fing.delete(ev.pointerId);
-    const d = drag;
-    if (pinch) {
-      if (!fing.size) {
-        pinch = null;
-        save.zm = zm;
-        keep();
-      }
-      drag = null;
-      return;
-    }
-    drag = null;
-    if (!d) return;
-    if (d.on) {
-      if (performance.now() - d.t < 70 && !FX.calm) {
-        let vx = d.vx * 16,
-          vy = d.vy * 16;
-        const me = (slide = {});
-        const go = () => {
-          if (slide !== me || Math.hypot(vx, vy) < 0.3) return;
-          look2(ox + vx, oy + vy);
-          vx *= 0.92;
-          vy *= 0.92;
-          requestAnimationFrame(go);
-        };
-        go();
-      }
-      return;
-    }
+    const d = down;
+    if (!d || d.n !== ev.pointerId) return;
+    down = null;
+    if (!S || S.over) return;
     const p = spot(ev);
-    if (far && Math.hypot(p[0] - far[0], p[1] - far[1]) < 28) {
-      lookTo(far[2].x, far[2].y);
-      return;
+    if (hold) {
+      const [c, z] = whoAt((p[0] - ox) / k, (p[1] - oy) / k);
+      if (hold.by === 'tap' && c && z < 20) {
+        letGo();
+        tip('');
+        sel = c;
+        play('tap', 0.7);
+        return drawPanel();
+      }
+      holdAt(p);
+      return drop();
     }
-    const x = (p[0] - ox) / k,
-      y = (p[1] - oy) / k,
-      crew = S ? S.crew : home;
+    if (Math.hypot(p[0] - d.p[0], p[1] - d.p[1]) < 16) tapMap((p[0] - ox) / k, (p[1] - oy) / k);
+  });
+  // the fighter at this place, and how far from the middle of the body it is
+  function whoAt(x, y) {
     let c = null,
       b = 30;
-    for (const q of crew) {
+    for (const q of S.crew) {
       const s = sc(q.y),
         d = Math.hypot((x - q.x) * 1.25, (y - (q.y - 26 * s)) * 0.72);
       if (d < b) {
@@ -3474,194 +4577,75 @@
         c = q;
       }
     }
-    if (moving) {
-      let to = c && c !== moving ? c.spot : -1;
-      if (to < 0) {
-        let m = 30;
-        Sim.SPOTS.forEach(([a, z], i) => {
-          const d = Math.hypot(x - a, y - z);
-          if (d < m) {
-            m = d;
-            to = i;
-          }
-        });
-      }
-      if (to < 0) return;
-      const who = moving;
-      moving = null;
-      if (to !== who.spot) goTo(who, to);
-      if (S) sel = S.crew.find(q => q.id === who.id);
-      tip('');
-      drawPanel();
-      return;
-    }
-    if (S && c && S.wake(c)) {
-      tip('');
-      return;
-    }
-    const m = Sim.MAP.at;
-    if (S && Math.hypot(x - m[0], y - (m[1] - 16)) < 30 && !(c && b < 16)) {
+    return [c, b];
+  }
+  function tapMap(x, y) {
+    const [c, b] = whoAt(x, y);
+    if (c && S.wake(c)) return tip('');
+    const m = Sim.MAP.at,
+      P = C.props[Sim.MAP.prop];
+    if (Math.hypot(x - m[0], y - (m[1] - 16)) < 34 && !(c && b < 16)) {
       if (S.tapProp()) return;
-      if (!c) {
-        tip(`${C.props[Sim.MAP.prop][0]} in ${Math.ceil(S.prop)} seconds: ${C.props[Sim.MAP.prop][1].toLowerCase()}.`, 2.6);
-        return;
-      }
+      if (!c && !S.boss)
+        return tip(
+          S.phase === 'build' ? `${P[0]}: ${P[1]}. Ready during a wave.` : `${P[0]} in ${Math.ceil(S.prop)} seconds: ${P[1].toLowerCase()}.`,
+          2.6
+        );
     }
-    if (!c) {
-      sel = null;
-      drawPanel();
-      drawCards();
-      return;
-    }
-    if (!S) {
-      play('tap', 0.7);
-      fighterSheet(c.id);
-      return;
-    }
+    if (!c && !sel) return;
     sel = sel === c ? null : c;
     play('tap', 0.7);
-    tip('');
+    if (sel) tip('');
     drawPanel();
-    drawCards();
-  });
-  function goTo(c, to) {
-    const other = save.crew.find(id => save.spots[id] === to && id !== c.id),
-      was = save.spots[c.id];
-    if (S) S.moveTo(c, to);
-    save.spots[c.id] = to;
-    if (other) save.spots[other] = was;
-    keep();
-    if (!S) home = standing();
-    play('play', 0.6);
-    FX.ringWave(...Sim.SPOTS[to], 34, WHO[c.id].colors[0], 5, 0.45, 0.46);
   }
-  // hold a card to keep leveling that fighter
-  let held = false,
-    holdT = 0;
-  const letGo = () => {
-    clearInterval(holdT);
-    clearTimeout(holdT);
-    holdT = 0;
-  };
-  $('app').addEventListener('pointerdown', e => {
-    letGo();
-    held = false;
-    const id = e.target.closest('button')?.dataset.lvl,
-      c = S && S.crew.find(c => c.id === id);
-    if (!c) return;
-    const s = S;
-    holdT = setTimeout(() => {
-      held = true;
-      holdT = setInterval(() => {
-        if (S !== s || paused || S.over || !S.level(c)) letGo();
-        else play('draw', 0.45);
-      }, 110);
-    }, 380);
-  });
-  for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, letGo);
-  $('dock').addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('click', e => {
+    sync();
     const b = e.target.closest('button');
+    if (tooSoon(e)) return;
+    // the rewards have changed in another window: show the new ones first
+    if (mode === 'pick' && /^(pick|take|reroll)$/.test(b?.dataset.do) && table !== JSON.stringify(save.opts)) return showResults();
     if (!b) {
       if (e.target.id === 'sheet' && mode === 'home') closeSheet();
       return;
     }
+    if (b.dataset.buy) return;
     const d = b.dataset.do,
       id = b.dataset.id;
-    if (b.dataset.lvl) {
-      if (held) {
-        held = false;
-        return;
-      }
-      const c = S && S.crew.find(c => c.id === b.dataset.lvl);
-      if (c) {
-        S.level(c) ? play('draw', 0.7) : (play('no', 0.5), nudge(b));
-        drawPanel();
-      }
-      return;
-    }
     if (b.dataset.big) {
-      const c = S && S.crew.find(c => c.id === b.dataset.big);
-      if (!c) return;
-      if (!S.canBig(c)) {
-        sel = c;
-        drawPanel();
-        drawCards();
-        tip(`Buy ${TREE(c.id).ups[0][1][0]} in the left branch to get this move.`, 3);
-      } else if (!S.use(c)) play('no', 0.4);
-      return;
-    }
-    if (b.dataset.open) {
-      const id = b.dataset.open;
-      play('tap', 0.7);
-      if (S) {
-        const c = S.crew.find(c => c.id === id);
-        moving = null;
-        sel = sel === c ? null : c;
-        tip('');
-        drawPanel();
-        drawCards();
-      } else fighterSheet(id);
+      const c = S && mover(b.dataset.big);
+      if (c && !S.use(c)) notNow();
       return;
     }
     if (b.dataset.up) {
-      if (!S || !sel) return;
-      const u = b.dataset.up;
-      if (u === 'aim') {
-        const ks = Object.keys(AIM);
-        sel.aim = save.aim[sel.id] = ks[(ks.indexOf(sel.aim) + 1) % 4];
-        keep();
-        play('tap', 0.7);
-      } else if (!S.buy(sel, +u)) {
-        play('no', 0.5);
-        nudge(b);
-        const y = S.why(sel, +u);
-        if (y === 'train') tip(`Train ${nick(WHO[sel.id])} to level ${B.treeOpen[sel.t[+u]]} between shows to open this.`, 3.4);
-        else if (!y) tip('Not enough hype yet.', 1.6);
-      }
-      drawPanel();
+      if (!S || !sel || S.over) return;
+      if (readIt) readIt = false;
+      else upgrade(b.dataset.up, b);
       return;
     }
-    if (b.id === 'start') {
-      closeSheet();
-      begin();
-    } else if (b.id === 'roster' || b.dataset.empty) {
-      if (!S) {
-        play('tap', 0.7);
-        roster();
-      }
+    if (b.dataset.map) return tapPoster(b, +b.dataset.map);
+    if (b.id === 'roster') {
+      play('tap', 0.7);
+      roster();
     } else if (b.id === 'encore') {
       if (S && !S.crowdAttack()) play('no', 0.4);
     } else if (b.id === 'grp') {
-      if (!S) return;
-      if (!S.together()) {
-        play('no', 0.4);
-        if (!S.group) tip(C.feel.need, 3.4);
-      }
+      if (S && !S.together()) notNow();
       drawActs(true);
     } else if (b.dataset.m) {
-      if (S) {
-        if (!S.cast(b.dataset.m)) play('no', 0.4);
-      }
-    } else if (b.dataset.w) {
-      save.from = +b.dataset.w;
-      keep();
+      if (S && !S.cast(b.dataset.m)) notNow();
+    } else if (b.id === 'go') {
+      if (S && !S.over) pressGo();
+    } else if (b.id === 'skip') {
+      if (S && S.go()) play('open', 0.5);
+      drawGo();
+    } else if (b.id === 'gear') {
       play('tap', 0.7);
-      setStage(stageOf(save.from + 1));
-      drawDock();
-      hud();
-    } else if (b.id === 'speed') {
-      save.speed = (save.speed % 3) + 1;
-      keep();
-      chips();
-      play('tap', 0.7);
-    } else if (b.id === 'gear') settings();
-    else if (d === 'close') {
+      S ? pause() : settings();
+    } else if (d === 'close') {
       closeSheet();
       paused = false;
       play('tap', 0.5);
-      drawCards();
-      if (!S) drawDock();
+      if (!S) drawHome();
     } else if (d === 'train') {
       const p = B.trainCost(save.train[id] || 0);
       if (save.echo >= p) {
@@ -3670,26 +4654,19 @@
         keep();
         hud();
         play('draw', 0.8);
-        home = standing();
         fighterSheet(id);
-        drawCards();
-        const c = home.find(c => c.id === id);
-        if (c) FX.ringWave(c.x, c.y, 34, tint(id), 5, 0.5, 0.46);
       }
     } else if (d === 'who') {
       play('tap', 0.6);
       fighterSheet(id);
     } else if (d === 'roster') {
       play('tap', 0.5);
-      drawDock();
       roster();
     } else if (d === 'use') {
       save.on[id] = b.dataset.k;
       keep();
       play('magic', 0.7);
-      home = standing();
       fighterSheet(id);
-      drawDock();
     } else if (d === 'awaken') {
       const k = b.dataset.k,
         own = save.paths[id] || [],
@@ -3700,40 +4677,45 @@
       save.on[id] = k;
       keep();
       closeSheet();
-      due = 0;
+      picking = false;
       reveal({t: 'path', id, f: k});
-    } else if (d === 'in') {
-      if (save.crew.length >= Sim.CREW) return fighterSheet(id, true);
-      save.crew.push(id);
-      changed(id);
-    } else if (d === 'out') {
-      save.crew = save.crew.filter(o => o !== id);
-      changed(id);
-    } else if (d === 'swap') {
-      const o = b.dataset.out;
-      save.spots[id] = save.spots[o];
-      save.crew = save.crew.map(q => (q === o ? id : q));
-      changed(id);
     } else if (d === 'cards') {
       play('tap', 0.5);
-      LINK.back(!!S);
+      LINK.back();
     } else if (d === 'unpick') {
       sel = null;
       play('tap', 0.5);
       drawPanel();
-      drawCards();
-    } else if (d === 'move') {
-      moving = sel;
+    } else if (d === 'use-move') {
+      if (S && sel && !S.use(sel)) notNow();
+    } else if (d === 'maps' || d === 'giveup-now') {
+      // the end of a show: to the maps
       play('tap', 0.7);
-      drawPanel();
-    } else if (d === 'nomove') {
-      moving = null;
+      curtain(quit);
+    } else if (d === 'leave') {
+      play('tap', 0.7);
+      curtain(leave);
+    } else if (d === 'map') {
       play('tap', 0.5);
-      drawPanel();
-    } else if (d === 'place') {
+      saved(about.map) ? showWait(about.map) : closeSheet();
+    } else if (d === 'continue' || d === 'again') {
+      const map = S ? S.map : about.map;
+      if (!stale()) curtain(() => resume(map));
+    } else if (d === 'tier') {
+      const map = about.map,
+        n = +b.dataset.t;
+      if (!stale()) curtain(() => startOver(map, n));
+    } else if (d === 'over' || d === 'giveup') {
+      play('tap', 0.7);
+      if (S) ask(d === 'giveup');
+      else if (!stale()) showTiers(about.map, true);
+    } else if (d === 'over-now') {
+      const {map, tier} = S || {map: about.map, tier: 1};
+      curtain(() => startOver(map, tier));
+    } else if (d === 'onward') {
       closeSheet();
-      moving = home.find(c => c.id === id);
-      drawPanel();
+      paused = false;
+      onward();
     } else if (d === 'node') {
       pickNode = b.dataset.k;
       play('tap', 0.5);
@@ -3745,14 +4727,21 @@
     } else if (d === 'book') {
       play('tap', 0.6);
       book();
-    } else if (d === 'settings') settings();
-    else if (d === 'howto') {
+    } else if (d === 'settings' || d === 'pause') {
       play('tap', 0.5);
-      howto();
-    } else if (d === 'follow') {
-      save.follow = save.follow === false;
+      S ? pause() : settings();
+    } else if (d === 'sound') {
+      play('tap', 0.5);
+      settings();
+    } else if (d === 'howto') {
+      play('tap', 0.5);
+      howto(b.dataset.p);
+    } else if (d === 'flip') {
+      const q = b.dataset.k;
+      save[q] = q === 'auto' ? save.auto === false : !save[q];
+      if (S) flow();
       keep();
-      b.setAttribute('aria-checked', save.follow);
+      b.setAttribute('aria-checked', save[q]);
       play('tap', 0.5);
     } else if (d === 'mute') {
       const k = b.dataset.k,
@@ -3770,10 +4759,10 @@
     } else if (d === 'boost') {
       const k = b.dataset.k,
         l = save.boost[k] || 0,
-        p = B.boostCost(k, l);
+        [n, p] = boostBuy(k);
       if (save.echo >= p && l < B.boosts[k][1]) {
         save.echo -= p;
-        save.boost[k] = l + 1;
+        save.boost[k] = l + n;
         keep();
         hud();
         play('draw', 0.8);
@@ -3804,16 +4793,31 @@
       play('play', 0.7);
       upgrades();
     } else if (d === 'reroll') {
-      if (rolls) {
-        rolls = 0;
-        opts = null;
+      if (save.rolls) {
+        save.rolls = 0;
+        save.opts = null;
         play('turn', 0.7);
         showResults();
       }
     } else if (d === 'pick') {
+      // the first tap chooses, the button keeps it
       play('tap', 0.8);
-      choose(+b.dataset.i);
-    } else if (d === 'home') {
+      chosen = +b.dataset.i;
+      for (const e of $('sheet').querySelectorAll('[data-do=pick]')) e.setAttribute('aria-pressed', e === b);
+      const o = save.opts[chosen],
+        t = $('sheet').querySelector('[data-do=take]');
+      t.disabled = false;
+      t.textContent = o.t === 'evolve' ? 'Evolve' : 'Keep this one';
+    } else if (d === 'take') {
+      play('play', 0.8);
+      choose(chosen);
+    } else if (d === 'dues') {
+      save.met._gift = 1;
+      play('gift', 0.7);
+      mode = 'pick';
+      picking = true;
+      showResults();
+    } else if (d === 'home' || d === 'later') {
       closeSheet();
       goHome();
     } else if (d === 'next') {
@@ -3823,65 +4827,89 @@
       keep();
       if (d === 'music') song(want);
       settings();
-    } else if (d === 'quit' && b.dataset.sure === '0') {
-      b.dataset.sure = '1';
-      b.classList.add('sure');
-      b.innerHTML = 'Tap again to give up<small>You keep your echoes</small>';
-      play('no', 0.5);
-    } else if (d === 'quit') {
-      closeSheet();
-      paused = false;
-      S.over = true;
-      handle({k: 'over'});
     } else if (d === 'wipe') {
-      if (b.dataset.sure) {
-        save = FRESH();
-        keep();
-        closeSheet();
-        goHome();
-      } else {
-        b.dataset.sure = 1;
-        b.textContent = 'Tap again to erase everything';
-      }
+      play('tap', 0.7);
+      win('ask', {
+        title: 'Erase everything?',
+        text: 'Fighters, evolutions, training, echoes, light sticks and waiting shows are gone for good. Nobody can bring them back.',
+        yes: 'Erase',
+        no: 'Keep it',
+        red: true,
+        doit: 'wipe-now',
+        back: 'howto',
+        page: 3
+      });
+    } else if (d === 'wipe-now') {
+      save = FRESH();
+      for (let i = 0; i < 6; i++) forget(i);
+      keep();
+      closeSheet();
+      goHome();
     }
   });
   addEventListener('keydown', e => {
+    const busy = !$('sheet').hidden || !$('show').hidden || paused;
     if (e.key === 'Escape') {
-      if (moving) {
-        moving = null;
-        drawPanel();
-      } else if (sel && $('sheet').hidden) {
+      if (hold) letGo();
+      else if (sel && $('sheet').hidden) {
         sel = null;
         drawPanel();
-      } else if (!$('sheet').hidden && mode !== 'pick') {
-        closeSheet();
-        paused = false;
-      } else if (S) settings();
-    } else if (S && e.key === 'e') {
+      } else if ($('sheet').querySelector('.g-won, .g-lost')) return;
+      else if (!$('sheet').hidden && mode !== 'pick') stepOut();
+      else if (S && !S.over && !(wonT > 0)) pause();
+    } else if (!S || S.over || busy || wonT > 0) return;
+    else if (e.key === ' ' && e.target.tagName !== 'BUTTON') {
+      e.preventDefault();
+      pressGo();
+    } else if (e.key === 'e') {
       S.crowdAttack();
-    } else if (S && e.key === 'g') {
+    } else if (e.key === 'g') {
       S.together();
       drawActs(true);
-    } else if (S && '123'.includes(e.key)) {
+    } else if ('123'.includes(e.key)) {
       const m = C.moves[+e.key - 1];
       if (m) S.cast(m.id);
-    } else if (S && '456789'.includes(e.key)) {
-      const c = S.crew[+e.key - 4];
-      if (c) S.use(c);
-    }
+    } else if ('456789'.includes(e.key)) $('moves').querySelectorAll('[data-big]')[+e.key - 4]?.click();
   });
   document.addEventListener('input', e => {
     const k = e.target.dataset?.vol;
     if (!k) return;
     setVol(k, +e.target.value);
   });
+  // On an upright phone the page is turned, and there the browser's own slider does not follow a finger
+  document.addEventListener('pointerdown', e => {
+    const i = e.target.dataset?.vol && e.target;
+    if (!i || !TV.rot) return;
+    e.preventDefault();
+    const r = i.getBoundingClientRect(),
+      n = e.pointerId,
+      go = q => {
+        if (q.pointerId !== n) return;
+        const v = Math.round(clamp((q.clientY - r.top - 14) / (r.height - 28)) * 100);
+        if (v !== lv(i.dataset.vol)) setVol(i.dataset.vol, v);
+      },
+      end = q => {
+        if (q.pointerId !== n) return;
+        removeEventListener('pointermove', go);
+        removeEventListener('pointerup', end);
+        removeEventListener('pointercancel', end);
+      };
+    try {
+      i.setPointerCapture(n);
+    } catch {}
+    addEventListener('pointermove', go);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    go(e);
+  });
   const setVol = (k, v) => {
+    sync();
     const was = save.music;
     save.vol = {...VOL, ...save.vol, [k]: v};
     volume();
     if (k === 'm' && was !== save.music) song(want);
     if (k === 's') play('tap');
-    if (k === 'a') SND.play('a_' + kindOf(save.crew[0]), {gap: 0.25});
+    if (k === 'a') SND.play('a_' + kindOf(TRIO[0]), {gap: 0.25});
     const row = document.querySelector(`[data-row="${k}"]`);
     if (row) {
       row.classList.toggle('off', !v);
@@ -3896,24 +4924,10 @@
     void b.offsetWidth;
     b.classList.add('nope');
   };
-  function changed(id) {
-    home = standing();
-    keep();
-    play('play', 0.7);
-    drawDock();
-    fighterSheet(id);
-  }
-  function chips() {
-    $('speed').innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      [0, 1, 2]
-        .slice(0, save.speed)
-        .map(i => `<path d="M${[8, 4, 1][save.speed - 1] + i * 7} 5v14l8-7z"/>`)
-        .join('') +
-      '</svg>';
-    $('speed').setAttribute('aria-label', 'Game speed ' + save.speed);
-    $('speed').dataset.s = save.speed;
-  }
+  const notNow = () => {
+    play('no', 0.4);
+    if (S.phase === 'build') tip('Start the wave first.', 2);
+  };
   const slide_ = (k, name, icon) => {
     const v = lv(k);
     return `<label class="vrow${v ? '' : ' off'}" data-row="${k}" style="--v:${v}%"><button data-do="mute" data-k="${k}" aria-label="${name} on or off">${icon}</button><span>${name}</span><output>${v || 'Off'}</output><input type="range" min="0" max="100" value="${v}" data-vol="${k}" aria-label="${name}"></label>`;
@@ -3923,21 +4937,30 @@
   I.loud = '<path d="M4 9v6h4l6 4.500v-15L8 9zM17.500 9a4.500 4.500 0 0 1 0 6"/>';
   I.cog =
     '<path d="M12 8.700a3.300 3.300 0 1 0 .01 0M10.300 2.500h3.400l.5 2.700 1.900.8 2.300-1.600 2.400 2.400L19.200 9l.8 1.900 2.700.5v3.300l-2.700.5-.8 1.900 1.600 2.300-2.400 2.400-2.300-1.600-1.900.8-.5 2.700h-3.400l-.5-2.700-1.900-.8-2.300 1.600-2.400-2.400L4.800 17 4 15.200l-2.700-.5v-3.300l2.700-.5.8-1.900-1.600-2.300 2.400-2.400L7.900 6l1.900-.8z"/>';
-  I.play = '<path d="M7 4.500v15l12.500-7.500z"/>';
+  const flip = (k, words) =>
+    `<button class="tog" data-do="flip" data-k="${k}" role="switch" aria-checked="${k === 'auto' ? save.auto !== false : !!save[k]}"><span>${words}</span><i></i></button>`;
+  // the knobs and switches: Sound in a show, Settings on the maps
   function settings() {
-    paused = !!S;
-    sheet(
-      `<button class="x" data-do="close" aria-label="Close">${ic('x')}</button><h2>${S ? 'Paused' : 'Settings'}</h2><div class="vols">${slide_('m', 'Music', ic('song'))}${slide_('a', 'Attacks', ic('hit'))}${slide_('s', 'Other sounds', ic('loud'))}<button class="tog" data-do="follow" role="switch" aria-checked="${save.follow !== false}"><span>Camera follows the fight</span><i></i></button></div><div class="acts2">${S ? `<button class="big go" data-do="close">${ic('play')}Keep playing</button><button data-do="quit" data-sure="0" class="bad">Give up<small>End the show, keep your echoes</small></button><button data-do="cards">Leave<small>Back to the cards, the show waits</small></button>` : `<button class="big go" data-do="close">Done</button><button data-do="cards">Leave<small>Back to the cards</small></button>`}<div class="lil"><button data-do="howto">How to play</button><button data-do="book">Demon book</button></div></div>`,
-      'pause'
-    );
+    win('sound', {
+      title: S ? 'Sound' : 'Settings',
+      back: S ? 'pause' : '',
+      vols: slide_('m', 'Music', ic('song')) + slide_('a', 'Attacks', ic('hit')) + slide_('s', 'Other sounds', ic('loud')),
+      flips: flip('wait', 'Wait while I choose') + flip('auto', 'Next wave starts by itself'),
+      more: !S
+    });
   }
-  function howto() {
-    sheet(
-      `<button class="x" data-do="settings" aria-label="Back">${ic('x')}</button><h3>How to play</h3><ul><li><b>Stop the demons.</b> Each one that reaches the stage steals a soul. No souls left ends the show.</li><li><b>Make the fans sing.</b> Every demon you stop lights up more light sticks. When all three sections sing, <b>Encore</b> glows at the bottom. Tap it: the crowd sends a wave of light up the road, up to 2 souls come back and the Honmoon shuts the Rift for a while.</li><li><b>Fight together.</b> With Rumi, Mira and Zoey on stage, HUNTR/X can attack as one: Zoey stops the demons, Mira pulls them in, Rumi cuts through.</li><li><b>Spend hype.</b> Demons drop it. The green button under a fighter levels them up. Hold it to keep going.</li><li><b>Tap a fighter</b> to open their upgrade tree. One branch can go to the end, a second one to step 2.</li><li><b>Tap moves.</b> The second step on the left branch gives a fighter a move. Its button is right above their face.</li><li><b>Move fighters</b> with the Move button in their upgrades.</li><li><b>Tap the stage prop</b> when it glows, like the neon sign or the road cases.</li><li><b>Every 10 waves</b> Muyeol comes. When he raises his shield, use a crew move to break it. After him the show goes to a new stage.</li><li><b>After a show</b> you keep one new fighter, evolution or crew move. Echoes buy training and boosts. Gold records buy perks, and you can use four at a time.</li><li><b>Beat Muyeol twice</b> to open the final forms: Demon, Robot and God.</li><li><b>Card packs</b> come from beating Muyeol. Two the first time at each stage, one when you beat him again. Every card battle you win sends echoes back here.</li></ul>${S ? '' : '<button class="quiet" data-do="wipe">Start over from nothing</button>'}`.replaceAll(
-        'Muyeol',
-        esc(C.boss.short)
-      )
-    );
+  function howto(page = 0) {
+    win('howto', {
+      page: +page,
+      wipe: !S,
+      boss: C.boss.short,
+      goal: B.goal,
+      trio: TRIO.map(id => WHO[id].name)
+        .join(', ')
+        .replace(/, ([^,]*)$/, ' and $1'),
+      crew: WHO[TRIO[0]].crew,
+      boys: C.fighters[3].crew
+    });
   }
 
   /* ---- the clock ---- */
@@ -3945,13 +4968,8 @@
   let last = 0,
     uiAt = 0,
     lag = 0;
-  let asleep = false;
   function loop(ts) {
     requestAnimationFrame(loop);
-    if (asleep) {
-      last = 0;
-      return;
-    }
     if (last && S && !paused) {
       const d = ts - last;
       if (d < 200) lag += ((d > 30 ? 1 : 0) - lag) * 0.01;
@@ -3967,10 +4985,11 @@
     frame(dt);
   }
   function frame(dt) {
+    if (run?.lost) lose();
     T += dt;
     if (cheer > 0) cheer -= dt;
     if (bossIn > 0) bossIn -= dt;
-    if (reading()) {
+    if (choosing()) {
       for (const e of S.ev.splice(0)) handle(e);
     } else if (S && !paused && mode === 'run') {
       const sp = over > 0 ? 0.3 : save.speed * (slowT > 0 ? 0.28 : 1);
@@ -3992,29 +5011,32 @@
         if (c.show > 0) c.show -= dt;
         if (c.lv > 0) c.lv -= dt;
       }
-      if (!S.over) {
-        if (tipAt < HELP.length && S.t > HELP[tipAt][0]) tip(HELP[tipAt++][1]);
-      }
-      if (over > 0 && (over -= dt) <= 0) results();
+      if (wonT > 0 && (wonT -= dt) <= 0) showWin();
+      if (over > 0 && (over -= dt) <= 0) showLost();
     }
     if (punchT > 0 && (punchT -= dt) <= 0) {
       cv.style.transition = 'scale .45s cubic-bezier(.2,.8,.2,1)';
       cv.style.scale = 1;
     }
     if (tipT && T > tipT) tip('');
-    if (S && !paused && !reading()) {
+    if (ban && performance.now() > ban) {
+      ban = 0;
+      $('banner').className = '';
+    }
+    if (S && !S.over && !paused && mode === 'run') {
+      teach();
       drawMeet(dt);
       talk();
     }
+    countUp(dt);
     FX.step(dt * (S && !paused ? Math.min(2, save.speed) : 1));
-    if (!paused && !reading()) follow(dt);
     if (demoC && !$('sheet').hidden && !S) demos($('sheet'), null, demoC);
     if (scene) drawScene(dt);
-    else if (reading() && !moving) {
-      demos($('panel'), S, sel);
-      drawLive(T);
-    } else {
-      render(T, dt);
+    else {
+      if (S) {
+        render(T, dt);
+        if (sel && document.body.classList.contains('tall')) demos(panel, S, sel);
+      }
       drawLive(T);
     }
     if (scene) return;
@@ -4024,9 +5046,11 @@
         drawMoves();
         drawActs();
         upNext();
-        drawCards();
+        drawShop();
         drawPanel();
-        $('cash').querySelector('b').textContent = fmt(S.hype);
+        drawGo();
+        $('cash').querySelector('b').textContent = hyp(S.hype);
+        document.body.classList.toggle('rich', S.hype >= 1000);
         if (S.boss) {
           $('bossbar').querySelector('i').style.width = clamp(S.boss.hp / S.boss.max) * 100 + '%';
         }
@@ -4035,21 +5059,24 @@
   }
   new ResizeObserver(size).observe($('field'));
   $('gear').innerHTML = ic('cog');
-  // on a short strip only his short name is shown, so the health bar keeps its place
-  $('bossbar').querySelector('b').innerHTML = esc(C.boss.name)
-    .replace(esc(C.boss.short), m => `</u>${m}`)
-    .replace(/^/, '<u>');
+  PQ('.x').innerHTML = ic('x');
+  put($('bossbar').querySelector('b'), BOSSNAME);
   document.title = C.title;
-  chips();
-  zm = clamp(save.zm || ZOOM, 1.1, 2.4);
+  $('skip').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16l11-8z"/><path d="M17 4h3.500v16H17z"/></svg><span>Next</span>';
   addEventListener('resize', fit);
   fit();
-  setStage(0);
   goHome();
-  const need = [...loadCrew(), pic('map-1').ready, demonPic('shade').ready, demonPic('imp').ready];
+  const need = [
+    ...TRIO.map(id => formPic(id, save.forms[id]).ready),
+    pic(`map-${save.map + 1}`).ready,
+    demonPic('shade').ready,
+    demonPic('imp').ready
+  ];
   let done = 0;
-  const OP = FEEL.opening($('load'), pic, () => {
-      play('open', 0.7);
+  const OP = FEEL.opening($('load'), () => {
+      arrive();
+      away();
+      mail();
     }),
     bar = OP.bar;
   need.push(...C.feel.stars.map(id => pic(`cut-${id}`).ready));
@@ -4059,49 +5086,43 @@
     });
   Promise.all(need).then(() => {
     OP.ready();
-    drawDock();
-    away();
-    mail();
     setTimeout(() => {
       for (const d of [...Object.keys(C.demons), C.boss.id]) demonPic(d);
       pic(`cut-${C.boss.id}`);
     }, 600);
   });
   requestAnimationFrame(loop);
-  // the card game can put this one to sleep and wake it up again
-  function nap(on) {
-    if (ac) on ? ac.suspend() : ac.resume();
-    if (on) {
-      asleep = true;
-      if (S && $('sheet').hidden) settings();
-    } else {
-      asleep = false;
-      mail();
-    }
-  }
   // echoes that card battles sent over
   function mail() {
+    sync();
     const n = window.LINK ? LINK.gift() : 0;
     if (!n) return;
     save.echo += n;
     keep();
     hud();
-    drawDock();
-    tip(`Your card wins sent ${n} echoes.`, 4);
+    S ? tip(`Your card wins sent ${n} echoes.`, 4) : HOME.plus(`+${fmt(n)} from card wins`);
   }
+  STORM.use({sprite, pic, demonPic, sc});
   window.GAME = {
-    nap,
     get sel() {
       return sel;
     },
     set sel(v) {
       sel = v;
       drawPanel();
-      drawCards();
     },
-    get moving() {
-      return moving;
+    get hold() {
+      return hold;
     },
+    // where a place on the map is in the window, for the tests
+    at(x, y) {
+      const X = (ox + x * k) * TV.z,
+        Y = (oy + y * k) * TV.z;
+      return TV.rot ? [TV.x - Y, TV.y + X] : [TV.x + X, TV.y + Y];
+    },
+    mayStand,
+    // how far under the figure a dragging finger is, in the window
+    lift: up => (up ? (TV.rot ? [-LIFT * TV.z, 0] : [0, LIFT * TV.z]) : [0, 0]),
     get S() {
       return S;
     },
@@ -4111,26 +5132,31 @@
     set save(v) {
       save = clean(v);
     },
-    dem(b, t) {
-      T = t;
-      for (const d of b.children)
-        demos(
-          d,
-          S,
-          S.crew.find(c => c.id === d.dataset.id)
-        );
-    },
     frame,
     fit,
-    zoom,
-    lookTo,
     goHome,
     begin,
     reveal,
     handle,
     showResults,
-    set got(v) {
-      got = v;
+    // shows that wait, and the ways in and out. The card game calls leave() before it closes this page, and back() for the back button of a phone
+    saved,
+    store,
+    due,
+    chance,
+    resume,
+    again,
+    startOver,
+    leave,
+    quit,
+    back,
+    sync,
+    // a new window does not listen yet
+    get quiet() {
+      return !$('sheet').hidden && performance.now() < quietTo + 30;
+    },
+    get got() {
+      return got;
     },
     get mode() {
       return mode;

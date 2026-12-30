@@ -47,16 +47,11 @@ window.LINK = (() => {
       if (n) put('rift-echoes', 0);
       return n;
     },
-    back(stay) {
-      up ? up.close(stay) : (location.href = '../index.html');
+    back() {
+      up ? up.close() : (location.href = '../index.html');
     },
-    busy: () => !!window.GAME?.S,
-    sleep() {
-      window.GAME?.nap(true);
-    },
-    wake() {
-      window.GAME?.nap(false);
-    }
+    // the back button of a phone, asked by the card game: true if there was something to close or a show to leave, false on the maps
+    step: () => !!window.GAME?.back()
   };
 })();
 // Pictures: normally one file each. Where they were packed together, the pack is fetched once and shared.

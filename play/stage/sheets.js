@@ -31,6 +31,7 @@ window.SHEETS = {
   'demon-scalper': {'feet': 0.82, 'size': 1.0476, 'walk': 4},
   'demon-shade': {'feet': 0.82, 'size': 1.0476, 'walk': 4},
   'demon-sneak': {'feet': 0.82, 'size': 1.0476, 'walk': 4},
+  'fans': {'feet': 0.858, 'size': 0.84},
   'geon-1': {'feet': 0.82, 'size': 0.7777, 'face': [0.52, 0.356]},
   'geon-2': {'feet': 0.82, 'size': 0.7777, 'face': [0.51, 0.33]},
   'geon-3': {'feet': 0.82, 'size': 0.7777, 'face': [0.52, 0.29]},

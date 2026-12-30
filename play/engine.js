@@ -1,7 +1,16 @@
 // Rules engine for Rift Summoners (v0.6 rules). No drawing code in here.
-// Stances: 0 Strike, 1 Balance, 2 Guard. Classes: ST GU EN UM RI CE TK. A card's crew is the letter after "_" (k n g f b h).
-const CREW = {k: 'Skylark', n: 'Nightglass', g: 'Tour Crew', f: 'Front Row', b: 'Sleepover', h: 'Night Shift'},
-  TAG = {swarm: 'f', guard: 'g', umbral: 'n', combo: 'k', baby: 'b', burn: 'h'};
+// Stances: 0 Strike, 1 Balance, 2 Guard. Classes: ST GU EN UM RI CE TK. A card's crew is the letter after "_" (k n g f b h m p).
+const CREW = {
+    k: 'Skylark',
+    n: 'Nightglass',
+    g: 'Tour Crew',
+    f: 'Front Row',
+    b: 'Sleepover',
+    h: 'Night Shift',
+    m: 'Masked Ball',
+    p: 'Living Paintings'
+  },
+  TAG = {swarm: 'f', guard: 'g', umbral: 'n', combo: 'k', baby: 'b', burn: 'h', mask: 'm', paint: 'p'};
 // Archetypes. Every card's list is printed on the card, and effects that name an archetype look here.
 const LINEUP = {
   'Skylark':
@@ -14,36 +23,40 @@ const LINEUP = {
   'Sleepover': 'PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b NAP CRIB HANDS BOOST PLAY DRES_b BOO_b DARE',
   'Night Shift':
     'PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BURG_h MEAL SAUCE DINER HAT PEPPER FOOD_h BILL EYES_h',
+  'Masked Ball':
+    'PIKE_m COUR_m SCOUT_m BROOD_m LANCE_m ARCH_m SENT_m NEED_m GATE_m CIND_m HOLL_m HOST_m FACE_m DUET_m LION_m BALL CIRCLE STRAW MIDNT GUESS DUMMY_m',
+  'Living Paintings':
+    'PIKE_p SCOUT_p READ_p BROOD_p COUR_p SENT_p GATE_p LANCE_p CIND_p HOLL_p FIVE_p RIDE_p MOON_p DRAG_p FRAM_p FRAME COAT GALL SPLAT OUT',
   'Girl Group':
-    'PIKE_k COUR_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k TRIO_k RAPS PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b PATT_k SWAP_k KNIV_k DRES_b BOO_b',
+    'PIKE_k COUR_k SORI_k DIVS_k DIVH_k DIVB_k CHIM_k MOON_k TRIO_k RAPS PIKE_b COUR_b BROOD_b GATE_b CIND_b HOLL_b ZOOM_b WAIL_b DREAM_b PILE_b PATT_k SWAP_k KNIV_k DRES_b BOO_b BROOD_m ARCH_m SENT_m FACE_m DUET_m',
   'Boy Group':
-    'PIKE_n SCOUT_n LANCE_n ARCH_n NEED_n GLASS_n FIVE_n RAPS PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BACK_n MIC_n FOOD_h EYES_h',
-  'Spirit Court': 'READ_k SCOUT_k GREAT_k HARV_n RIDE_f CROSS SUSS POT FOLK HONM',
+    'PIKE_n SCOUT_n LANCE_n ARCH_n NEED_n GLASS_n FIVE_n RAPS PIKE_h COUR_h BROOD_h NEED_h LANCE_h CIND_h HOLL_h CHEF_h SKATE_h STACK_h RUSH_h BACK_n MIC_n FOOD_h EYES_h PIKE_m COUR_m SCOUT_m LANCE_m NEED_m HOST_m DUET_m LION_m',
+  'Spirit Court': 'READ_k SCOUT_k GREAT_k HARV_n RIDE_f CROSS SUSS POT FOLK HONM GATE_m CIND_m',
   'Family Ties': 'BROOD_k COUR_n PIKE_g SENT_g HOLL_g ARIA_g SUNL_g',
   'Strange Encounters': 'LANCE_k CIND_k CIND_n HOLL_n THUN_n COUR_g BATH ASH AGENT',
   'On the Air': 'LANCE_f CIND_f NEED_f SUN_f CIND_g AIR CONC MIX VOTE MUTE TRADE UNDER PHONES LINE'
 };
 // The character on each card, printed last in the archetype line
 const WHO = {
-  Sori: 'SORI_k DIVS_k CHIM_k TRIO_k BROOD_b GATE_b DREAM_b PILE_b PATT_k BOO_b',
-  Hana: 'PIKE_k DIVH_k MOON_k TRIO_k PIKE_b CIND_b ZOOM_b PILE_b SWAP_k DRES_b',
-  Bom: 'COUR_k DIVB_k TRIO_k RAPS COUR_b HOLL_b WAIL_b PILE_b KNIV_k',
-  Piri: 'SCOUT_k SUSS FOLK',
+  Sori: 'SORI_k DIVS_k CHIM_k TRIO_k BROOD_b GATE_b DREAM_b PILE_b PATT_k BOO_b BROOD_m FACE_m DUET_m',
+  Hana: 'PIKE_k DIVH_k MOON_k TRIO_k PIKE_b CIND_b ZOOM_b PILE_b SWAP_k DRES_b ARCH_m',
+  Bom: 'COUR_k DIVB_k TRIO_k RAPS COUR_b HOLL_b WAIL_b PILE_b KNIV_k SENT_m',
+  Piri: 'SCOUT_k SUSS FOLK CIND_m SCOUT_p MOON_p',
   Ryeon: 'BROOD_k',
   Garam: 'LANCE_k BATH',
-  Dubu: 'READ_k GREAT_k RIDE_f POT FOLK',
+  Dubu: 'READ_k GREAT_k RIDE_f POT FOLK GATE_m PIKE_p CIND_p RIDE_p FRAME',
   Mul: 'CIND_k BATH',
-  Taeon: 'LANCE_n GLASS_n FIVE_n LANCE_h CHEF_h RUSH_h',
-  Roan: 'NEED_n FIVE_n NEED_h SKATE_h RUSH_h',
-  Geon: 'ARCH_n FIVE_n BROOD_h STACK_h RUSH_h BACK_n',
-  Yul: 'SCOUT_n FIVE_n COUR_h CIND_h RUSH_h EYES_h',
-  Niko: 'PIKE_n FIVE_n RAPS PIKE_h HOLL_h RUSH_h MIC_n FOOD_h',
+  Taeon: 'LANCE_n GLASS_n FIVE_n LANCE_h CHEF_h RUSH_h LANCE_m HOST_m DUET_m',
+  Roan: 'NEED_n FIVE_n NEED_h SKATE_h RUSH_h NEED_m',
+  Geon: 'ARCH_n FIVE_n BROOD_h STACK_h RUSH_h BACK_n PIKE_m LION_m',
+  Yul: 'SCOUT_n FIVE_n COUR_h CIND_h RUSH_h EYES_h SCOUT_m',
+  Niko: 'PIKE_n FIVE_n RAPS PIKE_h HOLL_h RUSH_h MIC_n FOOD_h COUR_m LION_m',
   Dami: 'COUR_n',
   Biseul: 'CIND_n THUN_n BATH',
   Nabi: 'HOLL_n BATH',
   Muyeol: 'HARV_n',
   Yeon: 'TITAN_g CREW_g DRIL_g SUNL_g',
-  Daeho: 'KEEP_g CREW_g',
+  Daeho: 'KEEP_g CREW_g HOLL_m',
   Mok: 'ARCH_g CREW_g',
   Jun: 'GATE_g PUPP_g CREW_g',
   Jia: 'PIKE_g SUNL_g',
@@ -647,6 +660,218 @@ const RAW = {
     10,
     'When your rival triggers an Umbral: Silence it and take control of it.',
     'Sign here, here and here. Welcome to the family.'
+  ],
+  // Masked Ball
+  PIKE_m: [
+    'Geon',
+    'Guest in the butcher mask',
+    'ST',
+    1,
+    60,
+    40,
+    'When you reveal this: it can attack twice this turn.',
+    'The strap lasted two songs. The shirt lasted one.'
+  ],
+  COUR_m: [
+    'Niko',
+    'Guest in the fool’s mask',
+    'ST',
+    1,
+    60,
+    20,
+    'When revealed: add a Masked Ball card other than this from your deck to your hand.',
+    'The mask has no chin. The lollipop gives him away.'
+  ],
+  SCOUT_m: [
+    'Yul',
+    'Guest in a great many masks',
+    'EN',
+    1,
+    20,
+    30,
+    'When you reveal this: draw 2 cards.',
+    'Under the mask is a mask. Under that mask is his hair.'
+  ],
+  BROOD_m: [
+    'Sori',
+    'Guest in the bride mask',
+    'EN',
+    1,
+    20,
+    30,
+    'When revealed: summon a Rank 1 Masked Ball unit other than this from your deck.',
+    'The bride keeps her lips closed. She knows about secrets.'
+  ],
+  LANCE_m: [
+    'Taeon',
+    'Guest in the nobleman mask',
+    'ST',
+    2,
+    110,
+    60,
+    'When revealed, if you control another Masked Ball unit or Stage: destroy an opposing unit.',
+    'Tilt the mask up and it smiles. Tilt it down and run.'
+  ],
+  ARCH_m: [
+    'Hana',
+    'Guest with a mask on a stick',
+    'ST',
+    1,
+    60,
+    20,
+    'When revealed: destroy an opposing Stage, Equip, or card in the Rite zone.',
+    'She was asked to help with the decorations. She did.'
+  ],
+  SENT_m: [
+    'Bom',
+    'Guest in the servant mask',
+    'ST',
+    1,
+    60,
+    20,
+    'When revealed, if you control another Masked Ball unit or Stage: deal 30 damage to every opposing unit.',
+    'The servant’s job is to insult the nobles. In rhyme.'
+  ],
+  NEED_m: [
+    'Roan',
+    'Guest in the flirt’s mask',
+    'EN',
+    1,
+    30,
+    50,
+    'When an attack reveals this: the attacker switches sides until the end of the turn.',
+    'Red cheeks, small smile. You already dropped your sword.'
+  ],
+  GATE_m: [
+    'Dubu',
+    'Guest who is clearly a tiger',
+    'GU',
+    1,
+    20,
+    80,
+    'The first time each turn an attack reveals this: stop that attack and put the mask back on.',
+    'You saw nothing. That was a man in a tiger suit.'
+  ],
+  CIND_m: [
+    'Piri',
+    'Mask courier',
+    'UM',
+    0,
+    10,
+    10,
+    'While you control a Masked Ball unit or Stage, when your rival summons a unit: put a mask on it before its effect goes off.',
+    'Dress code is dress code.'
+  ],
+  HOLL_m: [
+    'Daeho',
+    'Master of ceremonies',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival attacks: mask this and shuffle your masked units. The attack hits one of them at random.',
+    'Round and round they go. Even he lost track.'
+  ],
+  // Living Paintings
+  PIKE_p: [
+    'Dubu',
+    'Folk painting tiger',
+    'ST',
+    1,
+    60,
+    30,
+    'Gains 20 ATK for each of your paintings. When destroyed: Hang this.',
+    'One eye on you. One eye on the bird. No eyes on the road.'
+  ],
+  SCOUT_p: [
+    'Piri',
+    'Folk painting magpie',
+    'ST',
+    1,
+    50,
+    20,
+    'When Normal Summoned: add a Living Paintings Rite from your deck to your hand. When destroyed: Hang this.',
+    'A magpie at dawn means news. This one makes it up.'
+  ],
+  READ_p: [
+    'Moon Rabbit',
+    'Paint mixer',
+    'EN',
+    1,
+    20,
+    30,
+    'When Normal Summoned: Hang a Living Paintings unit (no Umbral) from your deck. When destroyed: Hang this.',
+    'Everyone thinks it is rice cake. Please do not eat the blue one.'
+  ],
+  BROOD_p: [
+    'Crane',
+    'Moving service',
+    'EN',
+    1,
+    20,
+    30,
+    'When Normal Summoned: summon one of your paintings. When destroyed: Hang this.',
+    'A thousand years old, and still the one who has to carry everybody.'
+  ],
+  COUR_p: [
+    'Carp',
+    'Future dragon',
+    'EN',
+    1,
+    30,
+    30,
+    'If you have a painting: you can summon this as an extra summon. When destroyed or given up: Hang this.',
+    'Attempt four hundred and twelve. Today feels different.'
+  ],
+  SENT_p: [
+    'Haetae',
+    'Fire eater',
+    'GU',
+    1,
+    20,
+    60,
+    'When summoned from your Rite zone: deal 30 damage to every opposing unit. When destroyed: Hang this.',
+    'He guards the palace from fire by having it for dinner.'
+  ],
+  GATE_p: [
+    'Turtle',
+    'Moving museum',
+    'GU',
+    2,
+    40,
+    100,
+    'When summoned from your Rite zone: Hang a Living Paintings unit (no Umbral) from your discard pile. When destroyed: Hang this.',
+    'The gallery opens when he gets there.'
+  ],
+  LANCE_p: [
+    'Deer',
+    'Frame jumper',
+    'ST',
+    2,
+    90,
+    60,
+    'The turn this is summoned from your Rite zone, it can attack past blockers. When destroyed: Hang this.',
+    'In through the landscape, out through the still life.'
+  ],
+  CIND_p: [
+    'Dubu',
+    'Not a painting',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival attacks: summon one of your paintings. The attack hits it instead.',
+    'The screen has six panels, four paws and a tail.'
+  ],
+  HOLL_p: [
+    'The Eyes',
+    'Every portrait in the hall',
+    'UM',
+    0,
+    0,
+    10,
+    'When your rival attacks: deal 30 damage to the attacker for each of your paintings.',
+    'Walk to the left. Now walk to the right. See?'
   ]
 };
 // Every white card is a Rite, in four kinds: Normal Rites are used once; Stage, Continuous and Equip Rites stay on the field.
@@ -701,7 +926,22 @@ const RITES = {
   TRADE: ['Photocard Trade', 'Each player chooses one of their units (not a token). Those two units switch sides.'],
   HONM: ['Honmoon Over Seoul', 'While your first shield is broken, your units gain 30 ATK.', 1],
   LINE: ['Standby Line', 'At the start of your turn, if your rival controls more units than you: summon a 10/10 Light Stick token.', 'cont'],
-  PHONES: ['Noise-Canceling Headphones', 'The unit gains 30 ATK. Umbrals can’t trigger when it attacks.', 'equip']
+  PHONES: ['Noise-Canceling Headphones', 'The unit gains 30 ATK. Umbrals can’t trigger when it attacks.', 'equip'],
+  // Masked Ball
+  BALL: ['Midnight Ball', 'The first time each turn one of your units is revealed: you can summon a Rank 1 Masked Ball unit from your hand.', 1],
+  CIRCLE: ['Full Moon Circle Dance', 'Put masks back on your Rank 1 and 2 Masked Ball units and shuffle all your masked units. Draw a card.'],
+  STRAW: ['Straw Guests', 'Summon two masked 0/10 Straw Dummy tokens, then shuffle your masked units.'],
+  MIDNT: ['Stroke of Midnight', 'Reveal one of your masked units (not a token), even if it got its mask this turn. Draw a card.'],
+  GUESS: [
+    'Guess the Guest',
+    'Your rival guesses Girl Group or Boy Group for one of your masked units (not a token). Reveal it. If wrong: draw 2 cards.'
+  ],
+  // Living Paintings
+  FRAME: ['Dubu Leaves the Frame', 'Summon one of your paintings. Its empty frame stays behind as a 10/10 token.'],
+  COAT: ['Fresh Coat of Paint', 'Hang two Living Paintings units (no Umbrals) from your discard pile.'],
+  GALL: ['Gallery at Midnight', 'At the start of your turn, if your rival controls more units than you: you can summon one of your paintings.', 1],
+  SPLAT: ['Wet Ink', 'The first time each turn one of your paintings is summoned: deal 20 damage to opposing units in Strike or Balance.', 'cont'],
+  OUT: ['Everybody Out', 'Once per match: summon up to three of your paintings.']
 };
 // Rift deck. id: name, kind, ATK, HP, text, cost, line. Costs: '^Name' (a Rift card of that character), a class, 'any' (not a token), 'unit' (anything), '@k' (any Skylark card), '~Name' (any card with that character)
 const CEL = {
@@ -1010,9 +1250,90 @@ const CEL = {
     'When Rift Summoned: Silence an opposing unit.',
     ['any', 'any'],
     'An old painting, two old friends, one very old argument.'
+  ],
+  // Masked Ball
+  HOST_m: [
+    'Taeon, Host of the Ball',
+    'Powered-up Taeon',
+    160,
+    130,
+    'When Rift Summoned: put a mask on every other unit, then shuffle yours. Masked units can’t block this.',
+    ['mask', 'mask'],
+    'House rule number one: nobody shows a face before midnight.'
+  ],
+  FACE_m: [
+    'Sori, No More Hiding',
+    'Powered-up Sori',
+    140,
+    110,
+    'When Rift Summoned: reveal all your masked units (not tokens), one after another.',
+    ['~Sori', 'any'],
+    'She took off the mask and every light in the hall turned gold.'
+  ],
+  DUET_m: [
+    'One Masked Dance',
+    'Duo: Sori and Taeon',
+    140,
+    110,
+    'When Rift Summoned: put a mask on an opposing unit. Its owner can’t take it off on their next turn.',
+    ['mask', 'unit'],
+    'Neither of them asked who the other one was.'
+  ],
+  LION_m: [
+    'Two-Man Lion',
+    'Duo: Geon and Niko',
+    100,
+    140,
+    'Counts as a Guardian. When destroyed: summon two Rank 1 Masked Ball units from your discard pile.',
+    ['@m', '@m'],
+    'Geon is the front. Niko was told he’d be the front.'
+  ],
+  // Living Paintings
+  FIVE_p: [
+    'The Whole Screen Wakes Up',
+    'Group: everyone on the folding screen',
+    180,
+    130,
+    'If this would be destroyed, discard one of your paintings instead. This stays with 10 HP.',
+    ['#', '#', '@p'],
+    'Eight panels, nine animals, one very surprised night guard.'
+  ],
+  RIDE_p: [
+    'Dubu, Bubble Pipe',
+    'Powered-up painted Dubu',
+    130,
+    120,
+    'When Rift Summoned: summon one of your paintings.',
+    ['~Dubu', 'unit'],
+    'Long, long ago, when tigers blew bubbles.'
+  ],
+  MOON_p: [
+    'Piri, Portrait Artist',
+    'Powered-up painted Piri',
+    120,
+    100,
+    'When Rift Summoned: Hang an opposing unit (not a token or Rift card) in your Rite zone.',
+    ['~Piri', 'any'],
+    'Hold still. Forever, please.'
+  ],
+  DRAG_p: [
+    'Carp, Finally a Dragon',
+    'Powered-up Carp',
+    140,
+    100,
+    'When this destroys a unit in battle: Hang a Living Paintings unit (no Umbral) from your discard pile.',
+    ['EN', '#'],
+    'Attempt four hundred and thirteen.'
   ]
 };
-const TOKENS = {SPARK_f: ['Plush Dubu', 20], WISP_f: ['Light Stick', 10], FLARE_f: ['Fan Flag', 30], BURG_h: ['Burger', 0, 20]};
+const TOKENS = {
+  SPARK_f: ['Plush Dubu', 20],
+  WISP_f: ['Light Stick', 10],
+  FLARE_f: ['Fan Flag', 30],
+  BURG_h: ['Burger', 0, 20],
+  DUMMY_m: ['Straw Dummy', 0, 10],
+  FRAM_p: ['Empty Frame', 10]
+};
 // Divine cards: what destroys them if it's true at the end of their player's turn. Printed on its own line.
 const WEAKX = {DIVS_k: 'you control no other unit', DIVH_k: 'this is in Guard', DIVB_k: 'your hand is empty'};
 const CARDS = {};
@@ -1029,7 +1350,14 @@ for (const id in CEL) {
   CARDS[id] = {n, role, line, c: 'CE', r: 0, a, h, x, cost};
 }
 for (const id in TOKENS)
-  CARDS[id] = {n: TOKENS[id][0], c: 'TK', r: 0, a: TOKENS[id][1], h: TOKENS[id][2] || 10, x: 'A token. It can block, attack or be given up.'};
+  CARDS[id] = {
+    n: TOKENS[id][0],
+    c: 'TK',
+    r: 0,
+    a: TOKENS[id][1],
+    h: TOKENS[id][2] || 10,
+    x: id === 'DUMMY_m' ? 'A token. It never takes off its mask. It can block or be given up.' : 'A token. It can block, attack or be given up.'
+  };
 // Every card has one title, with the character's name in it. The character is also listed as an archetype (WHO), so one character can have any number of different cards.
 const TITLE = {
   SORI_k: 'Lead Singer Sori',
@@ -1117,7 +1445,38 @@ const TITLE = {
   FOOD_h: 'Food Fight Niko',
   EYES_h: 'Bangs Up Yul',
   POT: 'Dubu Knocks It Over',
-  SUSS: 'Magpie Thief Piri'
+  SUSS: 'Magpie Thief Piri',
+  // Masked Ball
+  PIKE_m: 'Mask-Popping Geon',
+  COUR_m: 'Fool’s Mask Niko',
+  SCOUT_m: 'Mask Under Mask Yul',
+  BROOD_m: 'Silent Bride Sori',
+  LANCE_m: 'Two-Faced Noble Taeon',
+  ARCH_m: 'Party Crasher Hana',
+  SENT_m: 'Mocking Servant Bom',
+  NEED_m: 'Guess Who, Roan',
+  GATE_m: 'Definitely Not Dubu',
+  CIND_m: 'Dress Code Piri',
+  HOLL_m: 'Master of Ceremonies Daeho',
+  HOST_m: 'Host of the Ball Taeon',
+  FACE_m: 'No More Hiding Sori',
+  DUET_m: 'One Masked Dance',
+  LION_m: 'Two-Man Lion',
+  // Living Paintings
+  PIKE_p: 'Cross-Eyed Dubu',
+  SCOUT_p: 'Breaking News Piri',
+  READ_p: 'Moon Rabbit Mixes the Paint',
+  BROOD_p: 'Crane Gives a Lift',
+  COUR_p: 'Carp Tries Again',
+  SENT_p: 'Haetae Eats the Fire',
+  GATE_p: 'Turtle on Moving Day',
+  LANCE_p: 'Deer Between Two Frames',
+  CIND_p: 'Dubu Behind the Screen',
+  HOLL_p: 'The Eyes Follow You',
+  FIVE_p: 'The Whole Screen Wakes Up',
+  RIDE_p: 'Dubu Blows Bubbles',
+  MOON_p: 'Piri Paints Your Portrait',
+  DRAG_p: 'Carp Becomes a Dragon'
 };
 for (const id in CARDS) {
   const has = o => Object.keys(o).filter(a => o[a].split(' ').includes(id));
@@ -1147,6 +1506,11 @@ for (const id in CARDS) {
     t: c.t
   };
 }
+// Units that always enter the field behind a mask: face-down in the unit zone, in Guard. MASK stands in for a hidden one wherever its name must not show.
+const MASKED = new Set('PIKE_m COUR_m SCOUT_m BROOD_m LANCE_m ARCH_m SENT_m NEED_m GATE_m DUMMY_m'.split(' '));
+Object.defineProperty(CARDS, 'MASK', {
+  value: {id: 'MASK', n: 'Masked guest', w: 'Masked guest', v: '', c: 'EN', r: 1, a: 30, h: 40, x: 'Nobody knows who this is.', who: [], t: []}
+});
 const DECKS = {
   combo: {
     n: 'Skylark',
@@ -1183,6 +1547,18 @@ const DECKS = {
     plan: 'Nobody here hits hard. Hide behind Burgers and Burn your rival down.',
     l: 'PIKE3 COUR3 BROOD3 NEED3 LANCE2 CIND3 HOLL3 MEAL3 PEPPER1 DINER3 SAUCE2 HAT1 CIND_f3 CIND_g1 PASS2 SMASH1 ASH2 AGAIN1',
     rifts: ['CHEF_h', 'SKATE_h', 'STACK_h', 'RUSH_h', 'BATH', 'CREW_g']
+  },
+  mask: {
+    n: 'Masked Ball',
+    plan: 'Hide everyone behind a mask and let your rival guess who to attack.',
+    l: 'PIKE3 COUR3 SCOUT1 BROOD3 LANCE2 ARCH3 SENT3 NEED2 GATE1 CIND2 HOLL1 BALL3 CIRCLE2 GUESS2 STRAW2 MIDNT3 PASS2 SMASH1 ASH1',
+    rifts: ['HOST_m', 'FACE_m', 'DUET_m', 'LION_m', 'AIR', 'RAPS']
+  },
+  paint: {
+    n: 'Living Paintings',
+    plan: 'Whoever falls hangs on your wall. Call them back, or save up for the big one.',
+    l: 'PIKE3 SCOUT3 READ3 BROOD3 COUR3 SENT2 GATE1 LANCE2 CIND3 HOLL2 FRAME3 COAT2 GALL2 SPLAT2 OUT1 PASS2 ASH1 SMASH2',
+    rifts: ['FIVE_p', 'RIDE_p', 'MOON_p', 'DRAG_p', 'BATH', 'RAPS']
   }
 };
 // A ready-made deck to copy in the deck builder: Skylark and Sleepover together, built to call the divine cards. In tests it wins about half its games against the six starter decks.
@@ -1230,7 +1606,7 @@ const C = u => (u.k && u.k.id === u.id ? u.k : CARDS[u.id]),
   isTk = u => C(u).c === 'TK',
   isR = u => C(u).c === 'CE',
   live = u => !u.fd && !u.neg;
-const WALLS = {TITAN_g: 1, PUPP_g: 1, GREAT_k: 1, CREW_g: 1, PILE_b: 1, STACK_h: 1},
+const WALLS = {TITAN_g: 1, PUPP_g: 1, GREAT_k: 1, CREW_g: 1, PILE_b: 1, STACK_h: 1, LION_m: 1},
   isGu = u => C(u).c === 'GU' || !!WALLS[u.id] || u.eq === 'VEST';
 // Every type has one position: Strikers in Strike, Enchanters and tokens in Balance, Guardians and Umbrals in Guard. A Rift card keeps the one picked when it arrives (hm).
 // Only effects move a unit, and it goes back at the end of the turn unless the effect lasts longer (till).
@@ -1257,6 +1633,7 @@ const cu = u => ({
   neg: u.neg,
   enc: u.enc,
   ret: u.ret,
+  bk: u.bk,
   eq: u.eq,
   eqo: u.eqo,
   dmg: u.dmg,
@@ -1266,6 +1643,9 @@ const cu = u => ({
   nap: u.nap,
   hm: u.hm,
   ct: u.ct,
+  pt: u.pt,
+  jmp: u.jmp,
+  kn: u.kn,
   k: u.k
 });
 const cus = a => {
@@ -1325,6 +1705,16 @@ const hasC = (q, id) => q.m.some(u => u.ct && u.id === id),
     return n;
   },
   traps = q => q.m.filter(u => u.fd);
+// Living Paintings. A unit that says "When destroyed: Hang this" goes to its owner's Rite zone as a painting. If the zone is full it goes to the discard pile like any other card.
+const HANG = {PIKE_p: 1, SCOUT_p: 1, READ_p: 1, BROOD_p: 1, COUR_p: 1, SENT_p: 1, GATE_p: 1, LANCE_p: 1},
+  paints = q => q.m.filter(u => u.pt),
+  countP = q => {
+    let n = 0;
+    for (const u of q.m) if (u.pt) n++;
+    return n;
+  },
+  isPic = (c, i) => !!HANG[i], // what a card may Hang from a deck or a discard pile
+  hang = (s, p, id, o) => put(s, p, id, 0, {pt: true, ...o});
 const EQ = {PIN: 30, SHARD: 20, TOWEL: 30, PHONES: 30};
 // Crawlers can attack directly past blockers.
 const sleeps = id => inA(id, 'b') && CARDS[id].a != null,
@@ -1350,6 +1740,7 @@ function atkOf(s, u) {
   if (q.stage === 'HONM' && q.nb < SHIELDS) a += 30;
   if (!u.neg) {
     if (id === 'PIKE_f') a += 10 * (q.f.length - 1);
+    else if (id === 'PIKE_p') a += 20 * countP(q);
     else if (id === 'FULL_f') a += 20 * (q.f.length - 1);
     else if (id === 'LANCE_n') a += 10 * q.grave.filter(i => CARDS[i].c === 'UM').length;
     else if (id === 'PIKE_g') {
@@ -1448,9 +1839,11 @@ function draw(s, p) {
 }
 function put(s, p, id, st, o) {
   const q = s.p[p],
-    back = o && (o.fd || o.ct);
+    mk = MASKED.has(id) && !(o && o.pt),
+    back = !mk && o && (o.fd || o.ct || o.pt);
   if (back ? q.m.length >= MZONES : q.f.length >= ZONES) return null;
-  if (st == null) st = homeId(id);
+  if (mk) st = 2;
+  else if (st == null) st = homeId(id);
   const u = cu({
     k: CARDS[id],
     uid: s.uid++,
@@ -1466,15 +1859,91 @@ function put(s, p, id, st, o) {
     neg: false,
     enc: 0,
     ret: false,
+    bk: 0,
     eq: null,
     dmg: 0,
     hits: null,
     tmp: 0,
-    ...o
+    ...o,
+    kn: 0,
+    ...(mk && {fd: true})
   });
   (back ? q.m : q.f).push(u);
-  emit({k: 'enter', uid: u.uid, id, p, fd: u.fd, ct: u.ct, st});
+  emit({k: 'enter', uid: u.uid, ...face(s, u), p, fd: u.fd, ct: u.ct, mask: mk, pt: u.pt, from: o && o.pt ? o.from : undefined, st});
   return u;
+}
+/* ---- masks ---- */
+// A masked unit is face-down (fd) in the unit zone, in Guard. kn: the rival has seen who it is (until the masks are shuffled).
+// Events never carry its name in id: that says MASK, and the real one is in sec, for its owner's screen only.
+// blind: the computer is thinking ahead, and this is a card of the rival it hasn't seen. What it already answered really happened, so there it may look.
+const blind = u => SEE >= 0 && u.p !== SEE && u.fd && !u.kn && !(CH && CH.i < CH.ans.length);
+const masked = q => q.f.filter(u => u.fd),
+  face = (s, u) => (u.fd && !u.kn && s.p[u.p].f.includes(u) ? {id: 'MASK', sec: u.id} : {id: u.id}),
+  forEyes = (ev, p) => ev.map(e => (e.sec && e.p !== p ? (({sec, ...r}) => r)(e) : e));
+// Puts a mask on a face-up unit. It wipes away damage, gains, Equips and Silence. lock: the turn until which nobody can take it off.
+function hide(s, u, lock) {
+  if (u.eq) {
+    emit({k: 'eqoff', uid: u.uid, id: u.eq});
+    s.p[u.eqo].grave.push(u.eq);
+    u.eq = null;
+  }
+  Object.assign(u, {fd: true, st: 2, arr: true, kn: 1, dmg: 0, tmp: 0, neg: false, enc: 0, till: 0, jmp: 0, nap: lock || 0});
+  emit({k: 'mask', uid: u.uid, id: u.id, p: u.p});
+}
+// The faces move, the spaces stay: only who is behind which mask changes.
+function mix(s, p) {
+  const m = masked(s.p[p]).filter(u => !u.ret);
+  if (m.length < 2) return;
+  const f = shuffle(
+    s,
+    m.map(u => [u.id, u.k, u.own, u.hm, u.sav, u.hits]) // what somebody already did this turn goes with the face
+  );
+  m.forEach((u, i) => {
+    [u.id, u.k, u.own, u.hm, u.sav, u.hits] = f[i];
+    u.kn = 0;
+  });
+  emit({k: 'mix', p, uids: ids(m), id: 'MASK', sec: m.map(u => u.id)});
+}
+// The mask comes off. x: the attacker, if an attack did it. Otherwise its owner did, and that counts as summoning it.
+function unmask(s, u, x) {
+  if (CH && blind(u)) swap(u, 'MASK'); // an answer to a card that is only about to take the mask off
+  u.fd = false;
+  u.kn = 0;
+  u.st = x ? 2 : homeOf(u);
+  emit({k: 'flip', uid: u.uid, id: u.id, p: u.p, st: u.st, mask: 1});
+  if (!x) arrive(s, u.p, u, 'mask');
+}
+// Midnight Ball: when a mask falls, the next guest walks in.
+function nextGuest(s, p) {
+  const q = s.p[p],
+    ok = (c, i) => c.r === 1 && MASKED.has(i);
+  if (SEE >= 0 && SEE !== p && !(CH && CH.i < CH.ans.length)) return; // the computer can't count on what is in the other hand
+  if (q.stage !== 'BALL' || s.win >= 0 || q.used.ball || q.f.length >= ZONES || !has(q.hand, ok)) return;
+  by({id: 'BALL', p, at: 'stage'}, () => {
+    const i = pickCard(s, p, 'field', q.hand, ok, 'Midnight Ball: summon the next guest from your hand?', true);
+    if (!i) return;
+    mark(q, 'ball');
+    emit({k: 'stagefx', p, id: 'BALL'});
+    take(q.hand, i);
+    special(s, p, i, null, 'hand');
+  });
+}
+const GROUPS = ['Girl Group', 'Boy Group'];
+// Straw Dummies stay behind their masks. Anybody else's tokens can take theirs off like every unit.
+const canShow = (s, u) => u.fd && !u.arr && u.id !== 'DUMMY_m' && s.t > (u.nap || 0);
+// Takes control of an opposing unit until the end of the turn. False if there is no space for it. bk: the side it goes back to (0: none, 1 or 2),
+// which is not always its owner's: a traded unit goes back to whoever got it in the trade.
+function charm(s, p, u) {
+  if (s.p[p].f.length >= ZONES) return false;
+  s.p[1 - p].f = s.p[1 - p].f.filter(w => w !== u);
+  if (!u.ret) u.bk = 2 - p;
+  u.p = p;
+  u.ret = true;
+  u.atkd = u.arr = false;
+  u.enc = 0;
+  s.p[p].f.push(u);
+  emit({k: 'steal', uid: u.uid, p});
+  return true;
 }
 // A hidden Umbral flips over and moves from the Rite zone into the unit zone. If there is no space it is used up instead.
 function reveal(s, u) {
@@ -1500,14 +1969,18 @@ const token = (s, p, id, n, st) => {
 function leave(s, u, to, battle) {
   const q = s.p[u.p];
   if (!q.f.includes(u) && !q.m.includes(u)) return;
+  if (blind(u)) swap(u, 'MASK'); // the computer doesn't know what it is about to break, so it can't pick the better one
+  const who = to === 'hand' || to === 'deck' ? face(s, u) : {id: u.id}; // back in the hand it stays a secret, in the discard pile everybody sees it
   q.f = q.f.filter(x => x !== u);
   q.m = q.m.filter(x => x !== u);
-  emit({k: to === 'hand' || to === 'deck' ? 'bounce' : 'die', uid: u.uid, id: u.id, p: u.p, own: u.own, why: to});
+  emit({k: to === 'hand' || to === 'deck' ? 'bounce' : 'die', uid: u.uid, ...who, p: u.p, own: u.own, why: to});
   const o = s.p[u.own],
     on = live(u);
   if (isR(u)) {
     if (to === 'hand') o.rifts.push(u.id);
-  } else if (!isTk(u)) (to === 'hand' ? o.hand : to === 'deck' ? o.deck : o.grave).push(u.id);
+  } else if (on && (to === 'die' ? HANG[u.id] : to === 'grave' && u.id === 'COUR_p') && !u.pt && o.m.length < MZONES)
+    hang(s, u.own, u.id, {from: u.uid});
+  else if (!isTk(u)) (to === 'hand' ? o.hand : to === 'deck' ? o.deck : o.grave).push(u.id);
   const eq = u.eq;
   if (eq) {
     u.eq = null;
@@ -1520,7 +1993,16 @@ function leave(s, u, to, battle) {
       FX[u.id].die(s, u.own, u, battle);
     });
 }
-const kill = (s, u) => leave(s, u, 'die');
+// The Whole Screen Wakes Up: a painting falls instead, and it stays with 10 HP.
+const spared = (s, u) => {
+  if (u.id !== 'FIVE_p' || !live(u) || !countP(s.p[u.p])) return false;
+  const t = wallPick(s, u.p, 'Choose a painting to discard instead.', {spend: 1});
+  by(card(u), () => leave(s, t, 'grave'));
+  u.dmg = hpOf(s, u) - 10;
+  emit({k: 'note', uid: u.uid, t: 'Holds on'});
+  return true;
+};
+const kill = (s, u) => spared(s, u) || leave(s, u, 'die');
 function harm(s, u, n) {
   u.dmg += n;
   emit({k: 'hit', uid: u.uid, n});
@@ -1566,9 +2048,10 @@ const NIGHT = new Set(LINEUP['Night Shift'].split(' ').filter(i => CARDS[i].a !=
     for (const u of s.p[p].f) if (!u.fd && NIGHT.has(u.id)) n++;
     return n;
   },
+  // everybody in a unit zone, behind a mask too. A crew only counts who it can see.
   onField = s => {
     let n = 0;
-    for (const q of s.p) for (const u of q.f) if (!u.fd) n++;
+    for (const q of s.p) n += q.f.length;
     return n;
   };
 // Secret Sauce adds to all effect damage, and a Guardian in Guard halves it.
@@ -1673,8 +2156,10 @@ function regain(s, p, pred, text) {
 // Special Summons go through here so stages and traps can see them.
 function special(s, p, id, st, from = 'hand') {
   if (s.p[p].f.length >= ZONES) return null;
-  emit({k: 'ss', p, id, from});
+  const hid = MASKED.has(id) && from !== 'grave';
+  emit({k: 'ss', p, id: hid ? 'MASK' : id, ...(hid && {sec: id}), from});
   const u = put(s, p, id, st);
+  if (u.fd && from === 'grave') u.kn = 1; // everybody saw who climbed out of the discard pile
   arrive(s, p, u, 'special');
   return u;
 }
@@ -1688,6 +2173,7 @@ function drown(s, p) {
   take(o.grave, i);
   emit({k: 'ss', p, id: i, from: 'theirs'});
   const u = put(s, p, i, null, {own: 1 - p});
+  if (u.fd) u.kn = 1;
   arrive(s, p, u, 'special');
 }
 // Units that just arrived wait in line (Q) until the card that brought them out is done.
@@ -1717,20 +2203,35 @@ function inOrder(s, f) {
 const out = (s, u) => s.p[0].f.includes(u) || s.p[1].f.includes(u);
 function landed(s, p, u, how) {
   const q = s.p[p];
-  if (how !== 'normal' && q.stage === 'ROOF' && inA(u.id, 'k') && once(s, p, 'roof'))
+  // a unit that enters behind a mask isn't summoned yet as far as anybody can tell
+  if (u.fd) return how === 'mask' ? nextGuest(s, p) : undefined;
+  if (how !== 'normal' && how !== 'mask' && q.stage === 'ROOF' && inA(u.id, 'k') && once(s, p, 'roof'))
     by({id: 'ROOF', p, at: 'stage'}, () => {
       emit({k: 'stagefx', p, id: 'ROOF'});
       draw(s, p);
     });
-  sting(s, 1 - p, 'CHEF_h', 40);
-  if (s.cur === p && out(s, u)) {
-    respond(s, how === 'rift' ? 'rift' : 'summon', {u: u.uid, text: `${s.p[p].n} ${how === 'rift' ? 'Rift Summons' : 'summons'} ${C(u).n}.`});
+  if (!isTk(u)) sting(s, 1 - p, 'CHEF_h', 40); // a token that takes a mask off isn't summoned either
+  if (s.cur === p && out(s, u) && !isTk(u)) {
+    respond(s, how === 'rift' ? 'rift' : 'summon', {
+      u: u.uid,
+      text: `${s.p[p].n} ${how === 'rift' ? 'Rift Summons' : how === 'mask' ? 'reveals' : 'summons'} ${C(u).n}.`
+    });
     if (how === 'rift' && out(s, u)) respond(s, 'summon', {u: u.uid, text: `${s.p[p].n} Rift Summons ${C(u).n}.`});
   }
   const f = FX[u.id];
-  if (!f || u.neg || s.win >= 0) return;
+  if (how === 'mask') {
+    const g = f && (f.own || f.rev);
+    if (g && !u.neg && !u.fd && s.win < 0 && out(s, u) && (!f.need || f.need(s, p, u))) {
+      if (once(s, p, 'rev' + u.id)) fire(u, () => g(s, p, u, null));
+      else emit({k: 'note', uid: u.uid, t: 'Already used'});
+    }
+    nextGuest(s, p); // his mask fell, whatever happened to him after that
+    return;
+  }
+  if (!f || u.neg || u.fd || s.win >= 0) return;
   if (how === 'normal' && f.ns && once(s, p, 'ns' + u.id)) fire(u, () => f.ns(s, p, u));
   if (f.sum && how !== 'rift' && once(s, p, 'sum' + u.id)) fire(u, () => f.sum(s, p, u));
+  if (how === 'wall' && f.wall && (u.id === 'LANCE_p' || once(s, p, 'wall' + u.id))) fire(u, () => f.wall(s, p, u));
   if (how === 'rift' && f.rift) fire(u, () => f.rift(s, p, u));
 }
 function revive(s, p, from, pred, text, st) {
@@ -1749,6 +2250,42 @@ const spill = (s, p) => {
   q.grave.push(i);
   emit({k: 'discard', p, id: i});
 };
+// Choose one of your own paintings
+const wallPick = (s, p, text, info = {}, opt) => {
+  const i = choose(s, p, 'painting', ids(paints(s.p[p])), text, opt, info);
+  return i ? find(s, i) : null;
+};
+// A painting jumps out: a fresh unit without damage. It still belongs to its owner.
+function jump(s, p, text, opt) {
+  const q = s.p[p];
+  if (q.f.length >= ZONES || !countP(q)) return null;
+  const t = wallPick(s, p, text, {}, opt);
+  if (!t) return null;
+  q.m = q.m.filter(w => w !== t);
+  emit({k: 'unhang', uid: t.uid, id: t.id, p});
+  emit({k: 'ss', p, id: t.id, from: 'wall', wall: t.uid});
+  const u = put(s, p, t.id, null, {own: t.own});
+  if (u.fd) u.kn = 1; // a guest from the rival's ball: everybody saw who it was
+  arrive(s, p, u, 'wall');
+  if (hasC(q, 'SPLAT') && once(s, p, 'splat') && foes(s, p).some(w => !w.fd && w.st < 2))
+    // the first painting of the turn, even if nobody gets wet
+    by({id: 'SPLAT', p, at: 'back'}, () => {
+      emit({k: 'cont', p, id: 'SPLAT'});
+      for (const w of foes(s, p).slice()) if (!w.fd && w.st < 2) harm(s, w, 20 * countC(q, 'SPLAT'));
+    });
+  return u;
+}
+// Hang a card from a pile
+function hangFrom(s, p, from, text, pred = isPic) {
+  const q = s.p[p];
+  if (q.m.length >= MZONES) return null;
+  const i = pickCard(s, p, 'hang', q[from], pred, text);
+  if (!i) return null;
+  take(q[from], i);
+  if (from === 'deck') shuffle(s, q.deck);
+  return hang(s, p, i, {from});
+}
+const wallFull = (s, p) => s.p[p].m.length >= MZONES;
 const isUnit = c => c.c !== 'RI' && c.c !== 'CE',
   has = (a, pred) => a.some(i => pred(CARDS[i], i));
 // What Crack the Mirror can break: everything in the Rite zone by number, then 'stage', and 'e:' + the number of an equipped unit.
@@ -1796,8 +2333,221 @@ const tradable = (s, p) => up(s, p).filter(u => !isTk(u) && !u.ret),
   topAtk = (s, p) => Math.max(...up(s, p).map(u => atkOf(s, u))),
   target = (s, x) => x && x.y && find(s, x.y);
 // Umbrals that only answer while you have a unit of their crew. The hidden card itself doesn't count, tokens do.
+// Another Masked Ball unit, behind a mask or not, or their Stage. MASK is a guest the computer can't name.
+const party = (s, p, u) => (s.p[p].stage && inA(s.p[p].stage, 'm')) || s.p[p].f.some(w => w !== u && (w.id === 'MASK' || inA(w.id, 'm')));
 const ally = k => (s, p) => s.p[p].f.some(u => !u.fd && inA(u.id, k));
 const FX = {
+  // Living Paintings
+  PIKE_p: {},
+  SCOUT_p: {ns: (s, p) => search(s, p, (c, i) => c.c === 'RI' && inA(i, 'p'), 'Breaking News Piri: add a Living Paintings Rite to your hand')},
+  READ_p: {ns: (s, p) => hangFrom(s, p, 'deck', 'Moon Rabbit: Hang a unit from your deck')},
+  BROOD_p: {ns: (s, p) => jump(s, p, 'Crane Gives a Lift: summon one of your paintings')},
+  COUR_p: {hand: (s, p) => countP(s.p[p]) > 0}, // hangs when given up too, see leave()
+  SENT_p: {
+    wall: (s, p) => {
+      for (const u of foes(s, p).slice()) if (!u.fd) harm(s, u, 30);
+    }
+  },
+  GATE_p: {wall: (s, p) => hangFrom(s, p, 'grave', 'Turtle on Moving Day: Hang a unit from your discard pile')},
+  LANCE_p: {
+    wall: (s, p, u) => {
+      if (s.cur !== p) return; // in the rival's turn there is nothing to attack
+      u.jmp = s.t;
+      emit({k: 'note', uid: u.uid, t: 'Past blockers'});
+    }
+  },
+  CIND_p: {
+    trap: {
+      on: ['attack', 'direct'],
+      ok: (s, p) => countP(s.p[p]) > 0 && s.p[p].f.length < ZONES,
+      go: (s, p) => jump(s, p, 'Dubu Behind the Screen: choose who jumps in front of the attack')
+    }
+  },
+  HOLL_p: {
+    trap: {
+      on: ['attack', 'direct'],
+      ok: (s, p) => countP(s.p[p]) > 0,
+      go: (s, p, u, x) => {
+        const t = find(s, x.x);
+        if (t) harm(s, t, 30 * countP(s.p[p]));
+      }
+    }
+  },
+  FIVE_p: {},
+  RIDE_p: {rift: (s, p) => jump(s, p, 'Dubu Blows Bubbles: summon one of your paintings')},
+  MOON_p: {
+    rift: (s, p) => {
+      if (wallFull(s, p)) return;
+      const t = rival(s, p, 'Piri Paints Your Portrait: choose a unit to Hang in your Rite zone.', u => !isR(u) && !isTk(u));
+      if (!t) return;
+      const own = t.own;
+      if (t.eq) {
+        s.p[t.eqo].grave.push(t.eq);
+        t.eq = null;
+      }
+      s.p[1 - p].f = foes(s, p).filter(w => w !== t);
+      emit({k: 'die', uid: t.uid, id: t.id, p: t.p, own, why: 'hang'});
+      hang(s, p, t.id, {own, from: t.uid});
+    }
+  },
+  DRAG_p: {kill: (s, p) => hangFrom(s, p, 'grave', 'Carp Becomes a Dragon: Hang a unit from your discard pile')},
+  FRAME: {
+    ok: (s, p) => countP(s.p[p]) > 0 && s.p[p].f.length < ZONES,
+    go: (s, p) => jump(s, p, 'Dubu Leaves the Frame: summon one of your paintings') && token(s, p, 'FRAM_p', 1)
+  },
+  COAT: {
+    ok: (s, p) => !wallFull(s, p) && has(s.p[p].grave, isPic),
+    go: (s, p) => {
+      for (let n = 0; n < 2; n++)
+        hangFrom(s, p, 'grave', n ? 'Fresh Coat of Paint: Hang one more' : 'Fresh Coat of Paint: Hang a unit from your discard pile');
+    }
+  },
+  OUT: {
+    ok: (s, p) => countP(s.p[p]) > 0 && s.p[p].f.length < ZONES,
+    go: (s, p) => {
+      for (let n = 0; n < 3; n++)
+        if (!jump(s, p, n ? 'Everybody Out: summon one more?' : 'Everybody Out: summon one of your paintings', n > 0)) return;
+    }
+  },
+  SPLAT: {},
+  GALL: {},
+  // Masked Ball. own: when its owner takes the mask off. caught: when an attack does (x is the attacker). rev: either way.
+  PIKE_m: {
+    own: (s, p, u) => {
+      u.enc = -1; // fight() lets the first attack pass without using it up
+      emit({k: 'note', uid: u.uid, t: 'Attacks twice'});
+    }
+  },
+  COUR_m: {
+    rev: (s, p) =>
+      search(s, p, (c, i) => inA(i, 'm') && c.c !== 'CE' && c.c !== 'TK' && i !== 'COUR_m', 'Fool’s Mask Niko: add a Masked Ball card to your hand')
+  },
+  SCOUT_m: {
+    own: (s, p) => {
+      draw(s, p);
+      draw(s, p);
+    }
+  },
+  BROOD_m: {
+    rev: (s, p) =>
+      revive(s, p, 'deck', (c, i) => c.r === 1 && inA(i, 'm') && i !== 'BROOD_m', 'Silent Bride Sori: summon a Masked Ball unit from your deck')
+  },
+  LANCE_m: {
+    need: party,
+    rev: (s, p) => {
+      const t = rival(s, p, 'Two-Faced Noble Taeon: choose a unit to destroy.');
+      if (t) {
+        emit({k: 'doom', uid: t.uid});
+        kill(s, t);
+      }
+    }
+  },
+  ARCH_m: {
+    rev: (s, p) => smash(s, p)
+  },
+  SENT_m: {
+    need: party,
+    rev: (s, p) => {
+      for (const t of foes(s, p).slice()) if (!t.fd) harm(s, t, 30);
+    }
+  },
+  NEED_m: {
+    caught: (s, p, u, x) => {
+      charm(s, p, x); // no space for it: the attack just stops
+      return 'stop';
+    }
+  },
+  GATE_m: {
+    caught: (s, p, u, x) => {
+      if (u.sav) return; // counted for him, not for the space: a shuffle takes it along
+      u.sav = true;
+      hide(s, u);
+      return 'stop';
+    }
+  },
+  CIND_m: {
+    trap: {
+      on: ['summon'],
+      ok: (s, p) => party(s, p),
+      go: (s, p, u, x) => {
+        const t = find(s, x.u);
+        if (t && !t.fd) hide(s, t); // landed() sees the mask and skips the unit's own effect
+      }
+    }
+  },
+  HOLL_m: {
+    trap: {
+      on: ['attack', 'direct'],
+      go: (s, p, u) => {
+        if (s.p[p].f.includes(u)) hide(s, u);
+        by({id: 'HOLL_m', p}, () => mix(s, p)); // without his number: nobody may follow him into the shuffle
+        const m = masked(s.p[p]);
+        return m.length ? m[rnd(s, m.length)] : undefined; // the attack goes on, against this one
+      }
+    }
+  },
+  CIRCLE: {
+    ok: (s, p) => up(s, p).some(u => MASKED.has(u.id) && !isTk(u) && !u.ret),
+    go: (s, p) => {
+      for (const u of up(s, p)) if (MASKED.has(u.id) && !isTk(u) && !u.ret) hide(s, u);
+      mix(s, p);
+      draw(s, p);
+    }
+  },
+  STRAW: {
+    ok: (s, p) => s.p[p].f.length < ZONES,
+    go: (s, p) => {
+      token(s, p, 'DUMMY_m', 2);
+      mix(s, p);
+    }
+  },
+  MIDNT: {
+    ok: (s, p) => s.p[p].f.some(u => u.fd && !isTk(u)),
+    go: (s, p) => {
+      const i = choose(s, p, 'show', ids(s.p[p].f.filter(u => u.fd && !isTk(u))), 'Stroke of Midnight: choose whose mask comes off.');
+      if (!i) return;
+      unmask(s, find(s, i));
+      draw(s, p);
+    }
+  },
+  GUESS: {
+    ok: (s, p) => s.p[p].f.some(u => u.fd && !isTk(u)),
+    go: (s, p) => {
+      const i = choose(s, p, 'show', ids(s.p[p].f.filter(u => u.fd && !isTk(u))), 'Guess the Guest: choose who your rival has to guess.');
+      if (!i) return;
+      const u = find(s, i),
+        say = choose(s, 1 - p, 'guess', GROUPS, 'Guess the Guest: who is behind this mask?', false, {u: i});
+      emit({k: 'guess', p: 1 - p, uid: i, say});
+      const right = inA(u.id, say); // Dubu is in neither group, the duo is in both
+      unmask(s, u);
+      emit({k: 'note', uid: i, t: right ? 'Right!' : 'Wrong!'});
+      if (!right) for (let n = 0; n < 2; n++) draw(s, p);
+    }
+  },
+  BALL: {},
+  LION_m: {
+    die: (s, p) => {
+      for (let n = 0; n < 2; n++)
+        if (!revive(s, p, 'grave', (c, i) => c.r === 1 && inA(i, 'm'), 'Two-Man Lion: choose who climbs out of the costume')) return;
+    }
+  },
+  HOST_m: {
+    rift: (s, p, u) => {
+      for (const q of s.p) for (const w of q.f.slice()) if (w !== u && !w.fd) hide(s, w);
+      mix(s, p);
+    }
+  },
+  FACE_m: {
+    rift: (s, p) => {
+      for (const u of masked(s.p[p])) if (!isTk(u)) unmask(s, u);
+    }
+  },
+  DUET_m: {
+    rift: (s, p) => {
+      const t = rival(s, p, 'One Masked Dance: choose who gets the mask.');
+      if (t) hide(s, t, s.t + 1);
+    }
+  },
   PIKE_k: {hand: (s, p) => up(s, p).some(u => inA(u.id, 'k'))},
   LANCE_k: {hand: (s, p) => foes(s, p).length > s.p[p].f.length && cardsOf(s, p, 'k') > 0},
   COUR_k: {
@@ -2198,14 +2948,7 @@ const FX = {
     ok: (s, p) => s.p[p].f.length < ZONES && foes(s, p).some(u => !u.fd && C(u).r),
     go: (s, p) => {
       const u = rival(s, p, 'Choose a unit to take control of this turn.', u => C(u).r, {steal: 1});
-      if (!u || s.p[p].f.length >= ZONES) return; // your own answer to an answer may have taken the last space
-      s.p[1 - p].f = foes(s, p).filter(w => w !== u);
-      u.p = p;
-      u.ret = true;
-      u.atkd = u.arr = false;
-      u.enc = 0;
-      s.p[p].f.push(u);
-      emit({k: 'steal', uid: u.uid, p});
+      if (u) charm(s, p, u); // your own answer to an answer may have taken the last space
     }
   },
   ROOF: {},
@@ -2380,7 +3123,7 @@ const FX = {
   SURF_f: {
     trap: {
       on: ['attack', 'direct'],
-      ok: (s, p) => up(s, p).length > 2,
+      ok: (s, p) => s.p[p].f.length > 2,
       go: (s, p, u, x) => {
         const a = find(s, x.x);
         if (a) leave(s, a, 'hand');
@@ -2471,7 +3214,7 @@ const FX = {
   }
 };
 const bare = (s, p) => up(s, p).filter(u => !u.eq);
-const MATCH = {AGAIN: 1, PEPPER: 1}; // once per match cards, remembered in done
+const MATCH = {AGAIN: 1, PEPPER: 1, OUT: 1}; // once per match cards, remembered in done
 // You can play any number of copies of a Rite in a turn, unless its text starts with "Once per turn". Copies of a Continuous card add up.
 const ONCE = new Set(Object.keys(RITES).filter(i => RITES[i][1].startsWith('Once per turn')));
 const playable = (s, p, id) => {
@@ -2492,10 +3235,11 @@ let SEE = -1; // while thinking ahead: the player doing the thinking, who can't 
 // trap.ok: a condition printed after "When your rival ...". x says what is happening: {x: attacker, y: target, u: unit, id: Rite}
 const trapsFor = (s, p, ev, x) =>
   [...s.p[p].m, ...s.p[p].f].filter(u =>
-    u.ct
+    u.ct || u.pt
       ? false
       : u.fd
-        ? !u.arr &&
+        ? s.p[p].m.includes(u) && // a masked Umbral in the unit zone can't answer
+          !u.arr &&
           FX[u.id]?.trap?.on.includes(ev) &&
           (!FX[u.id].trap.ok || FX[u.id].trap.ok(s, p, x)) &&
           (SEE < 0 || SEE === p || (CH && CH.i < CH.ans.length))
@@ -2555,9 +3299,11 @@ function respond(s, ev, x) {
 }
 
 /* ---- battle ---- */
-const blocks = q => q.f.some(u => !u.fd && u.st > 0);
+const blocks = q => q.f.some(u => u.st > 0); // a masked unit is in Guard and blocks too
 // x is the attacker, t the target (null for a direct attack)
-const crawl2 = (s, u) => crawls(u) || (sleeps(u.id) && s.p[u.p].stage === 'CRIB');
+// The Host of the Ball walks past everybody behind a mask: only a face-up blocker stops him.
+const strolls = (s, u) => u.id === 'HOST_m' && !u.neg && !s.p[1 - u.p].f.some(w => !w.fd && w.st > 0);
+const crawl2 = (s, u) => crawls(u) || (u.jmp === s.t && !u.neg) || strolls(s, u) || (sleeps(u.id) && s.p[u.p].stage === 'CRIB');
 const crib = s => s.p.some(q => q.stage === 'CRIB');
 function legalTarget(s, t, x) {
   if (x && x.id === 'DIVH_k' && !x.neg && (!t || (x.hits && x.hits.includes(t.uid)))) return false;
@@ -2594,7 +3340,8 @@ function fight(s, xi, ti) {
     d = 1 - a,
     x = find(s, xi);
   let y = ti ? find(s, ti) : null;
-  if (MULTI[x.id] && !x.neg && (x.enc = (x.enc || 0) + 1) < MULTI[x.id]);
+  if (x.enc < 0 && !x.neg) x.enc = 0;
+  else if (MULTI[x.id] && !x.neg && (x.enc = (x.enc || 0) + 1) < MULTI[x.id]);
   else if (x.id === 'DIVH_k' && !x.neg && y) x.hits = [...(x.hits || []), ti];
   else x.atkd = true;
   if (y && !wall(y)) {
@@ -2624,28 +3371,37 @@ function fight(s, xi, ti) {
   if (!find(s, xi) || (x.st === 2 && !(door(s, x) && s.t > (x.nap || 0))) || (y && !find(s, y.uid))) return;
   battle(s, x, y);
 }
-// Strikers in Strike can attack again after they destroy a unit, once a turn.
+// Strikers in Strike can attack again after they destroy a unit, once a turn. An attack that was free anyway (Geon after his reveal) doesn't use that up.
 const tough = u => u.id === 'SENT_g' && !u.neg && !u.sav; // survives once per turn
 const again = u => C(u).c === 'ST' && u.st === 0 && !u.neg;
 function battle(s, x, y) {
   const a = x.p,
     d = 1 - a;
+  // An attack on a masked unit: mask off, then its effect, then the hit, if both are still there to fight. It is in Guard, so it takes half damage and nothing passes through. It was caught by surprise, so it doesn’t hit back this once.
+  const caught = y && y.fd;
+  if (y && y.fd) {
+    unmask(s, y, x);
+    const k = FX[y.id],
+      f = k && (!k.need || k.need(s, d, y)) && (k.caught || k.rev),
+      r = f && fire(y, () => f(s, d, y, x));
+    nextGuest(s, d);
+    if (s.win >= 0) return;
+    if (r === 'stop' || !find(s, x.uid) || !find(s, y.uid) || x.p !== a || x.fd || (x.st === 2 && !door(s, x))) {
+      emit({k: 'stop', uid: x.uid, to: y.uid, p: a});
+      return;
+    }
+  }
   // Yeon Strikes First: a Guardian's hit back lands first. If it destroys the attacker, the attack does nothing.
   const first =
-    !!y && !y.fd && y.st === 2 && isGu(y) && s.p[y.p].f.some(w => w.id === 'DRIL_g' && live(w)) && x.dmg + atkOf(s, y) >= hpOf(s, x) && !tough(x);
+    !!y && !caught && y.st === 2 && isGu(y) && s.p[y.p].f.some(w => w.id === 'DRIL_g' && live(w)) && x.dmg + atkOf(s, y) >= hpOf(s, x) && !tough(x);
   if (first) emit({k: 'note', uid: y.uid, t: 'Hits back first'});
   emit({k: 'clash', uid: x.uid, to: y ? y.uid : null, p: a, first, past: !y && blocks(s.p[d]) && crawl2(s, x)});
   if (first) {
     const n = atkOf(s, y);
     x.dmg += n;
     emit({k: 'hit', uid: x.uid, n});
-    leave(s, x, 'die', true);
+    if (!spared(s, x)) leave(s, x, 'die', true);
     return;
-  }
-  if (y && y.fd) {
-    y.fd = false;
-    y.st = 2;
-    emit({k: 'flip', uid: y.uid});
   }
   const atk = hitOf(s, x);
   if (!y) {
@@ -2653,11 +3409,12 @@ function battle(s, x, y) {
     return;
   }
   const dm = y.st === 2 ? half(atk) : atk;
-  const back = y.st === 2 ? atkOf(s, y) : 0; // only Guard hits back
+  const back = y.st === 2 && !caught ? atkOf(s, y) : 0; // only Guard hits back
   y.dmg += dm;
   emit({k: 'hit', uid: y.uid, n: dm});
   let dead = y.dmg >= hpOf(s, y);
   const ex = y.dmg - hpOf(s, y);
+  if (dead && spared(s, y)) dead = false;
   if (dead && tough(y)) {
     dead = false;
     y.sav = true;
@@ -2669,12 +3426,13 @@ function battle(s, x, y) {
     emit({k: 'hit', uid: x.uid, n: back});
   }
   let xd = x.dmg >= hpOf(s, x);
+  if (xd && spared(s, x)) xd = false;
   if (xd && tough(x)) {
     xd = false;
     x.sav = true;
     x.dmg = hpOf(s, x) - 10;
   }
-  if (again(x) && dead && !xd && once(s, a, 'again' + x.uid)) {
+  if (again(x) && x.atkd && dead && !xd && once(s, a, 'again' + x.uid)) {
     x.atkd = false;
     emit({k: 'note', uid: x.uid, t: 'Attacks again'});
   }
@@ -2690,19 +3448,22 @@ function battle(s, x, y) {
 /* ---- everything a player can do in a main phase ---- */
 const pays = (u, c) => {
   const k = C(u);
+  if (u.pt || c === '#') return !!u.pt && c === '#';
   return (
     c === 'unit' ||
-    (c === 'any'
-      ? k.c !== 'TK'
-      : c[0] === '^'
-        ? k.c === 'CE' && inA(u.id, c.slice(1))
-        : c[0] === '~'
-          ? k.c !== 'TK' && inA(u.id, c.slice(1))
-          : c[0] === '@'
-            ? k.c !== 'TK' && inA(u.id, c[1])
-            : c === 'GU'
-              ? isGu(u)
-              : k.c === c)
+    (c === 'mask'
+      ? u.fd // actions() only offers units from the unit zone for this
+      : c === 'any'
+        ? k.c !== 'TK'
+        : c[0] === '^'
+          ? k.c === 'CE' && inA(u.id, c.slice(1))
+          : c[0] === '~'
+            ? k.c !== 'TK' && inA(u.id, c.slice(1))
+            : c[0] === '@'
+              ? k.c !== 'TK' && inA(u.id, c[1])
+              : c === 'GU'
+                ? isGu(u)
+                : k.c === c)
   );
 };
 const riftOpen = (s, p) => s.p[p].nb < SHIELDS; // your Rift opens when your own first shield breaks
@@ -2729,7 +3490,7 @@ function actions(s, m1) {
     for (const id of q.rifts) {
       let sets = [[]];
       for (const n of CARDS[id].cost) {
-        const o = [...q.f, ...traps(q)].filter(u => !u.ret && pays(u, n)).map(u => u.uid);
+        const o = [...q.f, ...(n === 'mask' ? [] : q.m.filter(u => u.fd || u.pt))].filter(u => !u.ret && pays(u, n)).map(u => u.uid);
         sets = sets.flatMap(z => o.filter(u => !z.includes(u)).map(u => [...z, u]));
       }
       const done = {};
@@ -2744,6 +3505,7 @@ function actions(s, m1) {
     if (live(u) && FX[u.id]?.ig && !q.used['i' + u.id] && FX[u.id].ig.ok(s, me, u)) v.push({k: 'ig', uid: u.uid, id: u.id});
   }
   if (room) for (const u of traps(q)) if (!u.arr) v.push({k: 'flip', uid: u.uid});
+  for (const u of q.f) if (canShow(s, u)) v.push({k: 'flip', uid: u.uid});
   for (const id of uniq(q.grave)) if (FX[id]?.gy && !q.used['g' + id] && FX[id].gy.ok(s, me)) v.push({k: 'gy', id});
   return v;
 }
@@ -2773,7 +3535,8 @@ function act(s, x) {
     put(s, me, x.id, 2, {fd: true});
   } else if (x.k === 'flip') {
     const u = find(s, x.uid);
-    reveal(s, u);
+    if (q.f.includes(u)) unmask(s, u);
+    else reveal(s, u);
   } else if (x.k === 'ig') {
     mark(q, 'i' + x.id);
     by({uid: x.uid, id: x.id, p: me}, () => {
@@ -2830,8 +3593,11 @@ function act(s, x) {
       } else q.grave.push(x.id);
     }
   } else if (x.k === 'rift') {
-    const ms = x.mats.map(i => find(s, i)).filter(Boolean),
-      names = (emit({k: 'rift', id: x.id, p: me, mats: x.mats}), ms.filter(live)).map(u => u.id),
+    const ms = x.mats
+        .map(i => find(s, i))
+        .filter(Boolean)
+        .sort((a, b) => !!b.pt - !!a.pt),
+      names = (emit({k: 'rift', id: x.id, p: me, mats: x.mats}), ms.filter(u => live(u) && !u.pt)).map(u => u.id),
       pin = ms.some(u => u.eq === 'PIN');
     ms.forEach(u => leave(s, u, 'grave'));
     q.rs = 1;
@@ -2911,6 +3677,8 @@ function startTurn(s) {
     });
   if (crewed(s, me) && !s.p[1 - me].bd) st('DINER', () => scorch(s, me, 20 * crewed(s, me), 1));
   sting(s, me, 'STACK_h', 60);
+  if (q.f.length < s.p[1 - me].f.length && countP(q))
+    st('GALL', () => inOrder(s, () => jump(s, me, 'Gallery at Midnight: summon one of your paintings?', true)));
   const ns = cardsOf(s, me, 'h');
   for (const u of q.f.slice())
     if (u.eq === 'HAT' && u.eqo === me && ns > 2 && s.win < 0 && !s.p[1 - me].bd)
@@ -2941,12 +3709,14 @@ function endTurn(s) {
       }
       if (u.ret) {
         q.f = q.f.filter(w => w !== u);
-        const o = s.p[u.own];
-        u.p = u.own;
+        const to = u.bk ? u.bk - 1 : u.own, // a match saved before bk existed
+          o = s.p[to];
+        u.p = to;
         u.ret = false;
+        u.bk = 0;
         if (o.f.length < ZONES) o.f.push(u);
         else {
-          o.grave.push(u.id);
+          if (!isTk(u) && !isR(u)) s.p[u.own].grave.push(u.id); // a mask can charm tokens and Rift cards too
           if (u.eq) s.p[u.eqo].grave.push(u.eq);
         }
       }
@@ -2962,7 +3732,7 @@ const WORTH = new Map(
       return [id, c.c === 'RI' ? 32 : c.c === 'UM' ? 30 : c.r === 2 ? 36 : 0.3 * c.a + 0.2 * c.h + (FX[id]?.ns || FX[id]?.hand ? 8 : 0)];
     })
   ),
-  worth = id => WORTH.get(id),
+  worth = id => WORTH.get(id) ?? 25,
   FROMGY = new Set([...Object.keys(FX).filter(i => FX[i].gy), 'BACK_n']),
   // Units whose effect keeps working while they stand there: the best ones to Silence
   KEEPS = new Set([
@@ -2972,8 +3742,45 @@ const WORTH = new Map(
   ]);
 const leftOf = (s, u) => Math.max(0, hpOf(s, u) - u.dmg),
   uval = (s, u) => 0.5 * (atkOf(s, u) - u.tmp) + 0.4 * leftOf(s, u) + (isTk(u) ? 5 : 15);
+// What a masked unit is worth while the mask is on. An unknown one is always worth the same to the other side.
+const WAIT = {PIKE_m: 98, COUR_m: 90, SCOUT_m: 85, BROOD_m: 83, LANCE_m: 93, ARCH_m: 78, SENT_m: 88, NEED_m: 81, GATE_m: 76, DUMMY_m: 18},
+  burns = (s, p) => crewed(s, p) > 0 || s.p[p].stage === 'DINER',
+  // some guests are worth more when there is somebody on the other side for them
+  guestWorth = (s, u) => {
+    let v = 0;
+    for (const w of foes(s, u.p))
+      if (!w.fd) {
+        const k = uval(s, w);
+        if (u.id === 'SENT_m') v += leftOf(s, w) <= 30 ? 0.5 * k : 4;
+        else if (u.id === 'LANCE_m') v = Math.max(v, 0.5 * k);
+      }
+    if (u.id === 'BROOD_m') v += s.p[u.p].f.length < ZONES || u.fd ? 14 : 0;
+    if (u.id === 'GATE_m' && burns(s, 1 - u.p)) v += 30;
+    if (u.id === 'ARCH_m' && hidden(s, u.p).length) v += s.p[1 - u.p].stage === 'DINER' ? 45 : 18;
+    return v;
+  },
+  maskVal = (s, u, mine) => (mine || u.kn ? (WAIT[u.id] ?? 0.5 * uval(s, u)) + (mine ? guestWorth(s, u) : 0) : 150);
 const HW = 1.8,
   STYLE = {hp: 1, hand: 27, fd: 45, thr: 0.5};
+// What a painting on the wall is worth: more if a better unit is waiting in it, less when the zone is nearly full.
+const PT = {base: 28, per: 0.35, full: 8, fire: 25},
+  // what Haetae's fire would do right now if he climbed out
+  fire30 = (s, p) => {
+    let v = 0;
+    for (const w of foes(s, p)) if (!w.fd) v += leftOf(s, w) <= 30 ? 0.5 * uval(s, w) : 4;
+    return v;
+  },
+  pval = (s, u) => PT.base + PT.per * worth(u.id) + (u.id === 'SENT_p' ? Math.min(PT.fire, 0.4 * fire30(s, u.p)) : 0),
+  popv = (s, u) =>
+    CARDS[u.id].a +
+    0.5 * CARDS[u.id].h +
+    (u.id === 'SENT_p'
+      ? 1.5 * fire30(s, u.p)
+      : u.id === 'GATE_p' && has(s.p[u.p].grave, isPic)
+        ? 25
+        : u.id === 'LANCE_p' && s.cur === u.p && !s.p[1 - u.p].bd
+          ? 40
+          : 0);
 function score(s, me, battle) {
   if (s.win >= 0) return s.win === me ? 1e6 : -1e6;
   let v = 0;
@@ -2987,18 +3794,22 @@ function score(s, me, battle) {
     } else y += 34 * Math.min(q.hand.length, 7) + 6 * Math.max(0, q.hand.length - 7);
     if (q.deck.length < 4) y -= 30 * (4 - q.deck.length);
     if (q.stage) y += 38;
-    for (const u of q.m) y += u.fd ? STYLE.fd : 36;
+    if (i === me && q.f.length === ZONES) for (const u of q.f) if (u.id === 'DUMMY_m') y -= 12; // a stage full of straw leaves no room for guests
+    for (const u of q.m) y += u.fd ? STYLE.fd : u.pt ? pval(s, u) : 36;
+    if (q.m.length === MZONES && countP(q)) y -= PT.full;
     for (const g of q.grave) if (FROMGY.has(g)) y += 6;
+    if (i !== me && q.stage === 'DINER' && (s.p[me].hand.includes('ARCH_m') || s.p[me].deck.includes('ARCH_m'))) y += 30 * crewed(s, i);
     for (const u of q.f) {
       if (u.fd) {
-        y += STYLE.fd;
+        y += maskVal(s, u, i === me);
         continue;
       }
       if (u.ret) {
-        y += (i === me ? -1 : 1) * uval(s, u);
+        y += (i === me || s.cur !== i ? -1 : 1) * uval(s, u); // charmed in its own turn: it goes home when the turn ends
         continue;
       }
       y += uval(s, u) + (u.eq ? 22 : 0) + (u.eq === 'PHONES' ? 8 * Math.min(3, traps(s.p[1 - i]).length) : 0);
+      if (i === me && (u.id === 'GATE_m' || u.id === 'LION_m') && u.st === 2 && live(u) && burns(s, 1 - me)) y += 25; // a Guardian in Guard halves Burn
       if (battle && i === me && !u.atkd && u.st < 2) y += 0.4 * u.tmp;
     }
     v += i === me ? y : -y;
@@ -3013,7 +3824,8 @@ function score(s, me, battle) {
       th += Math.min(a, 100);
     }
   for (const u of q.f)
-    if (!u.fd) {
+    if (u.fd) b++;
+    else {
       if (u.st > 0) b++;
       if (u.st === 2) v += 0.12 * leftOf(s, u) - 0.25 * C(u).a;
     }
@@ -3067,6 +3879,7 @@ function auto(s, p, kind, opts, x) {
       const u = U(i);
       if (u.fd) return 45;
       if (u.ct) return 42;
+      if (u.pt) return pval(s, u) + 3 * countP(s.p[u.p]);
       if (x.atk) return atkOf(s, u);
       const v = uval(s, u) + (x.sil && KEEPS.has(u.id) ? 60 : 0);
       return x.n
@@ -3096,27 +3909,56 @@ function auto(s, p, kind, opts, x) {
         ? leftOf(s, u) * 0.5 + (u.st > 0 ? 20 : 0) - (isGu(u) ? 25 : 0)
         : atkOf(s, u) * (canAttack(s, u) ? 1 : 0.4) + (isTk(u) ? -15 : 0) + (u.st === 2 ? -30 : 0);
     });
-  if (kind === 'give') return best(opts, i => -uval(s, U(i)));
+  if (kind === 'give') return best(opts, i => -(U(i).fd ? maskVal(s, U(i), true) : uval(s, U(i))));
+  if (kind === 'guess') return pickGroup(s, U(x.u));
   if (kind === 'pay') return best(opts, i => -worth(i));
   if (kind === 'stance') return x.tok ? 1 : opts.includes(2) ? 2 : opts[0];
   if (kind === 'dump') return best(opts, i => (FROMGY.has(i) ? 40 : 0) + (CARDS[i].c === 'UM' ? 20 : 0) + CARDS[i].h * 0.1);
+  if (kind === 'painting') return best(opts, i => (x.spend ? -pval(s, U(i)) : popv(s, U(i))));
+  if (kind === 'hang') return best(opts, i => CARDS[i].a + 0.5 * CARDS[i].h);
   const q = s.p[p];
   return best(opts, i => worth(i) - (q.hand.includes(i) ? 9 : 0) + (kind === 'field' ? CARDS[i].a * 0.5 : 0));
 }
+// Who could be behind an unknown mask: every masked card there is, less the copies its owner has already shown.
+let DEEP = 0;
+const unknown = u => u.fd && !u.kn && u.p !== SEE,
+  swap = (u, id) => {
+    u.id = id;
+    u.k = CARDS[id];
+  },
+  guests = (s, u) => {
+    const q = s.p[u.p],
+      seen = id => q.grave.filter(i => i === id).length + q.f.filter(w => w.id === id && (!w.fd || w.kn)).length;
+    return [...MASKED].map(id => [id, Math.max(0, (id === 'DUMMY_m' ? 1 : 3) - seen(id))]).filter(g => g[1]);
+  };
+// The computer guesses like a person: by who could still be there, never by looking.
+const pickGroup = (s, u) => {
+  if (u.kn) return GROUPS.find(g => inA(u.id, g)) || GROUPS[0];
+  let a = 0,
+    b = 0;
+  for (const [id, k] of guests(s, u)) {
+    if (inA(id, GROUPS[0])) a += k;
+    if (inA(id, GROUPS[1])) b += k;
+  }
+  return Math.random() * (a + b) < a ? GROUPS[0] : GROUPS[1];
+};
 function imagine(s) {
   for (let k = 0; k < 14 && s.win < 0; k++) {
+    DEEP++;
     const b = pickAttack(s);
+    DEEP--;
     if (!b) break;
     if (b.emp) boost(s, b.x, b.emp);
     else {
       const t = b.t && find(s, b.t);
-      if (t && t.fd) t.id = 'NEED_n';
+      if (t && unknown(t)) swap(t, 'MASK');
       attack(s, b.x, b.t || null);
     }
   }
 }
 // How good is this position for me, once the attacks and the rival's reply are played out?
 function judge(z, me, m1) {
+  veil(z, me);
   if (z.win >= 0) return score(z, me, false);
   if (z.cur !== me) return score(z, me, false);
   if (m1 && z.t > 1) imagine(z);
@@ -3156,7 +3998,9 @@ function prune(s, v) {
     cost = a =>
       a.mats.reduce((n, i) => {
         const u = find(s, i);
-        return n + uval(s, u) - (u.atkd ? 12 : 0) - (FX[u.id]?.mat ? 15 : 0);
+        return (
+          n + (u.fd && s.p[u.p].f.includes(u) ? maskVal(s, u, true) : u.pt ? pval(s, u) : uval(s, u)) - (u.atkd ? 12 : 0) - (FX[u.id]?.mat ? 15 : 0)
+        );
       }, 0);
   for (const k in by)
     by[k]
@@ -3180,8 +4024,21 @@ const hunch = (s, me, id) =>
         : id === 'VOTE' && topAtk(s, 1 - me) < 60
           ? -30
           : 0;
+// Giving up a guest who could take the mask off this very turn wastes what it does: reveal first, give it up afterwards.
+const HASTE = 45,
+  hasty = (s, a) =>
+    (a.mats || (a.trib ? [a.trib] : [])).reduce((n, i) => {
+      const u = find(s, i);
+      return n + (u.fd && s.p[u.p].f.includes(u) && canShow(s, u) && (FX[u.id]?.own || FX[u.id]?.rev) ? HASTE : 0);
+    }, 0);
+// The computer thinks on a copy in which every guest of the rival it hasn't seen is the stand-in, so it can't act on what is behind the mask.
+const veil = (s, me) => {
+  for (const u of s.p[1 - me].f) if (u.fd && !u.kn) swap(u, 'MASK');
+  return s;
+};
 function pickAction(s, m1, noise = 0) {
   const me = s.cur;
+  s = veil(clone(s), me);
   return think(me, () => {
     const n = () => (noise ? (Math.random() - 0.5) * noise : 0);
     let bv = judge(clone(s), me, m1) + 0.5,
@@ -3190,7 +4047,7 @@ function pickAction(s, m1, noise = 0) {
       const z = clone(s);
       z.seed = 1 + Math.floor(Math.random() * 2e9);
       apply(z, a);
-      const v = judge(z, me, m1) + n() + (a.k === 'rite' ? hunch(s, me, a.id) : 0);
+      const v = judge(z, me, m1) + n() + (a.k === 'rite' ? hunch(s, me, a.id) : 0) - hasty(s, a);
       if (v > bv) {
         bv = v;
         b = a;
@@ -3202,17 +4059,28 @@ function pickAction(s, m1, noise = 0) {
 // Best next attack, or null. Face-down cards are treated as unknown.
 function pickAttack(s, noise = 0) {
   const me = s.cur;
+  if (!DEEP) s = veil(clone(s), me);
   return think(me, () => {
     const base = score(s, me, true);
     let bv = base + 1,
       b = null;
     const fight = (u, t, bo) => {
-      const z = clone(s);
-      if (bo) boost(z, bo, u.uid);
-      const w = t && find(z, t.uid);
-      if (w && w.fd) w.id = 'NEED_n';
-      attack(z, u.uid, t ? t.uid : null);
-      return score(z, me, true) - (t && t.fd ? 5 : 0);
+      const go = id => {
+        const z = clone(s);
+        if (bo) boost(z, bo, u.uid);
+        if (id) swap(find(z, t.uid), id);
+        attack(z, u.uid, t ? t.uid : null);
+        return score(z, me, true);
+      };
+      if (!t || !unknown(t)) return go();
+      if (DEEP) return go('MASK');
+      let v = 0,
+        n = 0;
+      for (const [id, k] of guests(s, t)) {
+        v += k * go(id);
+        n += k;
+      }
+      return v / n;
     };
     for (const u of s.p[me].f) {
       if (!canAttack(s, u)) continue;
@@ -3245,9 +4113,10 @@ function pickAttack(s, noise = 0) {
   });
 }
 // What an attack would do from public information only: hidden cards stay unknown.
-function preview(s, xi, ti) {
+// eyes: the player who is looking. An unknown mask shows nothing. A mask the rival has seen through (kn) is worked out in full, and so is your own.
+function preview(s, xi, ti, eyes = s.cur) {
   const t = ti && find(s, ti);
-  if (t && t.fd) return {unknown: true};
+  if (t && t.fd && !t.kn && t.p !== eyes) return {unknown: true};
   const z = clone(s),
     k = [CH, E];
   CH = null;
@@ -3260,11 +4129,13 @@ function preview(s, xi, ti) {
   return {
     dmg: sum(ti),
     kill: !!ti && !find(z, ti),
+    hangs: ev.some(e => e.k === 'enter' && e.pt && e.from === ti),
     back: sum(xi),
     lost: !find(z, xi),
     foe: hp ? hp.n : 0,
     shield: !!hp?.broke,
-    wins: z.win === s.cur
+    wins: z.win === s.cur,
+    stop: ev.some(e => e.k === 'stop')
   };
 }
 
@@ -3286,6 +4157,7 @@ function work(s, fn, ans) {
   }
 }
 function solve(s, fn, ans, ask) {
+  if (ask.kind === 'guess') return pickGroup(s, find(s, ask.info.u));
   if (ask.kind === 'dare') return think(ask.p, () => auto(s, ask.p, 'dare', ask.opts, ask.info));
   let bv = -1e18,
     b = null;
@@ -3312,7 +4184,9 @@ function solve(s, fn, ans, ask) {
         return judge(z, p, true);
       }) -
       (ask.kind === 'trap' && x != null ? 12 : 0) +
-      (x != null && x === first ? 3 : 0);
+      (x != null && x === first ? 3 : 0) +
+      (x === 'BALL' && ask.kind === 'gain' && s.p[p].stage !== 'BALL' && !s.p[p].hand.includes('BALL') ? 25 : 0) +
+      (x === 'ARCH_m' && ask.kind === 'gain' && s.p[1 - p].stage === 'DINER' && !s.p[p].hand.includes(x) ? 45 : 0);
     if (v > bv) {
       bv = v;
       b = x;
@@ -3333,6 +4207,16 @@ function run(s, fn) {
 // Cards that still wait for their real picture. They follow the rules, but the page keeps them out of packs, the collection, the list of all cards and the deck builder.
 // When a picture is there: put it in art/ID.jpg, run `npm run cards ID`, look at the card, and take its id off this list.
 const SOON = new Set(''.split(' ').filter(Boolean));
+// A deck is offered as soon as none of its cards, and no token of its crew, is on that list. Its crew's packs come out on the same day.
+// Until then even the finished cards of that crew wait, so nobody finds half a crew.
+const deckReady = k =>
+    !!DECKS[k] && ![...listOf(k), ...DECKS[k].rifts, ...Object.keys(TOKENS).filter(i => TAG[k] && inA(i, TAG[k]))].some(i => SOON.has(i)),
+  openCrews = () => Object.fromEntries(Object.entries(CREW).filter(([c]) => deckReady(Object.keys(TAG).find(k => TAG[k] === c)))),
+  cardWaits = id => {
+    const of = Object.keys(CREW).filter(c => inA(id, c)),
+      open = openCrews();
+    return SOON.has(id) || (of.length > 0 && !of.some(c => open[c]));
+  };
 // Printed on the cards: rarity (1 Demo Tape to 4 Breakout Single) and the full art versions (5 Midnight Encore, 6 Lost Master).
 const RARITY = {
     'PIKE_k': 2,
@@ -3476,7 +4360,50 @@ const RARITY = {
     'DARE': 1,
     'FOOD_h': 2,
     'BILL': 1,
-    'EYES_h': 4
+    'EYES_h': 4,
+    // Masked Ball
+    'PIKE_m': 2,
+    'COUR_m': 1,
+    'SCOUT_m': 2,
+    'BROOD_m': 2,
+    'LANCE_m': 3,
+    'ARCH_m': 2,
+    'SENT_m': 1,
+    'NEED_m': 3,
+    'GATE_m': 2,
+    'CIND_m': 1,
+    'HOLL_m': 1,
+    'BALL': 2,
+    'CIRCLE': 2,
+    'STRAW': 1,
+    'MIDNT': 1,
+    'GUESS': 2,
+    'HOST_m': 4,
+    'FACE_m': 4,
+    'DUET_m': 4,
+    'LION_m': 4,
+    'DUMMY_m': 1,
+    // Living Paintings
+    'PIKE_p': 2,
+    'SCOUT_p': 1,
+    'READ_p': 1,
+    'BROOD_p': 2,
+    'COUR_p': 1,
+    'SENT_p': 2,
+    'GATE_p': 3,
+    'LANCE_p': 3,
+    'CIND_p': 2,
+    'HOLL_p': 1,
+    'FRAME': 2,
+    'COAT': 1,
+    'GALL': 2,
+    'SPLAT': 1,
+    'OUT': 2,
+    'FIVE_p': 4,
+    'RIDE_p': 4,
+    'MOON_p': 4,
+    'DRAG_p': 4,
+    'FRAM_p': 1
   },
   FULLART = [
     ['PIKE_k', 5, 'hana5'],
@@ -3510,9 +4437,16 @@ const RARITY = {
 if (typeof module !== 'undefined')
   module.exports = {
     SOON,
-    RARITY,
+    deckReady,
+    openCrews,
+    cardWaits,
     LINEUP,
     DIVINE,
+    MASKED,
+    hide,
+    mix,
+    canShow,
+    forEyes,
     WEAK,
     fade,
     ONCE,
@@ -3532,6 +4466,7 @@ if (typeof module !== 'undefined')
     CARDS,
     DECKS,
     CREW,
+    TAG,
     RARITY,
     FULLART,
     FX,

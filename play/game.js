@@ -10,7 +10,7 @@
     return a;
   };
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const FX = cardfx({calm, rate: () => (fast ? 3 : 1)}); // one animation for each kind of effect
+  const ANI = cardfx({calm, rate: () => (fast ? 3 : 1)}); // one animation for each kind of effect. FX is something else: what the cards do, in engine.js
   const KIND = {ST: 'Striker', GU: 'Guardian', EN: 'Enchanter', UM: 'Umbral', RI: 'Rite', CE: 'Rift card', TK: 'Token'},
     MK = {rite: 'Normal Rite', stage: 'Stage Rite', cont: 'Continuous Rite', equip: 'Equip Rite'},
     kindOf = c => (c.c === 'RI' ? MK[c.kind] : KIND[c.c]);
@@ -36,7 +36,10 @@
     set(k, v) {
       try {
         localStorage.setItem('stolen-chorus-' + k, JSON.stringify(v));
-      } catch {}
+        return true;
+      } catch {
+        return false; // the browser has no room left, or keeps nothing
+      }
     }
   };
   const SAVE = 10;
@@ -49,6 +52,29 @@
     }
     return StoryRules.carryTale(s); // a chapter of the old story becomes a stop on the road
   };
+  // The match that was left in the middle, or null. A damaged one is thrown away: it would stop the whole game at every start.
+  const whole = s => {
+      const ids = a => Array.isArray(a) && a.every(i => CARDS[i]),
+        units = a => Array.isArray(a) && a.every(u => CARDS[u?.id]);
+      return (
+        s.G.t > 0 &&
+        s.G.p.length === 2 &&
+        (s.tale == null || !!StoryRules.STOPS[s.tale]) &&
+        s.G.p.every(
+          q => typeof q.n === 'string' && CARDS[q.face] && q.hp > 0 && [q.hand, q.deck, q.grave, q.rifts].every(ids) && [q.f, q.m].every(units)
+        )
+      );
+    },
+    waiting = () => {
+      const raw = store.get('save', null);
+      try {
+        const s = carry(raw);
+        if (s?.v === SAVE && whole(s)) return s;
+        if (s && s.v !== SAVE) return null; // from another version of the game
+      } catch {}
+      if (raw) store.set('save', null);
+      return null;
+    };
   let G = null,
     PG = null,
     ph = 'main1',
@@ -68,6 +94,12 @@
     return null;
   };
   const mine = () => !!G && G.cur === 0 && !busy && G.win < 0;
+  /* Masks. What the player may not know never gets as far as the page: a card of the rival nobody has seen goes by the id MASK, in names, pictures,
+     classes, labels and in the list of what happened. Ask nameOf() before writing a unit's name. */
+  const isMask = u => u.fd && G.p[u.p].f.includes(u), // behind a mask in the unit zone. A hidden Umbral lies in the Rite zone
+    secret = u => u.fd && u.p === 1 && !(u.kn && isMask(u)),
+    nameOf = u => (secret(u) ? (isMask(u) ? 'a masked guest' : 'a hidden card') : C(u).n),
+    offs = () => (mine() && ph !== 'battle' ? actions(G, ph === 'main1').filter(a => a.k === 'flip' && isMask(find(a.uid))) : []); // masks you can take off now
 
   /* ---- the board: every card is one element that moves, turns and flips ---- */
   const zone = $('zone'),
@@ -173,17 +205,27 @@
     dress(e, d);
     return e;
   }
+  // Name tags are narrow: one short word. Cards with two or more people on them have their own (names.js, SHORT).
+  const tagName = id => SHORT[id] || SHORT[CARDS[id].who[0]] || CARDS[id].who[0] || CARDS[id].n;
   function dress(e, d) {
     Object.assign((e.d = e.d || {}), d);
     d = e.d;
     const im = e.querySelector('.fc'),
       bk = e.querySelector('.bk'),
-      pk = d.fd && !d.p ? d.id : '';
-    if (bk.dataset.i !== pk) {
-      bk.dataset.i = pk;
-      bk.innerHTML = pk ? pic(pk) : '';
+      pk = d.fd && d.id !== 'MASK' ? d.id : '', // your own hidden cards, and masks both of you have seen through
+      bi = (d.mk ? 'mask ' : '') + pk;
+    if (bk.dataset.i !== bi) {
+      bk.dataset.i = bi;
+      bk.className = d.mk ? 'bk mb' : 'bk';
+      bk.innerHTML = (pk ? pic(pk) : '') + (d.mk ? '<i class="msk"></i>' : '');
     }
-    if (im.dataset.i !== d.id && (!d.fd || !d.p)) {
+    if (d.id === 'MASK') {
+      if (im.dataset.i) {
+        im.removeAttribute('src');
+        delete im.dataset.i;
+        e.querySelector('.fo')?.remove();
+      }
+    } else if (im.dataset.i !== d.id) {
       im.src = IMG(skin(d.id, d.p));
       im.dataset.i = d.id;
       e.querySelector('.fo')?.remove();
@@ -197,30 +239,41 @@
       x.alt = '';
       e.querySelector('.rot').prepend(x);
     } else if (!d.eq && eq) eq.remove();
-    const mk = d.fd || d.ct ? '' : (d.neg ? '<i class="mute"></i>' : '') + (d.zz ? '<i class="zz">Z<b>z</b></i>' : '');
+    const pf = e.querySelector('.pf');
+    if (!d.pt) pf?.remove();
+    else if (pf?.dataset.i !== d.id) {
+      pf?.remove();
+      e.querySelector('.rot').insertAdjacentHTML('beforeend', `<span class="pf" data-i="${d.id}">${pic(d.id)}</span>`);
+    }
+    const mk = d.fd || d.ct || d.pt ? '' : (d.neg ? '<i class="mute"></i>' : '') + (d.zz ? '<i class="zz">Z<b>z</b></i>' : '');
     const mq = e.querySelector('.mk');
     if (mq.dataset.k !== mk) {
       mq.dataset.k = mk;
       mq.innerHTML = mk;
     }
-    e.querySelector('.ah').innerHTML =
-      d.fd || d.ct || d.a == null
+    e.querySelector('.ah').innerHTML = d.kn
+      ? `<em class="nt${d.p ? '' : ' eye'}">${d.p ? tagName(d.id) : 'Seen'}</em>` // both of you know who this is
+      : d.fd || d.ct || d.pt || d.a == null
         ? ''
         : `<b class="${d.a > d.a0 ? 'up' : d.a < d.a0 ? 'down' : ''}">${d.a}</b><b class="${d.h < d.h0 ? 'down' : d.h > d.h0 ? 'up' : ''}">${Math.max(0, d.h)}</b>`;
   }
   const asleep = u => !u.fd && u.st === 2 && (u.nap || 0) >= G.t;
   const facts = u => {
-    const c = CARDS[u.id];
+    const id = secret(u) ? 'MASK' : u.id,
+      c = CARDS[id];
     return {
       uid: u.uid,
-      id: u.id,
+      id,
       p: u.p,
+      mk: isMask(u),
+      kn: isMask(u) && !!u.kn,
+      pt: !!u.pt,
       st: u.st,
       fd: u.fd,
       ct: !!u.ct,
       eq: u.eq,
-      a: c.a != null ? atkOf(G, u) : null,
-      h: c.a != null ? hpOf(G, u) - u.dmg : null,
+      a: c.a != null && !u.fd ? atkOf(G, u) : null,
+      h: c.a != null && !u.fd ? hpOf(G, u) - u.dmg : null,
       a0: c.a,
       h0: c.h,
       neg: !!u.neg,
@@ -229,7 +282,7 @@
   };
   const state = (e, x = '') => {
     const d = e.d;
-    e.className = `u ${CARDS[d.id].c} ${d.fd || d.ct ? 'back s0' : 's' + (d.up ? 0 : d.st)}${d.fd ? ' fd' : ''}${d.fd && !d.p ? ' own' : ''}${d.neg && !d.fd ? ' neg' : ''}${d.zz && !d.fd ? ' nap' : ''} ${x}`;
+    e.className = `u ${d.mk ? 'mkd' : d.pt ? 'hung' : d.fd ? 'UM' : CARDS[d.id].c} ${(d.fd && !d.mk) || d.ct || d.pt ? 'back s0' : 's' + (d.up ? 0 : d.st)}${d.fd ? ' fd' : ''}${d.fd && !d.p ? ' own' : ''}${d.neg && !d.fd ? ' neg' : ''}${d.zz && !d.fd ? ' nap' : ''} ${x}`;
   };
   function drop(uid) {
     E[uid]?.remove();
@@ -240,7 +293,7 @@
     }
   }
   function clearBoard() {
-    FX.clear();
+    ANI.clear();
     for (const k in E) {
       E[k].remove();
       delete E[k];
@@ -250,7 +303,7 @@
       [null, null, null]
     ];
     mag = [Array(5).fill(null), Array(5).fill(null)];
-    stg = [null, null];
+    stg = []; // not null: that would mean "drawn, and empty", and the last match's Stages would stay
     $('fx').innerHTML = '';
   }
   function setStage(p, id) {
@@ -301,6 +354,7 @@
     const a = actions(G, ph === 'main1');
     if (!LES && a.some(x => x.k === 'rift')) return 'You can Rift Summon. Tap Rift.';
     if (a.some(x => ['summon', 'hss', 'set', 'rite'].includes(x.k))) return 'Tap a raised card to play it.';
+    if (a.some(x => x.k === 'flip' && isMask(find(x.uid)))) return 'Tap a glowing mask to take it off.';
     if (a.some(x => x.k === 'ig')) return 'A glowing unit has an effect ready.';
     if (a.some(x => x.k === 'gy')) return 'Your discard pile has an effect ready.';
     if (ph === 'main2' && !me().hand.length) return 'Attacks done. End your turn.';
@@ -313,12 +367,26 @@
     callT = 0;
     if (G) $('hint').innerHTML = `${hintText()}<small>Turn ${G.t}, ${G.cur ? 'rival’s turn' : ph === 'battle' ? 'your battle' : 'your turn'}</small>`;
   }
+  // Where the strip is low, two lines would run under the cards: one line there, in letters that fit.
+  function fitCall(h, b) {
+    if (b.textContent.length > 24) b.classList.add('ln');
+    if (L.mid > 40 || !b.isConnected) return;
+    b.classList.add('oneline');
+    // In the middle if it fits there, further left if it's long: the ? button on the right stays free.
+    const end = $('more').offsetLeft - 6;
+    if (b.offsetWidth > end - 4)
+      b.style.fontSize = Math.max(12, Math.floor((parseFloat(getComputedStyle(b).fontSize) * (end - 4)) / b.offsetWidth)) + 'px';
+    const w = b.offsetWidth;
+    b.style.left = Math.min(($('mid').clientWidth - w) / 2, end - w) - b.offsetLeft + 'px';
+  }
   // Big words go in the strip between the two sides, where no card ever sits.
   function call(t, c) {
     const h = $('hint');
     clearTimeout(callT);
     callAt = performance.now();
-    h.innerHTML = `<b class="cl${t.length > 24 ? ' ln' : ''}" style="color:${c || '#fff'}">${t}</b>`;
+    h.innerHTML = `<b class="cl" style="color:${c || '#fff'}">${t}</b>`;
+    const b = h.firstChild;
+    queueMicrotask(() => fitCall(h, b)); // by then names.js has put in the fan names, which are often longer
     if (!calm)
       h.firstChild.animate(
         [
@@ -342,7 +410,7 @@
     const x = sel && find(sel),
       keys = pick?.keys,
       acts = mine() && ph !== 'battle' ? actions(G, ph === 'main1') : [],
-      igs = new Set(acts.filter(a => a.k === 'ig').map(a => a.uid)),
+      igs = new Set(acts.filter(a => a.k === 'ig' || (a.k === 'flip' && isMask(find(a.uid)))).map(a => a.uid)),
       live_ = new Set();
     if (!hold) {
       for (const p of [0, 1]) {
@@ -390,17 +458,21 @@
           const s = document.createElement('span');
           s.className = 'pv';
           s.innerHTML = pv.unknown
-            ? '?'
-            : `<b>${pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.wins ? '<i>You win</i>' : pv.foe ? `<i>−${pv.foe} HP</i>${pv.shield ? '<i>Breaks a shield</i>' : ''}` : ''}${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
+            ? '<b>?</b>'
+            : `<b${pv.stop ? ' class="w"' : ''}>${pv.stop ? 'Stopped' : pv.kill ? 'KO' : '−' + pv.dmg}</b>${pv.hangs ? '<i class="hg">Will Hang</i>' : ''}${pv.wins ? '<i>You win</i>' : pv.foe ? `<i>−${pv.foe} HP</i>${pv.shield ? '<i>Breaks a shield</i>' : ''}` : ''}${pv.lost ? '<i>You lose it</i>' : pv.back ? `<i>Takes ${pv.back}</i>` : ''}`;
           e.append(s);
         }
         e.setAttribute(
           'aria-label',
           u.fd
-            ? own
-              ? `Your hidden ${C(u).n}`
-              : 'Hidden card'
-            : `${C(u).n}, ${u.ct ? 'Continuous' : `${atkOf(G, u)} attack, ${hpOf(G, u) - u.dmg} HP, ${STN[u.st]}${u.neg ? ', Silenced' : ''}${asleep(u) ? ', asleep' : ''}`}`
+            ? isMask(u)
+              ? secret(u)
+                ? 'Masked guest, in Guard'
+                : `${own ? 'Your ' : ''}${C(u).n}, behind a mask${u.kn && own ? '. Your rival knows' : ''}`
+              : own
+                ? `Your hidden ${C(u).n}`
+                : 'Hidden card'
+            : `${C(u).n}, ${u.pt ? 'a painting' : u.ct ? 'Continuous' : `${atkOf(G, u)} attack, ${hpOf(G, u) - u.dmg} HP, ${STN[u.st]}${u.neg ? ', Silenced' : ''}${asleep(u) ? ', asleep' : ''}`}`
         );
       }
     $('p0').className = 'who';
@@ -464,7 +536,7 @@
       };
     b.innerHTML = '';
     if (pick) {
-      if (pick.cancel) B('Cancel', () => pick.done(null));
+      if (pick.cancel) B(pick.no, () => pick.done(null));
       else B('Choose a lit card', null);
       return;
     }
@@ -548,7 +620,7 @@
   function spawn(id, from, back, p) {
     const g = document.createElement('div');
     g.className = 'gh';
-    g.innerHTML = `<span class="flip${back ? ' down' : ''}"><img src="${BIG(skin(id, p))}" alt=""><i class="bk"></i></span>`;
+    g.innerHTML = `<span class="flip${back ? ' down' : ''}"><img src="${id === 'MASK' ? BACK : BIG(skin(id, p))}" alt=""><i class="bk"></i></span>`;
     const w = mid().w;
     g.style.width = w + 'px';
     g.w = w;
@@ -723,7 +795,7 @@
   // The moment of contact: the cut, the sound, and everything holds still. Then the table feels it.
   async function land(r, e, d, k, c) {
     const stop = HEFT[k].stop;
-    FX.strike(r, d, k, c, stop / 1000);
+    ANI.strike(r, d, k, c, stop / 1000);
     thud(k);
     if (e && !calm)
       e.querySelector('.flip').animate(
@@ -906,7 +978,7 @@
     title('');
     if (pile) {
       play('fxraise');
-      FX.raise(boxOf(from));
+      ANI.raise(boxOf(from));
       if (!calm) {
         g.animate(
           [
@@ -919,7 +991,7 @@
       }
     } else if (deck) {
       play('fxcall');
-      FX.call(from);
+      ANI.call(from);
       setTimeout(() => g.querySelector('.flip').classList.remove('down'), calm ? 0 : fast ? 50 : 150);
     }
     if (!calm) {
@@ -933,7 +1005,7 @@
     g.remove();
     if (o.quick) {
       play('fxpop');
-      FX.pop(boxOf(q));
+      ANI.pop(boxOf(q));
     } else play('slam');
     rings(q, c, 1, 0.6);
     sparks(q, c, 12, 90);
@@ -1079,7 +1151,7 @@
           {duration: 270, fill: 'forwards'}
         );
       });
-      await Promise.race([Promise.all([FX.rift(from, {...m, h: m.w * 1.4, slit: riftH(m) / 2}, pal, e.p), ready]), sk.tap]);
+      await Promise.race([Promise.all([ANI.rift(from, {...m, h: m.w * 1.4, slit: riftH(m) / 2}, pal, e.p), ready]), sk.tap]);
       vanish();
       if (r !== run) return out;
       if (!sk.on && boss) {
@@ -1095,7 +1167,7 @@
       }
       const g = card();
       if (sk.on) {
-        FX.clear();
+        ANI.clear();
         out.skip = true;
         out.boss = false;
         return out;
@@ -1152,7 +1224,7 @@
     void e.offsetWidth;
     for (const x of [e, $('shade')]) x.style.transition = '';
     g.remove();
-    FX.slam(boxOf(q), R.pal);
+    ANI.slam(boxOf(q), R.pal);
     thud(2, 0.9);
     if (!R.boss) cheer(e.d.p, 0.8, 'cheer');
     e.querySelector('.flip').animate(
@@ -1234,7 +1306,9 @@
     mend: '#ffe08a',
     deck: '#7de8f2',
     gone: '#ffe9a8',
-    chain: '#ffd98a'
+    chain: '#ffd98a',
+    mask: '#ffd27a',
+    hang: '#8fe8c4'
   };
   const hpAt = p => {
       const e = $('p' + p).querySelector('.hp');
@@ -1299,7 +1373,7 @@
     const a = pileSpot(theirs ? 1 - p : p),
       m = showAt(p);
     play('fxraise');
-    FX.raise(boxOf(a));
+    ANI.raise(boxOf(a));
     const g = spawn(id, a, false, p);
     if (!calm)
       g.animate(
@@ -1332,7 +1406,7 @@
     await fly(g, m, 170);
     await wait(260);
     g.style.opacity = 0;
-    FX.scraps(m.x, m.y, 14);
+    ANI.scraps(m.x, m.y, 14);
     await Promise.all(
       [
         ['0 0,58% 0,46% 22%,56% 41%,44% 63%,54% 82%,47% 100%,0 100%', -1],
@@ -1368,7 +1442,7 @@
     tagOn(g, 'Deck to discard pile', '#d3bcff');
     await wait(p ? 760 : 620);
     play('fxmill', 0.6);
-    FX.trail(m, to, '#a78bfa', 0.24);
+    ANI.trail(m, to, '#a78bfa', 0.24);
     await fly(g, to, 240, 0.6, 'ease-in');
     g.remove();
   }
@@ -1376,14 +1450,294 @@
     hand: 'Summoned from the hand',
     deck: 'Summoned from the deck',
     grave: 'Summoned from the discard pile',
-    theirs: 'Summoned from the other discard pile'
+    theirs: 'Summoned from the other discard pile',
+    wall: 'Out of the painting'
   };
+  /* ---- masks and paintings ---- */
+  let poker = null; // the unit that is attacking right now. It is the one who knocks a mask off
+  const flat = r => ({...r, w: Math.min(r.w, r.h) / 1.4}), // the place of a unit as a standing card
+    PLAIN = {fd: false, mk: false, kn: false, neg: false, zz: false};
+  // A loose mask in the air over the place r. size: the height of a unit there
+  function looseMask(r, size) {
+    const m = document.createElement('i');
+    m.className = 'lm';
+    m.style.cssText = `left:${r.x}px;top:${r.y}px;height:${size * 0.74}px`;
+    fx.append(m);
+    return m;
+  }
+  // A mask goes on a face-up unit: it flies in from its owner's edge of the table, so the title in the middle stays free, and the card turns over behind it. Everybody saw who it was.
+  async function maskOn(x, e) {
+    const d = {...PLAIN, id: e.id, fd: true, mk: true, kn: true, st: 2, up: false};
+    if (calm) {
+      dress(x, d);
+      return state(x);
+    }
+    const r = rect(x),
+      m = looseMask(r, x.offsetHeight),
+      far = x.d.p ? [-190, -150] : [90, 40];
+    await done(
+      m.animate(
+        [
+          {transform: `translate(-50%,${far[0]}%) scale(1.7) rotate(-16deg)`, opacity: 0},
+          {transform: `translate(-50%,${far[1]}%) scale(1.6) rotate(-9deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.6,0,1,.6)'},
+          {transform: 'translate(-50%,-50%) scale(1) rotate(0deg)', opacity: 1}
+        ],
+        {duration: 380, fill: 'forwards'}
+      )
+    );
+    ANI.mask(boxOf(r));
+    shake(x, 3);
+    dress(x, d);
+    state(x);
+    await wait(330);
+    m.remove();
+  }
+  // The mask comes off, by its owner's hand or because somebody attacked it.
+  async function maskOff(x, e) {
+    const K = CARDS[e.id],
+      s = find(e.uid),
+      u = s && s.id === e.id && !s.fd ? s : null, // later in this chain it may be somebody else, or wear a mask again
+      by = poker && poker !== e.uid && E[poker]?.d.p !== e.p ? E[poker] : null,
+      im = new Image(),
+      r = rect(x),
+      d = by ? blowOf(rect(by), r) : {x: 0.25, y: -1, l: 0};
+    im.src = IMG(skin(e.id, e.p));
+    await Promise.race([im.decode().catch(() => {}), wait(600)]);
+    if (by && !calm) {
+      const n = Math.min(70, d.l * 0.35);
+      by.style.zIndex = 20;
+      done(
+        by.animate(
+          [
+            {translate: '0 0', scale: 1},
+            {translate: `${-d.x * n * 0.3}px ${-d.y * n * 0.3}px`, scale: 1.08, offset: 0.4},
+            {translate: `${d.x * n}px ${d.y * n}px`, scale: 1.08, offset: 0.62},
+            {translate: '0 0', scale: 1}
+          ],
+          {duration: 460, easing: 'ease-out'}
+        )
+      ).then(() => (by.style.zIndex = ''));
+      await wait(270);
+    }
+    say(`The mask comes off: ${K.n}`);
+    call(K.n, FXC.mask);
+    play('fxpop', 0.8, 0.8);
+    play('flip');
+    const size = x.offsetHeight;
+    dress(x, {
+      ...PLAIN,
+      id: e.id,
+      st: e.st,
+      up: false,
+      a: u ? atkOf(G, u) : K.a,
+      h: u ? hpOf(G, u) : K.h,
+      a0: K.a,
+      h0: K.h
+    });
+    if (calm) {
+      state(x);
+      return wait(700);
+    }
+    const m = looseMask(r, size),
+      far = size * 1.5,
+      z0 = zone.getBoundingClientRect(),
+      s0 = $('mid').getBoundingClientRect(),
+      [top, end] = e.p ? [z0.top, s0.top] : [s0.bottom, z0.bottom],
+      // it grows on its own half of the table, so the strip in the middle stays free for its name
+      z = Math.max(1.1, Math.min(1.9, 215 / size, (end - top) / size)),
+      within = (v, a, b) => Math.max(a + (size * z) / 2, Math.min(b - (size * z) / 2, v)) - v,
+      gx = within(r.x, z0.left - size * 0.2, z0.right + size * 0.2),
+      gy = within(r.y, top, end),
+      home = {scale: 1, translate: '0 0'},
+      big = {scale: z, translate: `${gx}px ${gy}px`};
+    m.animate(
+      [
+        {transform: 'translate(-50%,-50%) scale(1) rotate(0deg)', opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)'},
+        {
+          transform: `translate(-50%,-50%) translate(${d.x * far}px,${d.y * far - 30}px) scale(1.25) rotate(${d.x < 0 ? -150 : 150}deg)`,
+          opacity: 1,
+          offset: 0.6
+        },
+        {
+          transform: `translate(-50%,-50%) translate(${d.x * far * 1.3}px,${d.y * far * 1.1 + 50}px) scale(1.1) rotate(${d.x < 0 ? -260 : 260}deg)`,
+          opacity: 0
+        }
+      ],
+      {duration: 760, fill: 'forwards'}
+    ).onfinish = () => m.remove();
+    ANI.unmask({x: r.x + gx, y: r.y + gy, w: (size * z) / 1.4, h: size * z});
+    x.style.zIndex = 30;
+    x.querySelector('.bk').className = 'bk mb'; // the back it still shows while it turns over
+    // it stands up first, so its name can be read, and then takes its position
+    x.d.up = true;
+    state(x, 'show');
+    await done(
+      x.animate([{...home, easing: 'cubic-bezier(.2,1.3,.4,1)'}, {...big, offset: e.p ? 0.3 : 0.4}, big], {
+        duration: e.p ? 980 : 720,
+        fill: 'forwards'
+      })
+    );
+    x.d.up = false;
+    state(x, 'show');
+    const land = x.animate([big, home], {duration: 240, easing: 'cubic-bezier(.6,0,.9,.5)'});
+    x.getAnimations().forEach(a => a !== land && a.effect.getTiming?.().fill === 'forwards' && a.playState === 'finished' && a.cancel());
+    await done(land);
+    state(x);
+    x.style.zIndex = '';
+    lock(x);
+    await wait(120);
+  }
+  // A guest walks in behind a mask. You see your own guest put it on. Of the rival's you see only the mask.
+  async function guestIn(y, from, kn) {
+    const d = y.d,
+      sees = d.id !== 'MASK',
+      q = inZone(spot(d.p, pos[d.p].indexOf(d.uid))),
+      g = ghost || spawn(d.id, from, !sees, d.p),
+      f = g.querySelector('.flip');
+    ghost = null;
+    dim(false);
+    title('');
+    g.querySelector('.bk').className = 'bk mb';
+    g.querySelector('.bk').innerHTML = '<i class="msk"></i>';
+    if (!calm) {
+      await fly(g, {...q, y: q.y - 34}, d.p ? 400 : 330, sees ? 1.6 : 1.3, ease, sees ? 0 : 90);
+      if (sees) {
+        if (kn && d.p) await wait(450); // the rival's guest climbs back in: time to see who
+        f.classList.add('down');
+        play('flip', 0.8);
+        await wait(60);
+      }
+      await fly(g, q, sees ? 330 : 170, 1, sees ? 'cubic-bezier(.4,.1,.7,1)' : 'cubic-bezier(.7,0,1,.6)', 90);
+    }
+    y.style.opacity = '';
+    g.remove();
+    play('slam', 0.8);
+    ANI.mask(boxOf(q));
+    shake(y, 3);
+    await wait(170);
+  }
+  // Shuffle the masks. They all go onto one pile, the pile spins, and everybody walks back out. The spaces stay, only the faces have changed.
+  async function shuffleMasks(e) {
+    const l = e.uids.map(i => E[i]).filter(Boolean);
+    say('The masks are shuffled');
+    call(e.p ? 'Your rival shuffles the masks' : 'Shuffle the masks', FXC.mask);
+    // from here on they all look the same, on both sides of the table: no name tag, no portrait
+    for (const y of l) {
+      dress(y, {id: 'MASK', kn: false});
+      state(y);
+    }
+    const w = l.map(rect),
+      c = {x: w.reduce((n, r) => n + r.x, 0) / w.length, y: w.reduce((n, r) => n + r.y, 0) / w.length},
+      size = l[0]?.offsetHeight || 80;
+    play('shake', 0.9);
+    if (calm) await wait(700);
+    else {
+      const jig = [
+        [0, 0, 0],
+        [-9, 3, -7],
+        [10, -4, 8],
+        [-7, -4, -5],
+        [6, 4, 6],
+        [0, 0, 0]
+      ];
+      ANI.shuffle(c, size * 0.95, 0.78);
+      for (const s of [260, 520]) setTimeout(() => play('draw', 0.8, 1.15), fast ? s * 0.3 : s);
+      await Promise.all(
+        l.map((y, i) => {
+          const dx = c.x - w[i].x,
+            dy = c.y - w[i].y;
+          y.style.zIndex = 21;
+          return done(
+            y.animate(
+              [
+                {translate: '0 0', rotate: '0deg', easing: 'cubic-bezier(.4,0,.3,1)'},
+                ...jig.map(([a, b, t], k) => ({translate: `${dx + a}px ${dy + b}px`, rotate: t + 'deg', offset: 0.24 + k * 0.095})),
+                {translate: '0 0', rotate: '0deg'}
+              ],
+              {duration: 1150, easing: 'cubic-bezier(.3,0,.2,1)'}
+            )
+          ).then(() => (y.style.zIndex = ''));
+        })
+      );
+    }
+    play('lock', 0.7);
+    if (e.sec)
+      e.uids.forEach((i, k) => {
+        if (!E[i]) return;
+        dress(E[i], {id: e.sec[k]});
+        state(E[i]);
+        if (!calm) E[i].querySelector('.bk img')?.animate([{scale: 0}, {scale: 1.25, offset: 0.7}, {scale: 1}], {duration: 300});
+      });
+    await wait(e.sec ? 420 : 200);
+  }
+  // Hang: the frame drops onto its nail and swings
+  async function hangUp(y, g, a) {
+    const q = inZone(spot(y.d.p, mag[y.d.p].indexOf(y.d.uid), true)),
+      r = {x: q.x, y: q.y, w: q.w, h: q.h};
+    call('Hang', FXC.hang);
+    play('fxvanish', 0.6, 1.35);
+    if (g) {
+      await fly(g, q, 340, 0.9, 'cubic-bezier(.5,0,.8,.6)');
+      g.remove();
+    } else await ANI.ink(a, r);
+    y.style.opacity = '';
+    play('lock');
+    if (!calm)
+      await done(
+        y.querySelector('.pf').animate(
+          [
+            {scale: 0.3, rotate: '-14deg', filter: 'brightness(3)'},
+            {scale: 1.35, rotate: '9deg', filter: 'brightness(1.5)', offset: 0.4},
+            {scale: 1.05, rotate: '-6deg', filter: 'none', offset: 0.66},
+            {scale: 1, rotate: '3deg', offset: 0.85},
+            {scale: 1, rotate: '0deg'}
+          ],
+          {duration: 520, easing: 'ease-out'}
+        )
+      );
+    await wait(140);
+  }
+  // Somebody climbs out of a painting. The empty frame falls off the wall.
+  async function climbOut(x, e) {
+    const r = boxOf(rect(x)),
+      g = spawn(e.id, {...r, w: r.h / 1.4}, false, e.p);
+    play('fxraise', 0.9, 1.15);
+    ANI.leap(r);
+    ghost = g;
+    if (!calm) {
+      x.querySelector('.pf img')?.animate([{opacity: 1}, {opacity: 0}], {duration: 200, fill: 'forwards'});
+      g.animate(
+        [
+          {opacity: 0, filter: 'brightness(3) saturate(2)'},
+          {opacity: 1, filter: 'none'}
+        ],
+        {duration: 300}
+      );
+      const up = e.p ? 1 : -1;
+      await fly(g, {x: r.x, y: r.y + up * r.h * 1.1, w: Math.min(120, r.h * 1.25)}, 360, 1, 'cubic-bezier(.2,1.2,.4,1)');
+      done(
+        x.animate(
+          [
+            {translate: '0 0', rotate: '0deg', opacity: 1},
+            {translate: '4px 6px', rotate: '14deg', opacity: 1, offset: 0.4},
+            {translate: '10px 60px', rotate: '40deg', opacity: 0}
+          ],
+          {duration: 380, easing: 'ease-in', fill: 'forwards'}
+        )
+      ).then(() => drop(e.uid));
+      await wait(e.p ? 420 : 200);
+    } else drop(e.uid);
+    return r;
+  }
   async function show(ev, r, more = '', keep = false) {
     hold = true;
     let ss = '',
       rift = false,
       hurtAt = null,
-      blow = null; // the attack that is being played: who, to whom, which way, how heavy
+      blow = null, // the attack that is being played: who, to whom, which way, how heavy
+      cameAs = null, // who climbs out behind a mask, when everybody can see it
+      wallAt = null; // the place of the painting somebody just climbed out of
+    const fellAt = {}; // where a unit stood that is on its way to the wall
     const hp = [PG.p[0].hp, PG.p[1].hp],
       doomed = new Set(),
       fall = x => {
@@ -1396,7 +1750,7 @@
       const e = ev[i];
       if (r !== run) break;
       const P = e.p != null ? $('p' + e.p) : null,
-        n = e.id && CARDS[e.id]?.n,
+        n = e.id === 'MASK' ? (typeof e.sec === 'string' ? CARDS[e.sec].n : 'a masked guest') : e.id && CARDS[e.id]?.n,
         x = e.uid && E[e.uid],
         K = e.id && CARDS[e.id];
       if (ghost && ghost.once && !['trap', 'negated', 'flip', 'spent', 'cont'].includes(e.k)) await burn();
@@ -1460,7 +1814,7 @@
         }
         await fly(g, {...mid(), w: mid().w * 0.8}, 160);
         play('fxsilence');
-        FX.silence(stand());
+        ANI.silence(stand());
         await wait(600);
         g.classList.add('no');
         if (!calm) g.animate([{scale: 1}, {scale: 0.94}, {scale: 1}], {duration: 160});
@@ -1477,7 +1831,7 @@
         call('Silenced', FXC.silence);
         play('fxsilence');
         if (x) {
-          FX.silence(boxOf(rect(x)));
+          ANI.silence(boxOf(rect(x)));
           await wait(600);
           x.d.neg = true;
           dress(x, {});
@@ -1490,7 +1844,7 @@
         call('Sleep', FXC.sleep);
         play('fxsleep');
         if (x) {
-          FX.sleep(boxOf(rect(x)));
+          ANI.sleep(boxOf(rect(x)));
           if (!calm)
             x.animate(
               [
@@ -1517,7 +1871,7 @@
         if (e.link) {
           call(`Chain ${e.link}`, FXC.chain);
           play('fxchain');
-          FX.chain(e.link);
+          ANI.chain(e.link);
           await wait(430);
         }
         play('fxtrap');
@@ -1533,7 +1887,7 @@
             n: 3
           }
         );
-        setTimeout(() => FX.trap(stand()), fast ? 90 : 300);
+        setTimeout(() => ANI.trap(stand()), fast ? 90 : 300);
         await rv;
         if (!back) {
           const g = ghost;
@@ -1550,15 +1904,41 @@
             ghost._k = kept;
           } else ghost = kept;
         }
+      } else if (e.k === 'mask') {
+        // several in a row go on together
+        const all = [e];
+        while (ev[i + 1]?.k === 'mask') all.push(ev[++i]);
+        all.forEach(z => say(`A mask goes on ${CARDS[z.id].n}`));
+        call(all.length > 1 ? 'Masks on' : 'Mask on', FXC.mask);
+        play('fxmill', 0.8, 0.8);
+        setTimeout(() => play('fxguard', 0.8, 0.85), calm ? 0 : fast ? 110 : 360);
+        await Promise.all(all.map(z => E[z.uid] && maskOn(E[z.uid], z)));
+        layout();
+        await wait(all.length > 1 ? 300 : 180);
+      } else if (e.k === 'mix') await shuffleMasks(e);
+      else if (e.k === 'guess') {
+        say(`${whoN(e.p, 'guess', 'guesses')}: ${e.say}`);
+        play('ooh', 0.7);
+        call(`${e.p ? 'Your rival guesses' : 'You guess'}: ${e.say}`, FXC.mask);
+        if (x && !calm)
+          for (let k = 0; k < 2; k++) {
+            x.animate([{rotate: '0deg'}, {rotate: '-6deg'}, {rotate: '6deg'}, {rotate: '0deg'}], {duration: 420});
+            await wait(560);
+          }
+        else await wait(1100);
+      } else if (e.k === 'unhang') {
+        if (x) wallAt = await climbOut(x, e);
+      } else if (e.k === 'flip' && e.mask) {
+        if (x) await maskOff(x, e);
       } else if (e.k === 'flip') {
         if (x) {
           const p = x.d.p,
             o = ghost,
             kept = o?._k;
           mag[p] = mag[p].map(i => (i === e.uid ? null : i));
-          dress(x, {fd: false, st: 2});
           const s = find(e.uid);
-          if (s) dress(x, {...facts(s), st: 2, neg: false, zz: false, h: hpOf(G, s)});
+          dress(x, {...PLAIN, id: e.id, st: 2, a: K.a, h: K.h, a0: K.a, h0: K.h});
+          if (s && s.id === e.id && !s.fd) dress(x, {...facts(s), st: 2, neg: false, zz: false, h: hpOf(G, s)}); // he may be behind a mask by now
           seat(p, e.uid);
           x.style.opacity = '';
           if (!ghost) {
@@ -1579,23 +1959,86 @@
         if (kept) ghost = kept;
       } else if (e.k === 'ss') {
         ss = e.from || 'hand';
+        cameAs = e.id !== 'MASK' && MASKED.has(e.id) ? e.id : null;
         say(
-          `${whoN(e.p, 'summon', 'summons')} ${n} from ${{hand: e.p ? 'their hand' : 'your hand', deck: e.p ? 'their deck' : 'your deck', grave: e.p ? 'their discard pile' : 'your discard pile', theirs: e.p ? 'your discard pile' : 'the rival’s discard pile'}[ss]}`
+          `${whoN(e.p, 'summon', 'summons')} ${n} from ${{wall: 'a painting', hand: e.p ? 'their hand' : 'your hand', deck: e.p ? 'their deck' : 'your deck', grave: e.p ? 'their discard pile' : 'your discard pile', theirs: e.p ? 'your discard pile' : 'the rival’s discard pile'}[ss]}`
         );
       } else if (e.k === 'rift') {
         say(`${whoN(e.p, 'Rift Summon', 'Rift Summons')} ${n}`);
         rift = await riftShow(e);
       } else if (e.k === 'enter') {
-        const u = find(e.uid),
-          d = u
-            ? {...facts(u), h: K.a != null ? hpOf(G, u) : null, neg: false, zz: false, st: e.st, fd: e.fd, p: e.p}
-            : {uid: e.uid, id: e.id, p: e.p, st: e.st, fd: !!e.fd, ct: !!e.ct, a: K.a, h: K.h, a0: K.a, h0: K.h};
+        // A masked unit is shown as it was when it came in: by the end of the chain somebody else may stand there.
+        const s = find(e.uid),
+          u = s && !e.fd && !s.fd && s.id === e.id ? s : null,
+          id = e.mask ? e.sec || cameAs || 'MASK' : e.fd && e.p ? 'MASK' : e.id,
+          d = {
+            uid: e.uid,
+            id,
+            p: e.p,
+            st: e.st,
+            fd: !!e.fd,
+            ct: !!e.ct,
+            pt: !!e.pt,
+            mk: !!e.mask,
+            kn: !!(e.mask && cameAs),
+            a: u && K.a != null ? atkOf(G, u) : K.a,
+            h: u && K.a != null ? hpOf(G, u) : K.h,
+            a0: K.a,
+            h0: K.h
+          };
         const y = make(d);
         y.style.transition = 'none';
         y.style.opacity = 0;
         void y.offsetWidth;
         dress(y, {...d, eq: null});
-        if (e.fd || e.ct) {
+        if (e.pt) {
+          enterMag(e.p, e.uid);
+          state(y);
+          y.style.opacity = 0;
+          layout();
+          void y.offsetWidth;
+          y.style.transition = '';
+          say(`${n} hangs as a painting`);
+          let g = ghost;
+          ghost = null;
+          dim(false);
+          title('');
+          if (e.from === 'deck' || e.from === 'grave') {
+            // from a pile: a look at the card first
+            g = spawn(e.id, e.from === 'deck' ? deckAt(e.p) : pileSpot(e.p), false, e.p);
+            tagOn(g, e.from === 'deck' ? 'From the deck' : 'From the discard pile', FXC.hang);
+            play(e.from === 'deck' ? 'fxmill' : 'fxraise', 0.7);
+            await fly(g, showAt(e.p), 260);
+            await wait(e.p ? 640 : 420);
+            g.querySelector('.tag').remove();
+          }
+          await hangUp(y, g, fellAt[e.from] || boxOf(barOf(e.p)));
+        } else if (e.mask) {
+          seat(e.p, e.uid);
+          state(y);
+          y.style.opacity = 0;
+          layout();
+          void y.offsetWidth;
+          y.style.transition = '';
+          const at0 = ghost
+            ? null
+            : e.src?.id === 'STRAW'
+              ? srcAt(e) || {...barOf(e.p), w: 40}
+              : ss === 'deck'
+                ? deckAt(e.p)
+                : ss === 'grave'
+                  ? pileSpot(e.p)
+                  : ss === 'theirs'
+                    ? pileSpot(1 - e.p)
+                    : e.p
+                      ? {...barOf(1), w: 46}
+                      : handSpot(0, id);
+          if (ss) call(FROM[ss], ss === 'deck' ? FXC.deck : ss === 'hand' ? col.gold : FXC.raise);
+          if (ss === 'deck') play('fxcall');
+          await guestIn(y, at0, !!cameAs);
+          ss = '';
+          cameAs = null;
+        } else if (e.fd || e.ct) {
           enterMag(e.p, e.uid);
           state(y);
           y.style.opacity = 0;
@@ -1609,10 +2052,10 @@
           const pile = e.fd && e.src && e.src.id === 'FIVE_n';
           if (pile) {
             play('fxraise');
-            FX.raise(boxOf(pileSpot(e.p)));
+            ANI.raise(boxOf(pileSpot(e.p)));
           }
           if (!g) {
-            g = spawn(e.p && e.fd ? 'WISP_f' : e.id, pile ? pileSpot(e.p) : cameFrom(e.p, e.p && e.fd ? null : e.id), e.fd, e.p);
+            g = spawn(d.id, pile ? pileSpot(e.p) : cameFrom(e.p, e.p && e.fd ? null : e.id), e.fd, e.p);
           }
           if (pile) await wait(240);
           await fly(g, q, e.fd ? 320 : 300);
@@ -1633,7 +2076,7 @@
           const at0 = ghost
             ? null
             : tk
-              ? srcAt(e) || {...barOf(e.p), w: 40}
+              ? (e.id === 'FRAM_p' && wallAt) || srcAt(e) || {...barOf(e.p), w: 40}
               : from === 'deck'
                 ? deckAt(e.p)
                 : from === 'grave'
@@ -1656,7 +2099,7 @@
         const y = x && e.at !== 'grave' ? x : null,
           q = y ? rect(y) : pileSpot(e.p);
         play('fxuse');
-        FX.use(boxOf(q), HUE[K.c] || '#ffffff');
+        ANI.use(boxOf(q), HUE[K.c] || '#ffffff');
         if (y && !calm) y.animate([{scale: 1}, {scale: 1.14}, {scale: 1}], {duration: 380});
         await wait(330);
       } else if (e.k === 'stagefx') {
@@ -1664,7 +2107,7 @@
         const y = $('stage' + e.p);
         play('fxuse');
         call(n, HUE.RI);
-        FX.use(boxOf(rect(y)), HUE.RI);
+        ANI.use(boxOf(rect(y)), HUE.RI);
         if (!calm) y.firstChild?.animate([{scale: 1}, {scale: 1.2}, {scale: 1}], {duration: 380});
         await wait(330);
       } else if (e.k === 'cont') {
@@ -1672,7 +2115,7 @@
         for (const y of mag[e.p].map(i => E[i]).filter(z => z && z.d.ct && z.d.id === e.id)) {
           if (!hot) {
             play('fxuse');
-            FX.use(boxOf(rect(y)), HUE.RI);
+            ANI.use(boxOf(rect(y)), HUE.RI);
           }
           floatAt(y, hot ? '+10' : n, hot ? col.gold : col.good);
           if (!calm) y.animate([{scale: 1}, {scale: 1.35}, {scale: 1}], {duration: 420});
@@ -1744,7 +2187,14 @@
       // an attack is stopped: the attacker runs into a shield
       else if (e.k === 'stop') {
         say('The attack is stopped');
-        if (x) {
+        const t0 = e.to && E[e.to];
+        if (x && t0 && (t0.d.p === x.d.p || x.d.fd || t0.d.id === 'GATE_m')) {
+          // it was charmed, masked or fooled on the way: there is nobody left to run into
+          call('Attack stopped', FXC.stop);
+          play('fxblock');
+          ANI.shield(rect(t0).x, rect(t0).y, Math.min(60, rect(t0).h * 0.6));
+          await wait(560);
+        } else if (x) {
           const t = e.to ? E[e.to] : $('p' + (1 - e.p)),
             a = rect(x),
             b = rect(t || x),
@@ -1765,7 +2215,7 @@
             );
           }
           play('fxblock');
-          await FX.shield(a.x + dx * 1.45, a.y + dy * 1.45, Math.min(60, a.h * 0.6));
+          await ANI.shield(a.x + dx * 1.45, a.y + dy * 1.45, Math.min(60, a.h * 0.6));
           shake(zone, 4);
           if (!calm) {
             done(
@@ -1792,7 +2242,7 @@
             if (ev[j].k === 'hit' && ev[j].src === e.src && E[ev[j].uid]) all.push(ev[j]);
           call(`${e.n} damage${all.length > 1 ? ' to each' : ''}`, FXC.hit);
           play('fxhit');
-          all.forEach(z => (z.fly = FX.hit(z.src.uid === z.uid ? null : from, boxOf(rect(E[z.uid])), z.n)));
+          all.forEach(z => (z.fly = ANI.hit(z.src.uid === z.uid ? null : from, boxOf(rect(E[z.uid])), z.n)));
         }
         // from an attack: first the struck unit, then the one that gets hit back
         const by = !e.src && blow && x && (e.uid === blow.to ? 1 : e.uid === blow.by ? 2 : 0);
@@ -1808,7 +2258,7 @@
           if (by === 2) {
             const r = rect(x);
             push(o, d, r.h * 0.16);
-            FX.strike(boxOf(r), d, k, c);
+            ANI.strike(boxOf(r), d, k, c);
             thud(k, 0.85);
           }
           x.cut = {d, k};
@@ -1847,12 +2297,25 @@
         play('fxdestroy');
         if (e.uid) doomed.add(e.uid);
         if (t) {
-          await FX.doom(boxOf(rect(t)));
+          await ANI.doom(boxOf(rect(t)));
           shake(zone, 6);
         }
       } else if (e.k === 'die') {
         if (x) {
-          if (x.gone || (x.d.fd && e.why === 'grave')) drop(e.uid);
+          const hangs = ev.slice(i + 1).some(z => z.k === 'enter' && z.pt && z.from === e.uid);
+          if (hangs) fellAt[e.uid] = boxOf(rect(x));
+          // whoever was given up behind a mask is seen by everybody on the way out
+          if (x.d.mk && !x.gone) {
+            dress(x, {...PLAIN, id: e.id});
+            state(x);
+            play('flip', 0.7);
+            await wait(e.p ? 720 : 300);
+          }
+          if (e.why === 'hang') {
+            ghost = spawn(e.id, flat(rect(x)), false, e.p);
+            drop(e.uid);
+            layout();
+          } else if (x.gone || (x.d.fd && e.why === 'grave')) drop(e.uid);
           else if (e.why === 'die') {
             if (x.fell == null) {
               if (!doomed.has(e.uid)) play('shatter', 0.75);
@@ -1885,10 +2348,10 @@
           const top = e.why === 'deck',
             t = top ? deckAt(e.own ?? e.p) : barOf(e.own ?? e.p),
             a = rect(x);
-          say(`${x.d.fd && x.d.p ? 'A hidden card' : n} ${top ? 'goes on top of the deck' : 'returns to the hand'}`);
+          say(`${x.d.fd && x.d.p && !x.d.mk ? 'A hidden card' : cap(n)} ${top ? 'goes on top of the deck' : 'returns to the hand'}`);
           call(top ? 'On top of the deck' : 'Back to the hand', FXC.gust);
           play('fxgust');
-          FX.gust(boxOf(a));
+          ANI.gust(boxOf(a));
           if (!calm) {
             await done(
               x.animate(
@@ -1929,9 +2392,9 @@
         if (x) {
           const q = 1 - e.p;
           call('Take control', FXC.steal);
-          say(`${whoN(e.p, 'take', 'takes')} control of ${C(find(e.uid) || {id: x.d.id}).n}`);
+          say(`${whoN(e.p, 'take', 'takes')} control of ${CARDS[x.d.id].n}`);
           play('fxsteal');
-          await FX.strings(srcAt(e) || barOf(e.p), boxOf(rect(x)));
+          await ANI.strings(srcAt(e) || barOf(e.p), boxOf(rect(x)));
           if (!calm) x.animate([{filter: 'brightness(1)'}, {filter: 'brightness(2) hue-rotate(40deg)'}, {filter: 'none'}], {duration: 320});
           pos[q] = pos[q].map(i => (i === e.uid ? null : i));
           x.d.p = e.p;
@@ -1948,7 +2411,7 @@
         say(x && y ? `${CARDS[x.d.id].n} and ${CARDS[y.d.id].n} switch sides` : 'Two units switch sides');
         play('fxsteal');
         if (x && y) {
-          await Promise.all([FX.strings(boxOf(rect(y)), boxOf(rect(x))), FX.strings(boxOf(rect(x)), boxOf(rect(y)))]);
+          await Promise.all([ANI.strings(boxOf(rect(y)), boxOf(rect(x))), ANI.strings(boxOf(rect(x)), boxOf(rect(y)))]);
           pos[1 - q] = pos[1 - q].map(i => (i === e.uid ? e.to : i));
           pos[q] = pos[q].map(i => (i === e.to ? e.uid : i));
           x.d.p = q;
@@ -1960,7 +2423,7 @@
         if (x) {
           floatAt(x, 'Steps in', col.good);
           play('fxguard');
-          FX.shield(rect(x).x, rect(x).y, Math.min(44, rect(x).h * 0.42), '#ffcf3f');
+          ANI.shield(rect(x).x, rect(x).y, Math.min(44, rect(x).h * 0.42), '#ffcf3f');
           if (!calm) x.animate([{scale: 1}, {scale: 1.18}, {scale: 1}], {duration: 360});
         }
         await wait(420);
@@ -1970,13 +2433,13 @@
           if (e.t === 'Burn blocked') {
             call('Burn blocked', FXC.stop);
             play('fxburn');
-            await FX.burn(srcAt(e) || mid(), boxOf(q), 30, true);
+            await ANI.burn(srcAt(e) || mid(), boxOf(q), 30, true);
             play('fxblock');
           } else {
             call('Burn halved', HUE.GU);
             play('fxguard');
           }
-          FX.shield(q.x, q.y, Math.min(50, q.h * 0.5), '#ffcf3f');
+          ANI.shield(q.x, q.y, Math.min(50, q.h * 0.5), '#ffcf3f');
           await wait(300);
         } else {
           floatAt(x, e.t, col.good);
@@ -1994,7 +2457,7 @@
             (m.length ? m : [e]).forEach(z => {
               const y = E[z.uid];
               if (y) {
-                z.up = FX.up(boxOf(rect(y)));
+                z.up = ANI.up(boxOf(rect(y)));
               }
             });
           }
@@ -2013,7 +2476,7 @@
             for (let j = i; j < ev.length && ev[j].k === 'heal'; j++) m.push(ev[j]);
             call('All damage removed', FXC.mend);
             play('fxraise', 0.8, 1.25);
-            m.forEach(z => (z.mend = E[z.uid] ? FX.mend(boxOf(rect(E[z.uid]))) : 1));
+            m.forEach(z => (z.mend = E[z.uid] ? ANI.mend(boxOf(rect(E[z.uid]))) : 1));
           }
           await e.mend;
           x.d.h += e.n;
@@ -2029,7 +2492,7 @@
           const a = deckAt(e.p),
             t = e.p ? {...barOf(1), w: 30} : {...rect($('hand')), w: 60},
             g = spawn('WISP_f', {...a, w: 26}, true);
-          if (e.src) FX.trail(a, t, FXC.draw, 0.26);
+          if (e.src) ANI.trail(a, t, FXC.draw, 0.26);
           fly(g, t, 240).then(() => g.remove());
           await wait(e.src ? 230 : 130);
         }
@@ -2051,7 +2514,7 @@
         await fly(g, m, 300);
         await wait(420);
         play('fxvanish');
-        FX.vanish({x: m.x, y: m.y, w: m.w, h: m.w * 1.4});
+        ANI.vanish({x: m.x, y: m.y, w: m.w, h: m.w * 1.4});
         if (!calm)
           await done(
             g.animate(
@@ -2074,7 +2537,7 @@
         if (hot) {
           call(`Burn ${e.n}`, FXC.burn);
           play('fxburn');
-          await FX.burn(srcAt(e) || mid(), hpAt(e.p), e.n);
+          await ANI.burn(srcAt(e) || mid(), hpAt(e.p), e.n);
         } else if (e.why === 'Extra') {
           if (calm) await wait(400);
           // the card is already broken, so the blow can be seen going on to its owner
@@ -2082,7 +2545,7 @@
           blow?.tag?.getAnimations().forEach(a => (a.playbackRate *= 3));
           call('Extra damage goes through', '#ff9fc8');
           play('fxpierce');
-          await FX.pierce(hurtAt || mid(), hpAt(e.p), blow?.c, heft(e.n));
+          await ANI.pierce(hurtAt || mid(), hpAt(e.p), blow?.c, heft(e.n));
         } else if (e.why === 'Price') {
           call(`The price: ${e.n} HP`, col.bad);
           await wait(300);
@@ -2104,7 +2567,7 @@
         else push(P, d, [7, 12, 18][k]);
         if (e.why === 'Extra') {
           const r = hpAt(e.p);
-          FX.strike({x: r.x, y: r.y, w: 60, h: [84, 100, 120][k]}, d, Math.min(k, 1), blow?.c || '#ff5fa8');
+          ANI.strike({x: r.x, y: r.y, w: 60, h: [84, 100, 120][k]}, d, Math.min(k, 1), blow?.c || '#ff5fa8');
           thud(Math.min(k, 1), 0.7);
         }
         // the number and the breaking shield stand next to the panel, so the bar can be read
@@ -2114,7 +2577,7 @@
           at = by(e.broke ? s * 0.55 : e.p ? m * 0.7 : m * 0.55);
         floatAt(at, '−' + e.n, null, m);
         if (e.broke) {
-          FX.crest(at, s, '#ffcf3f', d.cut, e.p ? 0.34 : -0.75); // your halves fly up, away from your HP
+          ANI.crest(at, s, '#ffcf3f', d.cut, e.p ? 0.34 : -0.75); // your halves fly up, away from your HP
           shake($('board'), 10);
           rings(b, '#ffd25e', 1, 1.5);
           flash(e.p ? HOUSE[house[0]][0] : '#ff4f6a', 0.26, 420);
@@ -2221,7 +2684,7 @@
   // The songs are listed in tracks.js. Each one starts at its beginning and then repeats from `from` to `to`.
   const SONGS = window.TRACKS,
     BATTLE = ['skylark', 'nightglass', 'tour', 'front', 'sleep', 'diner2', 'rooftop', 'backstage', 'mirrors', 'encore', 'boss'],
-    THEME = {k: 'skylark', n: 'nightglass', g: 'tour', f: 'front', b: 'sleep', h: 'diner2'};
+    THEME = {k: 'skylark', n: 'nightglass', g: 'tour', f: 'front', b: 'sleep', h: 'diner2', m: 'mirrors', p: 'rooftop'};
   let turnOf = 0,
     ac,
     fxOut,
@@ -2377,11 +2840,13 @@
       g: ['#ffb45a', '#ff8a4a', '#e6d08a'],
       f: ['#ffd25e', '#ff4f6a', '#7f9dff'],
       b: ['#8fa8ff', '#ffd76a', '#ff9a76'],
-      h: ['#ff6fa8', '#ff4538', '#ffe2ae']
+      h: ['#ff6fa8', '#ff4538', '#ffe2ae'],
+      m: ['#ff5a4a', '#ffd27a', '#ffe9c4'],
+      p: ['#3fc79a', '#5f9dff', '#fff1d0']
     },
-    SIDE = {combo: 'k', umbral: 'n', guard: 'g', swarm: 'f', baby: 'b', burn: 'h'};
+    CREWS = openCrews(); // the crews whose cards are all finished
   const crewOf = k => {
-    if (SIDE[k] || DECKS[k]?.crew) return SIDE[k] || DECKS[k].crew;
+    if (TAG[k] || DECKS[k]?.crew) return TAG[k] || DECKS[k].crew;
     const c = {};
     for (const i of [...(DECKS[k]?.list || []), ...(DECKS[k]?.rifts || [])]) {
       const t = tagOf(i);
@@ -2556,7 +3021,7 @@
     px = pc.getContext('2d');
   let bits = [],
     popOn = false;
-  const BIT = {k: 'feather', n: 'shard', g: 'spark', f: 'paper', b: 'star', h: 'fry'};
+  const BIT = {k: 'feather', n: 'shard', g: 'spark', f: 'paper', b: 'star', h: 'fry', m: 'paper', p: 'drop'};
   function sizePop() {
     const d = Math.min(2, devicePixelRatio || 1),
       w = innerWidth,
@@ -2923,15 +3388,32 @@
   }
 
   /* ---- sheets ---- */
-  let shut = null;
+  let shut = null,
+    sheetFrom = null; // the button that opened the sheet
+  const FRONT = ['menu', 'free'], // the screens before a match
+    behind = off => FRONT.forEach(k => ($(k).inert = off)); // out of reach while something lies on top
   function sheet(html, wire, dismiss = true) {
+    const at = document.activeElement;
+    if (at !== document.body && !$('sheet').contains(at)) sheetFrom = at;
     $('sheet').innerHTML = html;
     $('sheet').hidden = $('veil').hidden = false;
     $('sheet').scrollTop = 0;
+    $('sheet').setAttribute('aria-label', $('sheet').querySelector('h2')?.textContent || 'Card');
+    if (FRONT.some(k => !$(k).hidden)) {
+      behind(true);
+      $('sheet').focus({preventScroll: true});
+    }
+    changed();
     return new Promise(res => {
       shut = v => {
         shut = null;
         $('sheet').hidden = $('veil').hidden = true;
+        changed();
+        if ($('menu').inert) {
+          behind(false);
+          dust();
+          sheetFrom?.focus({preventScroll: true});
+        }
         res(v);
       };
       $('veil').onclick = () => dismiss && shut?.(null);
@@ -2948,20 +3430,23 @@
     });
   }
   addEventListener('keydown', e => {
-    if (e.key === 'Escape' && shut && !$('sheet').querySelector('[data-must]')) shut(null);
+    if (e.key !== 'Escape') return;
+    if (!shut) return $('free').hidden || $('h-back').click();
+    if (!$('sheet').querySelector('[data-must]')) shut(null);
   });
   const cls = c => `<i class="ty" aria-hidden="true" style="--m:url(art/m/${c}.webp)"></i>`;
-  const CREW = {k: 'Skylark', n: 'Nightglass', g: 'Tour Crew', f: 'Front Row', b: 'Sleepover', h: 'Night Shift'},
-    ONE = {
+  const ONE = {
       ST: 'a Striker',
       EN: 'an Enchanter',
       GU: 'a Guardian',
       UM: 'an Umbral',
       TK: 'a token',
       any: 'another unit (no tokens)',
-      unit: 'any other unit'
+      unit: 'any other unit',
+      'mask': 'a masked unit',
+      '#': 'a painting'
     },
-    MANY = {ST: 'Strikers', EN: 'Enchanters', GU: 'Guardians', UM: 'Umbrals', TK: 'tokens'};
+    MANY = {ST: 'Strikers', EN: 'Enchanters', GU: 'Guardians', UM: 'Umbrals', TK: 'tokens', 'mask': 'masked units', '#': 'paintings'};
   // What a Rift card costs, in words: "Hana + any other unit", "2 Umbrals", "3 tokens".
   const costOf = c =>
     [...new Set(c)]
@@ -2974,7 +3459,9 @@
               ? `${n} other ${k.slice(1)} units`
               : `${/^[AEIOU]/.test(k[1]) ? 'an' : 'a'} ${k.slice(1)} unit`
             : k[0] === '@'
-              ? `${n} ${CREW[k[1]]} units`
+              ? n > 1
+                ? `${n} ${CREW[k[1]]} units`
+                : `a ${CREW[k[1]]} unit`
               : n > 1
                 ? `${n} ${MANY[k] || (k === 'any' ? 'units (no tokens)' : 'units')}`
                 : ONE[k];
@@ -3005,14 +3492,26 @@
     [/\bBurns?\b/, 'Burn', 'Damage straight to the rival’s HP. Units can’t block it.'],
     [/\bSilenced?\b/, 'Silence', 'Switches off a card’s effects.'],
     [/\bto Sleep\b/, 'Sleep', 'It stays in Guard and can’t attack until it wakes up.'],
+    [/\bHangs?\b/, 'Hang', 'It goes to your Rite zone as a painting, if there’s a free space. It does nothing there until a card calls it back.'],
     [/When Rift Summon/, 'Rift Summon', 'Bringing a card out of your Rift deck.'],
     [/extra damage/, 'Extra damage', 'What is left of a hit after it destroys a unit. This card sends it through Guard and tokens too.'],
     [/extra summon/, 'Extra summon', 'It doesn’t use up your one Normal Summon for the turn.'],
     [/past blockers/, 'Past blockers', 'It can attack the rival directly even if units are in the way.'],
     [/When Normal Summoned/, 'Normal Summon', 'The one unit you can play from your hand each turn.']
   ];
+  // what the card itself doesn't say
+  const MASKK = ['', 'Behind a mask', 'Face-down, in Guard. Only you know who it is. It blocks, but it can’t attack.'],
+    WHENK = [
+      [/When you reveal/, '', 'You reveal', 'From your next turn on you can take the mask off.'],
+      [/attack reveals/, '', 'An attack reveals', 'The mask comes off first, then the hit lands.'],
+      [/When revealed/, '', 'Revealed', 'You take the mask off next turn, or an attack does.']
+    ].map(k => [k[0], ...k.slice(2)]);
   const kwOf = id => {
-    const L = KW.filter(k => k[0].test(CARDS[id].x + ' ' + powerOf(id)));
+    const c = CARDS[id],
+      L = [
+        ...(MASKED.has(id) ? [MASKK, ...WHENK.filter(k => k[0].test(c.x)).slice(0, 1)] : inA(id, 'm') && /masked? /.test(c.x + ' ') ? [MASKK] : []),
+        ...KW.filter(k => k[0].test(c.x + ' ' + powerOf(id)))
+      ];
     return L.length ? `<div class="kw">${L.map(k => `<p><b>${k[1]}</b> ${k[2]}</p>`).join('')}</div>` : '';
   };
   // In a lesson the coach has just one thing to say about the card, so nothing else explains itself.
@@ -3021,7 +3520,7 @@
     const c = CARDS[id],
       a = u && c.a != null ? atkOf(G, u) : 0,
       h = u && c.a != null ? hpOf(G, u) - u.dmg : 0;
-    return `<img class="big" src="${BIG(skin(id, own ? 0 : 1))}" alt="${esc(says(id))}" draggable="false">${words(id)}${u && !u.fd && !u.ct ? `<div class="now"><span>${posIcon(u.st)}${STN[u.st]}</span><span>ATK <b class="${a > c.a ? 'up' : a < c.a ? 'down' : ''}">${a}</b></span><span>HP <b class="${h < c.h ? 'down' : h > c.h ? 'up' : ''}">${h}</b></span></div>${u.neg ? '<p><b>Silenced.</b> Its effects are switched off.</p>' : ''}${asleep(u) ? `<p><b>Asleep.</b> It stays in Guard and can’t attack until the end of ${u.nap > G.t ? (G.cur ? 'your' : 'your rival’s') + ' next turn' : 'this turn'}.</p>` : ''}${c.weak && u.p === G.cur && WEAK[id](G.p[u.p], u) ? `<p class="wk">Its weak spot is showing: it’s destroyed when ${u.p ? 'your rival’s' : 'your'} turn ends.</p>` : ''}${u.eq ? `<div class="eqn">${small(u.eq)}<p><b>${CARDS[u.eq].n}</b><br>${CARDS[u.eq].x}</p></div>` : ''}` : ''}`;
+    return `<img class="big" src="${BIG(skin(id, own ? 0 : 1))}" alt="${esc(says(id))}" draggable="false">${LES && cStep()?.do ? '' : `<p class="ctx" aria-hidden="true"><b>${c.n}</b>${c.cost ? `<i>Cost: ${costOf(c.cost)}.</i>` : ''}${c.x}${c.weak ? ` Weak spot: ${c.weak}` : ''}</p>`}${u && (isMask(u) || u.pt) ? '' : words(id)}${u && !u.fd && !u.ct && !u.pt ? `<div class="now"><span>${posIcon(u.st)}${STN[u.st]}</span><span>ATK <b class="${a > c.a ? 'up' : a < c.a ? 'down' : ''}">${a}</b></span><span>HP <b class="${h < c.h ? 'down' : h > c.h ? 'up' : ''}">${h}</b></span></div>${u.neg ? '<p><b>Silenced.</b> Its effects are switched off.</p>' : ''}${asleep(u) ? `<p><b>Asleep.</b> It stays in Guard and can’t attack until the end of ${u.nap > G.t ? (G.cur ? 'your' : 'your rival’s') + ' next turn' : 'this turn'}.</p>` : ''}${c.weak && u.p === G.cur && WEAK[id](G.p[u.p], u) ? `<p class="wk">Its weak spot is showing: it’s destroyed when ${u.p ? 'your rival’s' : 'your'} turn ends.</p>` : ''}${u.eq ? `<div class="eqn">${small(u.eq)}<p><b>${CARDS[u.eq].n}</b><br>${CARDS[u.eq].x}</p></div>` : ''}` : ''}`;
   };
   const opt = (v, t, s, i, cls = '') =>
     `<button class="opt ${cls}" data-v="${v}">${i ?? ''}<span>${t}${s ? `<small>${s}</small>` : ''}</span></button>`;
@@ -3044,21 +3543,43 @@
     `<div class="stn">${a.map(s => `<button class="${home(id) === s ? 'go' : ''}" data-v="${s}">${posIcon(s)}<b>${STN[s]}</b><small>${STX[s]}</small>${home(id) === s ? '<em>Its power works here</em>' : ''}</button>`).join('')}</div>`;
   const tile = (id, o = {}) =>
     `<button class="tl${o.off ? ' off' : ''}${o.on ? ' on' : ''}" data-v="${o.v ?? id}">${o.src ? `<img class="sc" src="${o.src}" alt="" draggable="false">` : small(id)}<b>${CARDS[id].w}</b>${o.s ? `<small>${o.s}</small>` : ''}</button>`;
-  const chooseCard = (ids, head, must, full, no = 'Close') =>
+  // Choosing from a list of cards: three in a row, name and picture. A tap shows the text at the bottom, where the buttons stay in view.
+  const chooseRead = (ids, head, must, no) =>
     sheet(
-      `<h2>${head}</h2><div class="tiles${full ? ' wide' : ''}"${must ? ' data-must' : ''}>${ids.map(id => tile(id, {s: full ? CARDS[id].x : ''})).join('')}</div>${must ? '' : `<button class="opt sub" data-v="">${no}</button>`}`,
-      null,
+      `<h2>${head}</h2><div class="tiles pickt"${must ? ' data-must' : ''}>${ids.map(id => tile(id).replace('data-v=', 'data-p=')).join('')}</div><div class="foot"><p class="ftx">Tap a card to read it.</p><div>${must ? '' : `<button class="opt sub" data-v="">${no}</button>`}<button class="opt go" data-v="" disabled>Choose</button></div></div>`,
+      () => {
+        const all = [...$('sheet').querySelectorAll('[data-p]')],
+          go = $('sheet').querySelector('.foot .go'),
+          show = b => {
+            const c = CARDS[b.dataset.p];
+            all.forEach(x => x.classList.toggle('on', x === b));
+            $('sheet').querySelector('.ftx').innerHTML = `<b>${c.w}</b> ${c.x}`;
+            go.dataset.v = b.dataset.p;
+            go.disabled = false;
+          };
+        all.forEach(b => (b.onclick = () => (play('tap'), show(b))));
+        if (all.length === 1) show(all[0]);
+      },
       !must
     );
+  const chooseCard = (ids, head, must, full, no = 'Close') =>
+    full
+      ? chooseRead(ids, head, must, no)
+      : sheet(
+          `<h2>${head}</h2><div class="tiles"${must ? ' data-must' : ''}>${ids.map(id => tile(id)).join('')}</div>${must ? '' : `<button class="opt sub" data-v="">${no}</button>`}`,
+          null,
+          !must
+        );
   const grid = (ids, o = () => ({})) => `<div class="tiles">${ids.map(i => tile(i, o(i))).join('')}</div>`;
   // Choose something on the board. Options: a card's number, 'stage' (their Stage), or 'e:' + a number (the Equip on that unit).
-  function pickOn(opts, text, cancel = true) {
+  function pickOn(opts, text, cancel = true, no = 'Cancel') {
     const keys = new Map(opts.map(o => [o === 'stage' ? 'stage1' : 'u' + (typeof o === 'string' ? o.slice(2) : o), o]));
     return new Promise(r => {
       pick = {
         keys,
         text,
         cancel,
+        no,
         done: v => {
           pick = null;
           r(v);
@@ -3075,7 +3596,7 @@
     if (ph === 'battle') return 'You can play cards before or after your attacks.';
     if (c.c === 'UM') return q.m.length >= MZONES ? 'Your Rite zone is full.' : 'You’ve already set two Umbrals this turn.';
     if (c.r && q.ns)
-      return FX[id].hand
+      return FX[id]?.hand
         ? 'You’ve already Normal Summoned this turn, and its extra summon isn’t ready.'
         : 'You’ve already Normal Summoned this turn.';
     if (c.r === 2 && !q.f.length) return 'Rank 2 units need a tribute: one of your units.';
@@ -3092,6 +3613,13 @@
         CONC: 'You need a face-up unit.',
         CRY: 'You need a face-up unit.',
         PASS: 'You need a free space and a Rank 1 unit in hand.',
+        CIRCLE: 'You need a Masked Ball unit without its mask.',
+        STRAW: 'Your unit zone is full.',
+        MIDNT: 'You need somebody behind a mask. Straw Dummies don’t count.',
+        GUESS: 'You need somebody behind a mask. Straw Dummies don’t count.',
+        FRAME: 'You need a painting and a free space in your unit zone.',
+        COAT: q.m.length >= MZONES ? 'Your Rite zone is full.' : 'You need a unit that can Hang in your discard pile.',
+        OUT: 'You need a painting and a free space in your unit zone.',
         STITCH: 'You need a unit to give up, and a match in your deck.',
         AGAIN: 'You need a free space and a unit in your discard pile.',
         SMASH: 'Your rival has nothing in the Rite zone, no Stage and no Equips.',
@@ -3143,11 +3671,12 @@
       );
       if (!k) return;
     }
-    const st = homeId(id);
+    const st = MASKED.has(id) ? 2 : homeId(id),
+      lands = MASKED.has(id) ? 'It walks in behind a mask.' : STANDS[st];
     if (!(has('summon') && has('hss'))) {
       const v = await sheet(
         cardView(id, null, true) +
-          `<div class="opts">${opt('go', k === 'hss' ? 'Extra summon' : 'Normal Summon', (k === 'summon' && c.r === 2 ? 'It costs one of your units as a tribute. ' : '') + STANDS[st], posIcon(st), 'go')}${closeBtn}</div>`
+          `<div class="opts">${opt('go', k === 'hss' ? 'Extra summon' : 'Normal Summon', (k === 'summon' && c.r === 2 ? 'It costs one of your units as a tribute. ' : '') + lands, posIcon(st), 'go')}${closeBtn}</div>`
       );
       if (!v) return;
     }
@@ -3203,6 +3732,9 @@
     }
     await doAct({k: 'rift', id, mats: left.find(a => mats.every(m => a.mats.includes(m))).mats, st: +v});
   }
+  // Does a guest do something when you take the mask off, and has that already happened this turn for somebody of the same name?
+  const reveals = id => !!(FX[id]?.own || FX[id]?.rev),
+    usedUp = u => reveals(u.id) && !!me().used['rev' + u.id];
   async function tapUnit(id) {
     if (pick) {
       const k = 'u' + id;
@@ -3253,6 +3785,20 @@
         return render();
       }
     }
+    if (isMask(u) && !own) {
+      const lines = u.kn
+        ? '<p><b>Behind a mask.</b> You both know who this is, until the masks are shuffled. It blocks, but it can’t attack.</p>'
+        : '<h2>Who is this?</h2><p>Only your rival knows. It blocks, but it can’t attack.</p><p>Attack it and the mask comes off. Its effect happens first, then your hit lands.</p>';
+      await sheet(`${u.kn ? cardView(u.id, u) : '<div class="askw"><i class="msk"></i></div>'}${lines}<div class="opts">${closeBtn}</div>`);
+      return;
+    }
+    if (u.pt) {
+      await sheet(
+        cardView(u.id, u) +
+          `<div class="opts"><p><b>A painting.</b> It can’t be attacked, and it waits until a card calls it out or spends it.${u.own !== u.p ? ` It still belongs to ${u.own ? 'your rival' : 'you'}.` : ''}</p>${closeBtn}</div>`
+      );
+      return;
+    }
     if (u.fd && !own) {
       await sheet(`<h2>Hidden card</h2><p>This is an Umbral. It could flip up and answer what you do.</p><div class="opts">${closeBtn}</div>`);
       return;
@@ -3261,18 +3807,55 @@
       await sheet(cardView(u.id) + `<div class="opts"><p>This card stays out until something breaks it.</p>${closeBtn}</div>`);
       return;
     }
-    const as = own && mine() && ph !== 'battle' ? actions(G, ph === 'main1').filter(a => a.uid === id) : [];
+    const as = own && mine() && ph !== 'battle' ? actions(G, ph === 'main1').filter(a => a.uid === id) : [],
+      all = isMask(u) ? offs() : [];
     let body = as
       .map(a =>
         a.k === 'ig'
           ? opt('ig', FX[u.id].ig.t, 'Once per turn', '', 'go')
-          : opt('f', 'Flip it face-up', 'It moves to your unit zone in Guard, without using its effect.')
+          : isMask(u)
+            ? opt(
+                'f',
+                'Take the mask off',
+                `Then it stands in ${STN[homeOf(u)]}${homeOf(u) > 1 || u.atkd ? '' : ph === 'main1' ? ' and can attack' : '. Your battle is over, so it can’t attack this turn'}.`,
+                posIcon(homeOf(u)),
+                usedUp(u) ? '' : 'go'
+              ) +
+              (all.length > 1
+                ? opt(
+                    'all',
+                    `Take ${all.length > 2 ? `all ${all.length}` : 'both'} masks off`,
+                    all.some((x, i) => usedUp(find(x.uid)) || all.slice(0, i).some(y => find(y.uid).id === find(x.uid).id && reveals(find(x.uid).id)))
+                      ? 'One after another. Two with the same name: only the first one’s effect works.'
+                      : 'One after another'
+                  )
+                : '')
+            : opt('f', 'Flip it face-up', 'It moves to your unit zone in Guard, without using its effect.')
       )
       .join('');
-    if (u.fd && !as.length) body += '<p>It can trigger from your rival’s next turn.</p>';
+    if (isMask(u)) {
+      if (!as.length)
+        body += `<p>${
+          u.id === 'DUMMY_m'
+            ? 'A Straw Dummy keeps its mask on until somebody hits it.'
+            : G.cur || u.arr || G.t <= (u.nap || 0)
+              ? `You can take the mask off ${(u.nap || 0) > G.t ? 'after your next turn' : 'on your next turn'}.`
+              : 'You can take the mask off before or after your attacks.'
+        }</p>`;
+      if (as.length && usedUp(u)) body = `<p><b>Its effect already worked this turn.</b> It works once per turn for each name.</p>` + body;
+      if (u.kn) body += '<p>Your rival has seen who this is. Shuffle your masks and nobody knows any more.</p>';
+    } else if (u.fd && !as.length) body += '<p>It can trigger from your rival’s next turn.</p>';
     if (front && !u.fd) body += `<p>${stays(u)}</p>`;
     const v = await sheet(cardView(u.id, u) + `<div class="opts">${body}${closeBtn}</div>`);
     if (!v || !as.length) return;
+    if (v === 'all') {
+      // each one is its own reveal, with its own answers and choices
+      for (const {uid} of all) {
+        const a = offs().find(a => a.uid === uid);
+        if (a && !(await doAct(a))) return;
+      }
+      return;
+    }
     await doAct(v === 'ig' ? {k: 'ig', uid: id, id: u.id} : {k: 'flip', uid: id});
   }
 
@@ -3288,8 +3871,10 @@
       const x = find(i.x),
         y = i.y && find(i.y);
       if (!x) return a.text;
-      const v = preview(G, x.uid, y?.uid || null);
-      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? `, enough to destroy it${v.wins ? ' and win' : v.foe ? `. ${v.foe} extra damage goes through${v.shield ? ' and breaks a shield' : ''}` : ''}` : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.`;
+      const v = preview(G, x.uid, y?.uid || null, 0),
+        m = y && isMask(y) ? ' The mask comes off first.' : '';
+      if (v.stop) return `${C(x).n} attacks ${C(y).n}.${m} The attack is stopped.`;
+      return `${C(x).n} attacks ${y ? C(y).n : 'you directly'} for ${y ? v.dmg : v.foe} damage${v.kill ? `, enough to destroy it${v.wins ? ' and win' : v.foe ? `. ${v.foe} extra damage goes through${v.shield ? ' and breaks a shield' : ''}` : ''}` : v.shield ? ', enough to break a shield' : v.wins ? ', enough to win' : ''}.${m}`;
     };
     if (a.kind === 'trap' || a.kind === 'cover') {
       const t = a.kind === 'trap';
@@ -3309,6 +3894,27 @@
       );
       return v || 'draw';
     }
+    if (a.kind === 'guess') {
+      const u = find(i.u),
+        x = E[i.u];
+      // first which one, then the question
+      call('Who is this?', FXC.mask);
+      x?.classList.add('target');
+      if (x && !calm) x.animate([{scale: 1}, {scale: 1.3}, {scale: 1.2}, {scale: 1.3}, {scale: 1}], {duration: 900});
+      await wait(950);
+      if (!G) return;
+      const v = await sheet(
+        `<div class="askw"><i class="msk"></i></div><h2>Who is behind this mask?</h2><p>${u?.kn ? `You saw it: ${C(u).n}. ` : ''}${u?.kn && !a.opts.some(g => inA(u.id, g)) ? 'In neither group, so every guess is wrong. Your rival draws 2 cards.' : `Guess right, or your rival draws 2 cards.${u?.kn ? '' : ' Dubu is in neither group.'}`}</p><div class="two_" data-must>${[
+          ['Girl Group', 'Sori, Hana or Bom', 'girl'],
+          ['Boy Group', 'One of the Nightglass', 'boy']
+        ]
+          .map(([v, t, c]) => `<button class="opt ${c}" data-v="${v}"><span>${v}<small>${t}</small></span></button>`)
+          .join('')}</div>`,
+        null,
+        false
+      );
+      return v || a.opts[0];
+    }
     if (a.kind === 'stance') {
       const v = await sheet(
         `<h2>${a.text}</h2><div class="opts"${free ? '' : ' data-must'}>${stOpts(a.opts)}${free ? closeBtn : ''}</div>`,
@@ -3318,7 +3924,7 @@
       return v ? +v : undefined;
     }
     if (a.opts.every(o => (typeof o === 'number' ? find(o) : o === 'stage' || /^e:/.test(o))))
-      return (await pickOn(a.opts, a.text, free)) || undefined;
+      return a.opt ? await pickOn(a.opts, a.text, true, 'Don’t') : (await pickOn(a.opts, a.text, free)) || undefined;
     // Some choices include a unit that arrived a moment ago and isn't drawn on the board yet, so those are picked from a list.
     if (a.opts.some(o => typeof o === 'number' || o === 'stage' || /^e:/.test(o))) {
       const row = o => {
@@ -3331,7 +3937,7 @@
           u = T.find(u => u.uid === n) || find(n);
         if (!u) return opt(o, 'A card on the board');
         if (e) return opt(o, CARDS[u.eq].n, `On ${C(u).n}`, small(u.eq), 'card');
-        if (u.fd && u.p !== a.p) return opt(o, 'Hidden card');
+        if (secret(u)) return opt(o, cap(nameOf(u).replace(/^a /, '')));
         return opt(
           o,
           C(u).n,
@@ -3352,7 +3958,7 @@
   }
   // Plays one thing out in order. The engine stops at every choice: what happened up to then is shown first, and only then does it ask.
   // The one exception is picking a target for your own card. That comes first, so you can still back out.
-  const AIM = new Set(['foe', 'give', 'buff', 'turn', 'equip', 'slam']);
+  const AIM = new Set(['foe', 'give', 'buff', 'turn', 'equip', 'slam', 'show', 'painting']);
   async function step(fn) {
     const r = run,
       ans = [],
@@ -3363,7 +3969,7 @@
     const part = async (more, keep) => {
       PG = G;
       G = w.z;
-      const ev = w.ev.slice(seen);
+      const ev = forEyes(w.ev.slice(seen), 0); // without the names you may not know
       seen = w.ev.length;
       try {
         await show(ev, r, more, keep);
@@ -3418,7 +4024,8 @@
   function tell(a) {
     const n = G.cur ? 'Rival' : 'You',
       v = (t, s) => (G.cur ? s : t),
-      c = a.id && CARDS[a.id].n;
+      m = a.id && MASKED.has(a.id),
+      c = a.id && (m && G.cur ? 'a masked guest' : CARDS[a.id].n + (m ? ' behind a mask' : ''));
     return a.k === 'summon'
       ? `${n} ${v('summon', 'summons')} ${c}`
       : a.k === 'set'
@@ -3428,7 +4035,9 @@
           : a.k === 'rift'
             ? `${n} Rift ${v('Summon', 'Summons')} ${c}`
             : a.k === 'flip'
-              ? `${n} ${v('flip', 'flips')} a card face-up`
+              ? isMask(find(a.uid))
+                ? `${n} ${v('take', 'takes')} a mask off`
+                : `${n} ${v('flip', 'flips')} a card face-up`
               : a.k === 'hss'
                 ? `${n} ${v('summon', 'summons')} ${c}`
                 : a.k === 'ig' || a.k === 'gy'
@@ -3449,10 +4058,13 @@
       ti = t ? t.uid : null;
     sel = null;
     busy = true;
-    note = t ? `${C(x).n} attacks ${C(t).n}` : `${C(x).n} attacks directly`;
-    say(`Your ${C(x).n} attacks ${t ? C(t).n : 'directly'}`);
+    note = t ? `${C(x).n} attacks ${nameOf(t)}` : `${C(x).n} attacks directly`;
+    say(`Your ${C(x).n} attacks ${t ? nameOf(t) : 'directly'}`);
     render();
-    if (!(await step(z => attack(z, xi, ti)))) return;
+    poker = xi;
+    const on = await step(z => attack(z, xi, ti));
+    poker = null;
+    if (!on) return;
     if (!me().f.some(u => canAttack(G, u))) {
       ph = 'main2';
       save();
@@ -3587,7 +4199,10 @@
           else $('p0').classList.add('target');
           await wait(620);
           if (!ok()) return;
-          if (!(await step(z => attack(z, b.x, b.t || null)))) return;
+          poker = b.x;
+          const on = await step(z => attack(z, b.x, b.t || null));
+          poker = null;
+          if (!on) return;
           await wait(300);
         }
       if (!ok()) return;
@@ -3648,12 +4263,14 @@
       menu();
       return openPacks(menu);
     }
-    v === 'again' && full(DECKS[a]) && full(DECKS[b]) ? begin(a, b) : menu();
+    if (v === 'again' && full(DECKS[a]) && full(DECKS[b])) return begin(a, b);
+    menu();
+    openFree();
   }
   function wipe() {
     clearBoard();
     fx.innerHTML = '';
-    ghost = null;
+    ghost = poker = null;
     hold = false;
     dim(false);
     title('');
@@ -3669,6 +4286,7 @@
     crowd(true);
   }
   async function begin(a, b, ch = null) {
+    store.set('save', null); // there is room for one match. Whoever comes here with one waiting has been asked
     LES = null;
     taught = false;
     tale = ch;
@@ -3696,10 +4314,21 @@
     if (r !== run) return;
     f ? rival() : beginMine();
   }
+  let full_ = false; // the last try to keep the match failed
   function save() {
     if (LES) return;
     if (G && G.cur === 0 && G.win < 0)
-      store.set('save', {v: SAVE, G: JSON.parse(JSON.stringify(G, (q, v) => (q === 'k' ? undefined : v))), ph, lvl, log, tale});
+      full_ = !store.set('save', {v: SAVE, G: JSON.parse(JSON.stringify(G, (q, v) => (q === 'k' ? undefined : v))), ph, lvl, log, tale});
+  }
+  // Starting something else ends the match that waits, so ask first. True: go ahead.
+  async function mayStart() {
+    const s = waiting();
+    if (!s) return true;
+    const v = await sheet(
+      `<h2>A match is still waiting</h2><p>You’re at turn ${s.G.t} against ${esc(s.G.p[1].n)}. If you start a new match, that one ends.</p><div class="opts">${opt('on', 'Play on', '', '', 'go')}${opt('new', 'Start the new match')}${closeBtn}</div>`
+    );
+    if (v === 'on') load(s);
+    return v === 'new';
   }
   function load(s) {
     run++;
@@ -3728,11 +4357,9 @@
     title('');
     $('ban').hidden = $('turn').hidden = true;
     screen('menu');
-    $('resume').hidden = carry(store.get('save', null))?.v !== SAVE;
-    const r = store.get('rec', {w: 0, l: 0});
-    $('rec').textContent = r.w + r.l ? `Your record: ${r.w} won, ${r.l} lost` : '';
   }
 
+  const MASKRULES = `<div><h3>Masks</h3><p><b>Masked Ball</b> units with one or two stars, and Straw Dummies, always enter behind a <b>mask</b>: face-down in the unit zone, in Guard. Only their owner knows who it is. A masked unit blocks, but it can’t attack and its effects are off.</p><p>From your next turn on you can <b>take the mask off</b>, as many as you like. The unit stands in its usual position and can attack at once. That counts as summoning it, so your rival can answer.</p><p><b>An attack</b> takes the mask off too: first the mask, then the unit’s effect, then the hit. It takes that hit in Guard and doesn’t hit back.</p><p>What a guest does when you take the mask off works once per turn for each name. When an attack takes the mask off, there is no such limit.</p><p>Only attacks and cards that say “mask” can touch a masked unit. A <b>name tag</b> means both of you know who it is. When masks are <b>shuffled</b>, the tags are gone and nobody but the owner knows who stands where.</p></div>`;
   const RULES = () => `<h2>How to play</h2><div class="rules">
 <div><h3>Goal</h3><p>Take your rival’s 400 HP. Two shields stand in the way.</p></div>
 <div><h3>Shields</h3><p>Your <b>first shield</b> breaks at 320 HP and opens your Rift. It doesn’t stop the attacks. Your <b>last shield</b> breaks at 80 HP. It stops the hit, you draw 2 cards, and you can’t lose any more HP that turn. From the next turn on, nothing protects you.</p></div>
@@ -3742,25 +4369,26 @@
 <div><h3>Attacking</h3><p>When you destroy a unit, the <b>extra damage</b> hits your rival’s HP: 100 ATK against 40 HP costs them 60. Units in Guard and tokens soak it all up. Your own HP is safe when you attack, though a unit in Guard can destroy your attacker when it hits back. You can also attack your rival directly or Burn them. You can attack directly if none of their units is in Balance or Guard. Some units can sneak past blockers.</p></div>
 <div><h3>The order things happen</h3><p>A unit always lands and locks into place first. Then your rival can answer with a hidden Umbral. Only after that does the unit’s own effect go off. A card finishes everything it says before the next effect starts, so units it brought out wait their turn.</p></div>
 <div><h3>Chains</h3><p>An answer can be answered. When an Umbral triggers, the other player may answer it with <b>News Anchor Eunbi</b>, and that answer can be answered too. When nobody adds another card, the chain goes off from the last card back to the first. So if your rival stops your attack and you Silence that card, your attack goes through. You need to have set yours on an earlier turn.</p></div>
-<div><h3>Four words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p></div>
-<div><h3>What effects look like</h3><p><b class="k1">Burn</b>: a fireball to the HP bar. <b class="k2">Damage to a unit</b>: a blade of light. <b class="k3">Destroy</b>: two red cuts. <b class="k4">Silence</b>: a sound wave goes flat. <b class="k5">Sleep</b>: a moon and Zs. <b class="k6">Draw</b>: a card slides over. <b class="k7">Add from the deck</b>: the deck fans out. <b class="k3">Discard</b>: the card is torn. <b class="k8">From the discard pile</b>: green spirits lift it. <b class="k6">Back to the hand</b>: a gust of wind. <b class="k7">More ATK</b>: golden arrows. <b class="k9">Take control</b>: pink strings. ${SOON.has('SUNL_g') ? '' : '<b class="k7">Damage removed</b>: golden thread. '}<b class="k5">Attack stopped</b>: a round shield.</p></div>
+<div><h3>${CREWS.p ? 'Five' : 'Four'} words to know</h3><p><b>Burn</b> is damage straight to a player’s HP, with no attack and no blocking. “Burn 40” takes 40 HP. It can break a shield like any other hit. While you have a <b>Guardian</b> in Guard, Burns on you are halved. With <b>Pillow Fort General Sori</b> in Guard, you can’t be Burned at all.</p><p><b>Silence</b> switches off a card’s effects. A Silenced unit stays Silenced while it’s on the field. A Silenced Rite does nothing.</p><p><b>Sleep</b> puts a unit in Guard. It can’t attack until it wakes up.</p><p><b>Rift Summon</b> brings a card out of your Rift deck.</p>${CREWS.p ? '<p><b>Hang</b> puts a card face-up in its owner’s Rite zone, as a painting. It takes up one of the five spaces and does nothing until a card calls it back or spends it. If there is no space, it goes to the discard pile.</p>' : ''}</div>${CREWS.m ? MASKRULES : ''}
+<div><h3>What effects look like</h3><p><b class="k1">Burn</b>: a fireball to the HP bar. <b class="k2">Damage to a unit</b>: a blade of light. <b class="k3">Destroy</b>: two red cuts. <b class="k4">Silence</b>: a sound wave goes flat. <b class="k5">Sleep</b>: a moon and Zs. <b class="k6">Draw</b>: a card slides over. <b class="k7">Add from the deck</b>: the deck fans out. <b class="k3">Discard</b>: the card is torn. <b class="k8">From the discard pile</b>: green spirits lift it. <b class="k6">Back to the hand</b>: a gust of wind. <b class="k7">More ATK</b>: golden arrows. <b class="k9">Take control</b>: pink strings. ${SOON.has('SUNL_g') ? '' : '<b class="k7">Damage removed</b>: golden thread. '}${CREWS.m ? '<b class="k1">Mask off</b>: the mask flies away and moonlight bursts out. <b class="k1">Shuffle</b>: all masks whirl on one pile. ' : ''}${CREWS.p ? '<b class="k8">Hang</b>: ink runs into a frame. <b class="k8">Out of a painting</b>: a wave of ink, and the empty frame falls. ' : ''}<b class="k5">Attack stopped</b>: a round shield.</p></div>
 <div><h3>Black cards: units</h3><p><b>Strikers</b> in Strike can attack again after they destroy a unit, once per turn. <b>Enchanters</b> in Balance can give a teammate 40 ATK instead of attacking. <b>Guardians</b> in Guard can each take one hit per turn for a teammate, and Burns on you are halved.</p></div>
 <div><h3>White cards: Rites</h3><p>There are four kinds. A <b>Normal Rite</b> is used once. A <b>Continuous Rite</b> stays in your Rite zone, and copies of the same one add up. An <b>Equip Rite</b> attaches to a unit, one per unit. A <b>Stage Rite</b> stays on the field. Each player can have one Stage out, and playing a new one replaces your own.</p></div>
 <div><h3>Torn cards: Umbrals</h3><p>Half unit, half Rite. Set one face-down in your Rite zone. From your rival’s next turn it can answer an attack, a summon, a Rite or a Rift Summon. Then it flips up and jumps into your unit zone. It has almost no ATK or HP, so its effect is what counts.</p></div>
 <div><h3>Discard pile</h3><p>Some cards work from your discard pile. Tap the pile to look through it. Cards removed from it are gone for the rest of the game.</p></div>
 <div><h3>The Rift</h3><p>Your Rift deck sits beside your main deck. Once your Rift is open, you can give up the units a Rift card asks for and bring it out, once per turn. Umbrals that answer a summon can answer a Rift Summon too.</p></div>
 <div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom are the strongest Rift cards, and the hardest to call. Each costs one of her Rift cards plus two more of her units. The two can be Rift cards too, but not tokens. Each card also prints a <b>weak spot</b>. If it’s true at the end of its owner’s turn, the card is destroyed, even if it’s Silenced.</p></div>
-<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>In a match from the menu, every card is free to play with. In the story you play with the cards you own. Every match pays tickets, and ${tickets(NUM.pack)} buy a pack of any crew. Foils and rare versions you find show up on your cards in matches.</p></div><div><h3>Story</h3><p>Sixteen stops, and the first four teach you the game. After that you bring your own deck. Beating a rival for the first time brings a pack and some of their cards. After every win, even a rematch, you also pick one card from their deck.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own from the menu, with cards from any crew.</p></div></div>`;
-  const ready = Object.keys(CARDS).filter(i => !SOON.has(i)); // cards whose picture is finished
+<div><h3>Archetypes</h3><p>Look just under the name for a card’s archetypes, like Skylark / Girl Group / Hana. The character is always last. When an effect or a Rift cost names an archetype, every card with that archetype on this line counts. The title never counts, so Sori’s Mother Ara is not a Sori unit.</p></div><div><h3>Packs and your collection</h3><p>In a free match you can play with every card. In the story you play with the cards you own. Every match pays tickets, and ${tickets(NUM.pack)} buy a pack of any crew. Foils and rare versions you find show up on your cards in matches.</p></div><div><h3>Story</h3><p>Sixteen stops, and the first four teach you the game. After that you bring your own deck. Beating a rival for the first time brings a pack and some of their cards. After every win, even a rematch, you also pick one card from their deck.</p></div><div><h3>Decks</h3><p>At least 40 cards with up to 3 copies of each, plus up to 6 different Rift cards. Build your own under Decks, with cards from any crew.</p></div></div>`;
+  const ready = Object.keys(CARDS).filter(i => !cardWaits(i)); // cards whose picture is finished
   const FULLA = typeof FULLART === 'undefined' ? [] : FULLART,
     rarOf = id => RARITY[id] || 1;
-  $('cast').onclick = async () => {
+  async function allCards() {
     let y = 0;
     for (;;) {
       const p = sheet(
         `<h2>All cards</h2><h3>Rare versions</h3><div class="tiles">${FULLA.map(([i, R, f]) => tile(i, {v: 'full:' + f, src: `art/s/${f}.webp`, s: RARE[R]})).join('')}</div>${Object.keys(
           LINEUP
         )
+          .filter(a => ready.some(i => CARDS[i].t.includes(a)))
           .map(a => `<h3>${a}</h3>${grid(ready.filter(i => CARDS[i].t.includes(a)))}`)
           .join('')}<h3>No archetype</h3>${grid(ready.filter(i => !CARDS[i].t.length))}${closeBtn}`
       );
@@ -3782,12 +4410,11 @@
           '<div class="opts"><button class="opt sub" data-v="">Back to all cards</button></div>'
       );
     }
-  };
-  $('how').onclick = () => sheet(RULES() + closeBtn);
+  }
   $('more').onclick = async () => {
     if (shut || pick) return;
     const v = await sheet(
-      `<h2>Paused</h2><div class="opts">${opt('rules', 'How to play')}${opt('log', 'What happened')}${opt('snd', 'Sound and music')}${mine() ? opt('give', 'Give up', LES || G.t >= StoryRules.NUM.quit ? 'Counts as a loss' : 'Counts as a loss. No tickets this early') : ''}${opt('quit', LES ? 'Leave the lesson' : 'Leave this game', LES ? 'It starts over next time.' : 'You can continue it from the menu.')}${closeBtn}</div>`
+      `<h2>Paused</h2><div class="opts">${opt('rules', 'How to play')}${opt('log', 'What happened')}${opt('snd', 'Sound and music')}${mine() ? opt('give', 'Give up', LES || G.t >= StoryRules.NUM.quit ? 'Counts as a loss' : 'Counts as a loss. No tickets this early') : ''}${opt('quit', LES ? 'Leave the lesson' : 'Leave this game', LES ? 'It starts over next time.' : full_ ? 'This browser has no room to keep it. The match is gone if you leave.' : waiting() ? 'You can continue it from the menu.' : 'It has only just begun, so it won’t be kept.')}${closeBtn}</div>`
     );
     if (v === 'rules') sheet(RULES() + closeBtn);
     if (v === 'log')
@@ -3901,7 +4528,7 @@
   const VERS = [
       ...ready.filter(i => CARDS[i].c !== 'TK').map(i => ({key: i, id: i, R: RARITY[i] || 1})),
       ...FULLART.map(([id, R, f]) => ({key: f, id, R}))
-    ].map(v => ({...v, sets: Object.keys(CREW).filter(k => CARDS[v.id].t.includes(CREW[k]))})), // whose packs it comes in. None: everybody's
+    ].map(v => ({...v, sets: Object.keys(CREWS).filter(k => CARDS[v.id].t.includes(CREW[k]))})), // whose packs it comes in. None: everybody's
     VER = Object.fromEntries(VERS.map(v => [v.key, v]));
   const NUM = StoryRules.NUM,
     tickets = n => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
@@ -3954,21 +4581,18 @@
     if (!$('packs').hidden) pkText();
   });
   function badge() {
-    const b = $('gopacks');
-    b.querySelector('i').textContent = bag.pk;
-    b.querySelector('i').hidden = !bag.pk;
-    b.classList.toggle('some', bag.pk > 0);
-    b.querySelector('small').textContent = bag.pk ? (bag.pk > 1 ? 'Open them' : 'Open it') : tickets(bag.echo);
+    const n = bag.pk,
+      b = $('gopacks'),
+      i = b.querySelector('i');
+    i.textContent = n;
+    i.hidden = !n;
+    b.setAttribute('aria-label', n ? `Packs, ${n} to open` : 'Packs');
+    $('goalbum').setAttribute('aria-label', `Collection, ${VERS.filter(v => owned(v.key)).length} of ${VERS.length} cards`);
     for (const e of document.querySelectorAll('.tix')) {
       e.innerHTML = TIX + bag.echo;
       e.setAttribute('aria-label', `You have ${tickets(bag.echo)}. Go to the packs`);
     }
-    $('gostory').querySelector('small').textContent = StoryRules.ended(bag)
-      ? 'Every voice is home'
-      : StoryRules.furthest(bag) < 0
-        ? 'New here? Start here and learn to play'
-        : 'Next: ' + STORY[StoryRules.next(bag)].t;
-    $('goalbum').querySelector('small').textContent = `${VERS.filter(v => owned(v.key)).length} of ${VERS.length} cards`;
+    posters();
   }
   // Saved with your account when the page can, so your phone and computer share one collection. Otherwise it stays in this browser.
   async function send() {
@@ -4083,15 +4707,83 @@
 
   /* ---- the packs screen: six packs in a row, one at a time and large ---- */
   // Where the Back button of a screen leads. Whoever opens the screen can say so.
-  const way = {packs: menu, album: menu, story: menu, mydeck: () => openStory()};
+  const backToRoad = () => openStory(),
+    way = {
+      packs: menu,
+      album: menu,
+      story: menu,
+      mydeck: backToRoad,
+      free() {
+        menu();
+        $('gofree').focus({preventScroll: true});
+      }
+    };
   function screen(id) {
-    for (const k of ['menu', 'game', 'build', 'packs', 'album', 'story', 'mydeck']) $(k).hidden = k !== id;
+    for (const k of ['menu', 'free', 'game', 'build', 'packs', 'album', 'story', 'mydeck']) $(k).hidden = k !== id;
+    $('menu').classList.remove('h-boot');
+    lit = -1; // the start page lights its first poster again
     badge();
+    changed();
+  }
+  // Packs and the collection open each other. Going there and back again must not make a circle, or Back never leaves it.
+  const toPacks = () => openPacks(),
+    toAlbum = () => openAlbum();
+  /* A quick second tap in the same place was meant for the screen before. It must not press whatever has just come up there. */
+  let shownAt = -1e4, // when the last screen or sheet came up
+    tapAt = [-1e4, 0, 0];
+  addEventListener(
+    'click',
+    e => {
+      if (!e.detail || G || window.WARP) return; // from the keyboard, or in a match
+      const now = e.timeStamp; // when the finger came down, not when a slow phone got to it
+      if (now - shownAt < 350 && now - tapAt[2] < 700 && Math.hypot(e.clientX - tapAt[0], e.clientY - tapAt[1]) < 24) {
+        e.stopPropagation();
+        e.preventDefault();
+      } else tapAt = [e.clientX, e.clientY, now];
+    },
+    true
+  );
+  /* The phone's own Back button does what Back or Close on the screen does. While the player is anywhere but on the bare start page,
+     there is one extra step in the browser's history. Pressing Back uses it up, and it is put there again if there is still a way to go. */
+  const onMenu = () => !$('menu').hidden && $('sheet').hidden && $('side').hidden;
+  let stepT = 0,
+    stepping = false; // our own step back is on its way
+  function changed() {
+    shownAt = performance.now();
+    requestAnimationFrame(() => (shownAt = performance.now())); // slow phones show it later
+    clearTimeout(stepT);
+    stepT = setTimeout(steps, 0); // several changes in a row count as one
+  }
+  function steps() {
+    if (stepping) return;
+    try {
+      const inside = history.state?.inside;
+      if (!onMenu() && !inside) history.pushState({inside: 1}, '');
+      else if (onMenu() && inside) {
+        stepping = true;
+        history.back();
+      }
+    } catch {
+      stepping = false; // a page that may not touch the history
+    }
+  }
+  addEventListener('popstate', () => {
+    if (stepping) stepping = false;
+    else if (!onMenu()) goBack();
+    steps();
+  });
+  function goBack() {
+    if (!$('side').hidden) return leaveSide();
+    if (shut) return $('sheet').querySelector('[data-must]') || shut(null);
+    if (['scene', 'moment', 'rip', 'boss'].some(k => !$(k).hidden)) return; // these end by themselves
+    if (!$('game').hidden) return $('more').click();
+    if (!$('build').hidden) return $('bdone').click();
+    document.querySelector('section:not([hidden]) [data-home]')?.click();
   }
   const ofCrew = k => VERS.filter(v => v.sets.includes(k)),
     // Three crews have a wrapper of their own. The others get the same foil in their colors with their star on it.
     WRAP = {k: 1, b: 2, h: 3},
-    COVER = {n: 'FIVE_n', g: 'TITAN_g', f: 'RIDE_f'},
+    COVER = {n: 'FIVE_n', g: 'TITAN_g', f: 'RIDE_f', m: 'HOST_m', p: 'FIVE_p'},
     wrapOf = k =>
       WRAP[k]
         ? `<span class="wr"><img src="art/pack/${WRAP[k]}.webp" alt="" draggable="false"></span>`
@@ -4107,7 +4799,7 @@
     drawPacks();
   }
   function drawPacks() {
-    $('pks').innerHTML = Object.keys(CREW)
+    $('pks').innerHTML = Object.keys(CREWS)
       .map(k => `<button class="pk" type="button" data-k="${k}" aria-label="${CREW[k]} pack">${wrapOf(k)}</button>`)
       .join('');
     $('pks')
@@ -4150,7 +4842,7 @@
     const n = bag.pk,
       l = ofCrew(pkAt),
       have = l.filter(v => owned(v.key)).length,
-      ks = Object.keys(CREW),
+      ks = Object.keys(CREWS),
       at = ks.indexOf(pkAt),
       short = NUM.pack - bag.echo;
     $('pks')
@@ -4165,7 +4857,8 @@
         ? `${n} ${n > 1 ? 'packs are' : 'pack is'} waiting for you`
         : 'Pick a crew';
     $('pkgift').classList.toggle('some', n > 0);
-    $('pkn').innerHTML = `<b>${CREW[pkAt]}</b><i><u style="width:${(have / l.length) * 100}%"></u></i><span>${have} of ${l.length} cards</span>`;
+    $('pkn').innerHTML =
+      `<b>${CREW[pkAt]}</b><i><u style="width:${(have / l.length) * 100}%"></u></i><span>${bag.fav ? `${have} of ${l.length} cards` : DECKS[Object.keys(TAG).find(k => TAG[k] === pkAt)].plan}</span>`; // a new player reads what the crew does
     $('pkgo').innerHTML = n ? 'Open it' : `Buy for ${TIX}${NUM.pack}`;
     $('pkgo').disabled = !n && short > 0;
     $('pkhow').textContent = !n && short > 0 ? `${tickets(short)} to go. Every match pays some.` : '';
@@ -4177,7 +4870,7 @@
     ['pkr', 1]
   ])
     $(b).onclick = () => {
-      const ks = Object.keys(CREW);
+      const ks = Object.keys(CREWS);
       play('tap');
       toPack(ks[ks.indexOf(pkAt) + d], true);
     };
@@ -4190,7 +4883,7 @@
   $('pkgo').onclick = buyOpen;
   $('pkodds').onclick = () =>
     sheet(
-      `<h2>What’s in a pack</h2><div class="rules"><div><p>Five cards. You pick the crew. The third card is always a foil.</p></div><div><h3>First three cards</h3><p>Cards of that crew.</p></div><div><h3>Fourth card</h3><p>A card that fits every deck.</p></div><div><h3>Last card</h3><p>The big one: about one in three is a Rift card. ${Math.round((NUM.five + NUM.six) * 100)}% are special pictures you don’t have yet, a Midnight Encore or a Lost Master.</p></div><div><h3>No wasted cards</h3><p>You never get a card you have enough of while that crew still has one for you. Enough is 3 copies, or 1 of a Rift card. After that, extra cards turn into tickets.</p></div><div><h3>No long dry spells</h3><p>You’ll see a Midnight Encore or better at least once every ${NUM.dry5} packs, and a Lost Master at least once every ${NUM.dry6}, as long as that crew has one left.</p></div><div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom only come as Lost Masters, in Skylark packs. Each has a second picture to find. Tap it in your collection to play with it.</p></div></div>${closeBtn}`
+      `<h2>What’s in a pack</h2><div class="rules"><div><p>Five cards. You pick the crew. The third card is always a foil.</p></div><div><h3>First three cards</h3><p>Cards of that crew.</p></div><div><h3>Fourth card</h3><p>A card that fits every deck.</p></div><div><h3>Last card</h3><p>The big one: about one in three is a Rift card. ${Math.round((NUM.five + NUM.six) * 100)}% are special pictures you don’t have yet, a Midnight Encore or a Lost Master.${StoryRules.SPECIAL[pkAt].length ? '' : ` ${CREW[pkAt]} has none yet.`}</p></div><div><h3>No wasted cards</h3><p>You never get a card you have enough of while that crew still has one for you. Enough is 3 copies, or 1 of a Rift card. After that, extra cards turn into tickets.</p></div><div><h3>No long dry spells</h3><p>You’ll see a Midnight Encore or better at least once every ${NUM.dry5} packs, and a Lost Master at least once every ${NUM.dry6}, as long as that crew has one left.</p></div><div><h3>Divine cards</h3><p>River Dragon Sori, Eclipse Hana and Thunder Drum Bom only come as Lost Masters, in Skylark packs. Each has a second picture to find. Tap it in your collection to play with it.</p></div></div>${closeBtn}`
     );
   $('gopacks').onclick = () => {
     play('tap');
@@ -4204,7 +4897,18 @@
     b.onclick = () => {
       play('tap');
       const id = b.closest('section').id;
-      if (id !== 'packs') openPacks(id === 'album' ? () => openAlbum() : id === 'mydeck' ? openDeck : () => openStory());
+      if (id !== 'packs')
+        openPacks(
+          id === 'menu'
+            ? menu
+            : id === 'album'
+              ? way.album === toPacks
+                ? undefined
+                : toAlbum
+              : id === 'mydeck'
+                ? () => openDeck()
+                : () => openStory()
+        );
     };
   for (const b of document.querySelectorAll('[data-home]'))
     b.onclick = () => {
@@ -4213,7 +4917,7 @@
     };
   $('pkalbum').onclick = () => {
     play('tap');
-    openAlbum(() => openPacks());
+    openAlbum(way.packs === toAlbum ? undefined : toPacks);
   };
 
   /* ---- opening one ---- */
@@ -4475,7 +5179,7 @@
     ['3', 'Double Track'],
     ['2', 'First Spin'],
     ['1', 'Demo Tape'],
-    ...Object.keys(CREW).map(k => ['s' + k, CREW[k]])
+    ...Object.keys(CREWS).map(k => ['s' + k, CREW[k]])
   ];
   function openAlbum(back) {
     if (back) way.album = back;
@@ -4652,10 +5356,14 @@
     LANCE_n: [0.54, 0.28, 2.1],
     HARV_n: [0.5, 0.32, 1.35],
     TRIO_k: [0.5, 0.42, 2.6],
-    CHEF_h: [0.5, 0.3, 2.1]
+    CHEF_h: [0.5, 0.3, 2.1],
+    CHIM_k: [0.46, 0.3, 3],
+    GLASS_n: [0.53, 0.41, 2.9],
+    SORI_k: [0.4, 0.34, 2.5]
   };
-  const faceBg = id => {
-    const [x, y, z] = FACE[id] || [0.5, 0.3, 1.6],
+  const faceBg = (id, near = 1) => {
+    const [x, y, far] = FACE[id] || [0.5, 0.3, 1.6],
+      z = far * near,
       at = p => (Math.max(0, Math.min(1, (p * z - 0.5) / (z - 1))) * 100).toFixed(1);
     return `background:#2a1650 url(art/${id}.jpg) ${at(x)}% ${at(y)}%/${z * 100}%`;
   };
@@ -4782,7 +5490,8 @@
   // Where the road stands when stop i is the chosen one
   const restAt = i => Math.max(0, Math.min($('road').scrollHeight - $('road').clientHeight, roadY[i] - $('road').clientHeight * 0.62));
   // The place behind the road is that of the nearest stop, so it changes as you scroll up.
-  let seeing = 0;
+  let seeing = 0,
+    placing = null; // the place that is still loading
   function seePlace() {
     const up = $('road').scrollTop,
       far = i => Math.abs(restAt(i) - up) - (i === stop_ ? 1 : 0); // near the ends several stops share one position: the chosen one goes first
@@ -4799,7 +5508,8 @@
       im = new Image();
     placed = key;
     im.src = f;
-    im.decode()
+    placing = im
+      .decode()
       .catch(() => {})
       .then(() => {
         if (n !== seeing) return;
@@ -4829,7 +5539,9 @@
       won = StoryRules.beaten(bag, i),
       can = StoryRules.open(bag, i),
       p = StoryRules.prize(i),
-      weak = StoryRules.tired(bag, i);
+      weak = StoryRules.tired(bag, i),
+      w = waiting(),
+      on = w?.tale === i; // the match that was left here goes on
     const pack = `<img src="art/pack/1.webp" alt="A pack">`,
       cards = p.cards.map(k => `<img src="art/s/${k}.webp" alt="${esc(CARDS[VER[k].id].n)}">`).join('');
     let pics, say;
@@ -4849,14 +5561,18 @@
     const know = atSchool() && c.lesson && !won,
       learn = know || (atSchool() && !bag.fav); // nothing to do with a deck or packs yet
     $('panel').innerHTML = `<div class="pt_"><small class="plc">${c.place}</small><h1>${c.t}</h1><p>${
-      !can ? `Beat ${STORY[i - 1].foe} first` : L ? `Lesson ${i + 1}: ${L.about.split(':')[0]}` : `Against ${c.foe}`
+      !can
+        ? `Beat ${STORY[i - 1].foe} first`
+        : L
+          ? `Lesson ${i + 1}: ${L.about.split(':')[0]}`
+          : `Against ${c.foe}${on ? `. Turn ${w.G.t} is waiting` : ''}`
     }</p>${can && !won && weak ? '<p class="weak">They’re getting tired</p>' : ''}</div><div class="win_">${pics}<span>${say}</span></div><div class="acts${learn ? ' few' : ''}${know ? '' : ' solo'}">${
       learn
         ? know
           ? '<button class="btn" type="button" data-p="know">I know how to play</button>'
           : ''
         : `<button class="btn" type="button" data-p="deck">Deck</button><button class="btn" type="button" data-p="packs">Packs${bag.pk ? `<b>${bag.pk}</b>` : ''}</button>`
-    }<button class="btn go" type="button" data-p="play"${can ? '' : ' disabled'}>${!can ? 'Locked' : won ? (c.lesson ? 'Play again' : 'Rematch') : 'Play'}</button></div>`;
+    }<button class="btn go" type="button" data-p="play"${can ? '' : ' disabled'}>${!can ? 'Locked' : on ? 'Play on' : won ? (c.lesson ? 'Play again' : 'Rematch') : 'Play'}</button></div>`;
     $('panel')
       .querySelectorAll('[data-p]')
       .forEach(
@@ -4865,7 +5581,7 @@
             const v = b.dataset.p;
             play('tap');
             if (v === 'play') playStop(stop_);
-            else if (v === 'deck') openDeck();
+            else if (v === 'deck') openDeck(backToRoad);
             else if (v === 'packs') openPacks(() => openStory());
             else knowIt();
           })
@@ -4912,6 +5628,9 @@
   async function playStop(i) {
     const c = STORY[i];
     if (!StoryRules.open(bag, i)) return play('no');
+    const w = waiting();
+    if (w?.tale === i) return load(w);
+    if (!c.lesson && !(await mayStart())) return;
     // a rematch goes straight to the stage
     if (c.lesson || !StoryRules.beaten(bag, i)) await scene(c.pre, c, c.bg === 'n' ? 'mirrors' : 'story');
     toStage(i);
@@ -5191,14 +5910,8 @@
     menu();
     openStory(other < 0 ? i : other);
   }
-  $('gostory').onclick = () => {
-    play('tap');
-    stop_ = -1;
-    openStory();
-  };
-
   /* ---- your story deck ---- */
-  const LEAD = {k: 'TRIO_k', n: 'LANCE_n', g: 'TITAN_g', f: 'CAPT_f', b: 'DREAM_b', h: 'CHEF_h'}, // the face of each crew
+  const LEAD = {k: 'TRIO_k', n: 'LANCE_n', g: 'TITAN_g', f: 'CAPT_f', b: 'DREAM_b', h: 'CHEF_h', m: 'HOST_m', p: 'FIVE_p'}, // the face of each crew
     more_ = (a, b) => {
       // the cards deck b has and deck a doesn't
       const l = [...a.list, ...a.rifts];
@@ -5209,7 +5922,8 @@
       });
     };
   let undo = null;
-  function openDeck() {
+  function openDeck(back) {
+    if (back) way.mydeck = back;
     undo = null;
     screen('mydeck');
     drawDeck();
@@ -5223,7 +5937,7 @@
       show = [...new Set(fresh?.length ? fresh : [...d.rifts, ...d.list])].sort((x, y) => star(y) - star(x));
     $('mdb').innerHTML =
       `${fan([3, 1, 0, 2, 4].map(n => show[n]).filter(Boolean))}<div class="mdi"><h3>${fresh ? `${fresh.length} new ${fresh.length > 1 ? 'cards' : 'card'} in your deck` : k ? `Your ${CREW[k]} deck` : 'Three voices'}</h3><p>${d.list.length} cards and ${d.rifts.length} Rift ${d.rifts.length === 1 ? 'card' : 'cards'}</p></div><div class="six" role="radiogroup" aria-label="Which crew do you want to build?">${Object.keys(
-        CREW
+        CREWS
       )
         .map(
           c =>
@@ -5503,7 +6217,7 @@
       if (k === 'rift') return cIn('.stn') ? [cIn(`.stn [data-v="${b}"]`), 3] : [cIn(`.tl[data-v="${a}"]`), 2];
       if (k === 'pick') {
         const u = cAt(a) || cAt(a, 1);
-        return [cIn(`[data-v="${a}"]`) || (u && cIn(`[data-v="${u.uid}"]`)), 1];
+        return [cIn(`[data-v="${a}"]`) || cIn(`[data-p="${a}"]`) || (u && cIn(`[data-v="${u.uid}"]`)), 1]; // in a list of cards: first the card, then Choose
       }
       if (k === 'trap' || k === 'cover') {
         const u = cAt(a);
@@ -5916,6 +6630,12 @@
     back: [e => e.k === 'ss' && e.from === 'grave', 'Units can come back from the discard pile.'],
     over: [e => e.k === 'hp' && e.why === 'Extra' && e.n, 'That hit was too big for one unit. The rest costs HP.'],
     extra: [e => e.k === 'ss' && e.from === 'hand', 'Extra summons don’t use up the Normal Summon.'],
+    mine: [e => e.k === 'enter' && e.mask && !e.p, 'Only you know who it is. From your next turn on, tap it to take the mask off.'],
+    theirs: [e => e.k === 'enter' && e.mask && e.p, 'Who is that? Attack it and the mask comes off first.'],
+    seen: [e => e.k === 'mask', 'A name tag: you both know who is behind that mask.'],
+    mix: [e => e.k === 'mix', 'Shuffled. Now only their owner knows who is where.'],
+    hang: [e => e.k === 'enter' && e.pt, 'It hangs in the Rite zone as a painting. Cards can call it back.'],
+    leap: [e => e.k === 'unhang', 'Out of the painting, as good as new. Its frame space is free again.'],
     rite: [e => e.k === 'rite' && !e.p, 'White cards are Rites. Play as many as you like.']
   };
   const tipBox = document.createElement('div');
@@ -5959,41 +6679,38 @@
     }
   }
   addEventListener('pointerdown', () => !tipBox.hidden && performance.now() - tipAt > 1200 && tipOff(), true);
-  /* ---- crews on the menu, and the deck builder ---- */
-  const PRE = Object.keys(DECKS).filter(k => !k.startsWith('s:')), // the six crews. s: is the story's: its rivals, and the deck you take on the road
+  /* ---- crews and rivals for a free match, and the deck builder ---- */
+  const PRE = Object.keys(DECKS).filter(k => !k.startsWith('s:') && deckReady(k)), // the crews' own decks. s: is the story's: its rivals, and the deck you take on the road
     SIZE = 40, // the smallest deck. Bigger ones are fine
     RIFTS = 6,
     full = d => !!d && listLen(d) >= SIZE,
     listLen = d => (d.list ? d.list.length : SIZE);
-  let mineD = store.get('decks', []).filter(d => d && d.id && Array.isArray(d.list) && Array.isArray(d.rifts));
-  const known = i => CARDS[i] && CARDS[i].c !== 'TK' && !SOON.has(i);
-  function reg() {
-    for (const k in DECKS) if (!PRE.includes(k) && !k.startsWith('s:')) delete DECKS[k];
+  let mineD = [store.get('decks', [])].flat().filter(d => d && d.id && Array.isArray(d.list) && Array.isArray(d.rifts));
+  const known = i => CARDS[i] && CARDS[i].c !== 'TK' && !cardWaits(i);
+  // back: at the start, when crews may have come out since the last visit
+  function reg(back) {
+    for (const k in DECKS) if (DECKS[k].own) delete DECKS[k];
     for (const d of mineD) {
-      d.list = d.list.filter(i => known(i) && CARDS[i].c !== 'CE');
-      d.rifts = d.rifts.filter(i => known(i) && CARDS[i].c === 'CE').slice(0, RIFTS);
+      // A card that waits for its picture is put aside with the deck, never thrown away. It comes back when its crew comes out.
+      const old = d.wait || [],
+        all = [...d.list, ...d.rifts, ...(back ? old : [])].filter(i => CARDS[i] && CARDS[i].c !== 'TK'),
+        ce = [...new Set(all.filter(i => known(i) && CARDS[i].c === 'CE'))];
+      d.list = all.filter(i => known(i) && CARDS[i].c !== 'CE');
+      d.rifts = ce.slice(0, RIFTS); // what doesn't fit any more waits, too
+      d.wait = [...(back ? [] : old), ...ce.slice(RIFTS), ...all.filter(i => !known(i))];
+      if (!d.wait.length) delete d.wait;
       DECKS[d.id] = {n: d.n, list: d.list, rifts: d.rifts, own: true};
     }
     store.set('decks', mineD);
   }
-  const pref = store.get('pref', {d: 'combo', o: 'any', l: 'easy'});
+  // Your last crew, rival and difficulty. Anything odd in the save becomes the usual start; crews() and rivals() check that the decks still exist.
+  const pref = (p => ({d: String(p.d), o: typeof p.o === 'string' ? p.o : 'any', l: p.l === 'normal' ? 'normal' : 'easy'}))(store.get('pref', {}));
+  const deckKeys = () => Object.keys(DECKS).filter(k => PRE.includes(k) || DECKS[k].own); // the crews and your own decks, finished or not
   function crews() {
-    const ks = Object.keys(DECKS).filter(k => !k.startsWith('s:')),
-      ok = ks.filter(k => full(DECKS[k]));
-    if (!ok.includes(pref.d)) pref.d = 'combo';
-    $('crews').innerHTML = ks
-      .map(k => {
-        const d = DECKS[k],
-          i = PRE.indexOf(k),
-          f = full(d);
-        return `<div class="crew ${i < 0 ? 'CE' : ['RI', 'UM', 'GU', 'ST', 'EN', 'ST'][i]}${f ? '' : ' part'}"><label><input type="radio" name="crew" id="crew-${k}" value="${k}"${f ? '' : ' disabled'}${k === pref.d ? ' checked' : ''}>${pic(d.rifts[0] || d.list?.[0] || 'POSTER')}<span><b>${esc(d.n)}</b><small>${d.own ? (f ? 'Your own deck.' : `${d.list.length} of ${SIZE} cards. Finish it to play it.`) : d.plan}</small></span></label>${d.own ? `<button type="button" class="btn ed" data-ed="${k}">Edit</button>` : ''}</div>`;
-      })
-      .join('');
-    $('crews')
-      .querySelectorAll('[data-ed]')
-      .forEach(b => (b.onclick = () => openBuild(b.dataset.ed)));
+    if (!deckKeys().some(k => k === pref.d && full(DECKS[k]))) pref.d = PRE.includes('combo') ? 'combo' : PRE[0];
     rivals();
     $('lvl').value = pref.l;
+    if (!$('free').hidden) drawFree(true);
   }
   // Who you can play against: every full deck, and the story rivals you have beaten
   function rivals() {
@@ -6001,34 +6718,27 @@
       met = STORY.filter((c, i) => !c.lesson && StoryRules.beaten(bag, i));
     $('opp').innerHTML =
       o('any', 'Surprise me') +
-      Object.keys(DECKS)
-        .filter(k => !k.startsWith('s:') && full(DECKS[k]))
+      deckKeys()
+        .filter(k => full(DECKS[k]))
         .map(k => o(k, DECKS[k].n))
         .join('') +
       (met.length ? `<optgroup label="From the story">${met.map(c => o(c.d, c.foe)).join('')}</optgroup>` : '');
     $('opp').value = pref.o;
     if ($('opp').selectedIndex < 0) $('opp').value = pref.o = 'any';
   }
-  $('setup').onchange = e => {
-    if (e.target.name === 'crew') pref.d = e.target.value;
-    pref.o = $('opp').value;
-    pref.l = $('lvl').value;
-    store.set('pref', pref);
-  };
-  $('setup').onsubmit = e => {
+  $('setup').onsubmit = async e => {
     e.preventDefault();
     const d = pref.d,
       o = $('opp').value,
       ks = PRE.filter(k => k !== d);
     lvl = $('lvl').value;
     store.set('pref', pref);
+    if (!(await mayStart())) return;
+    play('slam', 0.6);
     begin(d, o === 'any' ? ks[Math.floor(Math.random() * ks.length)] : o);
   };
-  $('resume').onclick = () => {
-    const s = carry(store.get('save', null));
-    if (s?.v === SAVE) load(s);
-  };
-  $('newdeck').onclick = async () => {
+  // back: the screen that comes after the deck builder
+  async function newDeck(back) {
     const v = await sheet(
       `<h2>Build a deck</h2><p>Pick at least 40 cards from any crew, up to 3 of each. Start from a copy of a crew, or from nothing.</p><div class="opts">${PRE.map(k => opt(k, `Start from ${DECKS[k].n}`, DECKS[k].plan, pic(DECKS[k].rifts[0]))).join('')}${opt('div', 'Start from Divine Girls', 'Skylark and Sleepover together, with all three divine cards ready to call.', pic('DIVS_k'))}${opt('new', 'Start from nothing')}${closeBtn}</div>`
     );
@@ -6046,12 +6756,12 @@
       rifts: v === 'new' ? [] : v === 'div' ? DIVINE.rifts.slice() : DECKS[v].rifts.slice()
     });
     reg();
-    openBuild(id);
-  };
+    openBuild(id, back);
+  }
 
   let bd = null,
     bf = 'all';
-  const MAKES = /^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$|^LINE$/,
+  const MAKES = /^(COUR|BROOD|NEED)_f$|^BROOD_h$|^MEAL$|^TORCH$|^SHOW$|^TOWEL$|^LINE$|^STRAW$|^FRAME$/,
     isBody = i => !['RI', 'CE'].includes(CARDS[i].c);
   const POOL = Object.keys(CARDS).filter(known),
     tagOf = i => (i.includes('_') ? i.slice(-1) : '');
@@ -6066,7 +6776,12 @@
         if (l.filter(i => isBody(i) && CARDS[i].t.includes(w)).length < n)
           return n > 1 ? `${n} ${w} units` : `${/^[AEIOU]/.test(w) ? 'an' : 'a'} ${w} unit`;
       } else if (k[0] === '@') {
-        if (l.filter(i => isBody(i) && CARDS[i].t.includes(CREW[k[1]])).length < n) return `${n} ${CREW[k[1]]} units`;
+        if (l.filter(i => isBody(i) && CARDS[i].t.includes(CREW[k[1]])).length < n)
+          return n > 1 ? `${n} ${CREW[k[1]]} units` : `a ${CREW[k[1]]} unit`;
+      } else if (k === 'mask') {
+        if (l.filter(i => MASKED.has(i) || i === 'STRAW').length < n) return n > 1 ? `${n} units that wear masks` : 'a unit that wears a mask';
+      } else if (k === '#') {
+        if (l.filter(i => HANG[i]).length < n) return n > 1 ? `${n} units that Hang` : 'a unit that Hangs';
       } else if (k === 'TK') {
         if (!l.some(i => MAKES.test(i))) return 'cards that make tokens';
       } else if (MANY[k] && l.filter(i => CARDS[i].c === k).length < n) return n > 1 ? `${n} ${MANY[k]}` : ONE[k];
@@ -6082,9 +6797,12 @@
     ['EN', 'Enchanters'],
     ['UM', 'Umbrals'],
     ['RI', 'Rites'],
-    ...Object.keys(LINEUP).map(a => ['#' + a, a])
+    ...Object.keys(LINEUP)
+      .filter(a => POOL.some(i => CARDS[i].t.includes(a)))
+      .map(a => ['#' + a, a])
   ];
-  function openBuild(id) {
+  function openBuild(id, back = menu) {
+    way.build = back;
     // the story deck takes only copies you own, and has no name to change
     bd = id === 's:me' ? {story: true, n: 'Your story deck', ...StoryRules.deckOf(bag)} : mineD.find(d => d.id === id);
     if (!bd) return;
@@ -6189,7 +6907,7 @@
         }
     const tags = {};
     for (const i of [...L, ...bd.rifts]) tags[tagOf(i)] = (tags[tagOf(i)] || 0) + 1;
-    if (!Object.keys(tags).some(t => t)) tags['kngfbh'[Math.floor(Math.random() * 6)]] = 6;
+    if (!Object.keys(tags).some(t => t)) tags[Object.keys(CREWS)[Math.floor(Math.random() * Object.keys(CREWS).length)]] = 6;
     let guard = 0;
     while (L.length < SIZE && guard++ < 6000) {
       const i = POOL[Math.floor(Math.random() * POOL.length)],
@@ -6232,7 +6950,7 @@
     }
     bd = null;
     crews();
-    menu();
+    way.build();
   };
   $('bdel').onclick = async () => {
     const v = await sheet(
@@ -6243,13 +6961,438 @@
     bd = null;
     reg();
     crews();
-    menu();
+    way.build();
   };
-  reg();
+  /* ---- the start page: three posters. The one in front knows what comes next ---- */
+  const WALL = [...document.querySelectorAll('.h-poster')], // Story, Hold the Stage, Free match
+    WIDE = matchMedia('(min-aspect-ratio: 5/4)'), // side by side. Otherwise one big poster and two small ones
+    icon = i => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${i}"/></svg>`,
+    attempt = f => {
+      try {
+        return f();
+      } catch {
+        return null;
+      }
+    },
+    write = (e, html) => e.html !== html && (e.innerHTML = e.html = html); // the page is only touched when something changed
+  const nap_ = ms => new Promise(ok => setTimeout(ok, ms));
+  let lead = 0, // the big poster. Story, unless a free match is waiting
+    lit = -1, // the poster in front, on a wide screen the one you point at
+    leaveSide = () => {}; // the browser's Back button on Hold the Stage
+  /* Everything the start page says about Hold the Stage. It reads the save of Hold the Stage itself, so it is right after a closed page too.
+     A show waits on its map until it is over. Hold the Stage always opens on its map select. */
+  function stageSays() {
+    const s = attempt(() => JSON.parse(localStorage.getItem('hold-the-stage'))) || {},
+      L = Object.values(s.shows || {}).filter(h => h?.id),
+      list = v => (Array.isArray(v) ? v : []),
+      wave = L[0]?.w | 0,
+      won = list(s.mapWins).filter(n => n > 0).length,
+      best = Math.max(s.best | 0, ...list(s.mapBest).map(n => n | 0)),
+      // [the long words, the short ones for a small poster]
+      wait =
+        L.length > 1
+          ? [`${L.length} shows wait for you`, `${L.length} shows wait`]
+          : !L.length
+            ? null
+            : L[0].won && !L[0].endless // nobody has said yet if it goes on
+              ? ['You won! Your show waits', 'You won!']
+              : [`Your show waits at wave ${wave}`, `Wave ${wave} is waiting`],
+      act = wait ? 'Play on' : 'Pick a map';
+    return {
+      act,
+      line: wait
+        ? `<span class="h-now"><span class="h-w">${wait[0]}</span><span class="h-nw">${wait[1]}</span></span>`
+        : won
+          ? `${won} of 6 maps won`
+          : best
+            ? `Best: wave ${best}`
+            : 'Stop the demons',
+      label: `Hold the Stage. ${wait ? wait[0].replace(/[!]?$/, m => m || '.') + ' ' : ''}${act}`
+    };
+  }
+  // a save nobody thought of may cost a few words here, but never the whole game
+  const posters = () => {
+    try {
+      drawPosters();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+  function drawPosters() {
+    if ($('menu').hidden) return;
+    const wait = waiting(),
+      home = !wait ? -1 : wait.tale != null ? 0 : 2, // the poster the waiting match belongs to
+      go = $('resume'),
+      own = [$('gostory'), $('goside'), $('gofree')],
+      rich = (face, b, t) => `<i class="h-face" style="${faceBg(face, 1.2)}"></i><span><b>${b}</b><small>${esc(t)}</small></span>${icon('h-i-go')}`,
+      put = (i, line, act, label, plain) => {
+        const b = own[i];
+        write(WALL[i].querySelector('.h-line'), line);
+        write(b, i === home ? act : plain ? `<span><b>${act}</b></span>${icon('h-i-go')}` : act);
+        b.className = i === home ? 'h-alt' : plain ? 'h-act h-plain' : 'h-act';
+        b.setAttribute('aria-label', label);
+        WALL[i].classList.toggle('h-two', i === home);
+      };
+    // the waiting match. #resume always goes on with it, wherever it stands
+    go.hidden = !wait;
+    if (wait) {
+      const q = wait.G.p[1];
+      if (go.nextSibling !== own[home]) own[home].before(go);
+      write(go, rich(home && q.face === 'HARV_n' ? 'GLASS_n' : q.face, 'Play on', q.n)); // a crew has a face, the king is only a fire
+      go.setAttribute('aria-label', `Play on against ${q.n}, turn ${wait.G.t}`);
+    } else $('h-motes').before(go); // out of the poster, whose main button is its own again
+    const N = STORY.length,
+      at = home === 0 ? wait.tale : StoryRules.next(bag),
+      c = STORY[at],
+      ended = StoryRules.ended(bag),
+      done = STORY.map((_, i) => StoryRules.beaten(bag, i)),
+      road = `<span class="h-road" role="img" aria-label="${done.filter(Boolean).length} of ${N} stops done">${done.map((d, i) => `<i class="${d ? 'h-y' : i === at ? 'h-nx' : ''}"></i>`).join('')}</span>`;
+    if (home === 0) put(0, `Stop ${at + 1} of ${N}, turn ${wait.G.t}${road}`, 'The road', 'Story. Go to the road');
+    else if (ended)
+      put(0, `Every voice is home${road}`, rich('TRIO_k', 'Rematch', 'Pick any rival'), 'Story. Every voice is home. Rematch any rival');
+    else if (StoryRules.furthest(bag) < 0)
+      put(0, 'New here? Learn as you play.', rich(c.face, 'Start here', c.t), `Story. New here? Start with stop 1: ${c.t}`);
+    else put(0, `Stop ${at + 1} of ${N}${road}`, rich(c.face, 'Continue', c.t), `Story. Continue with stop ${at + 1} of ${N}: ${c.t}`);
+    const sky = ended ? 'art/home/story-end.webp' : 'art/home/story.webp', // the golden veil is whole again
+      top_ = WALL[0].querySelector('.h-art');
+    if (top_.src_ !== sky && (ended || top_.src_)) top_.src = top_.src_ = sky;
+    const h = stageSays();
+    put(1, h.line, h.act, h.label, true);
+    if (home === 2) put(2, `Turn ${wait.G.t} is waiting`, 'New match', 'Free match. Start a new match');
+    else put(2, 'Any crew, any rival', 'Pick your crew', 'Free match. Pick your crew', true);
+    $('h-cnr').firstChild.hidden = !bag.echo && StoryRules.furthest(bag) < 0; // tickets mean nothing yet
+    const L = home === 2 ? 2 : 0;
+    if (lead !== L || lit < 0) {
+      lead = L;
+      const rest = [0, 1, 2].filter(i => i !== L);
+      WALL.forEach((p, i) => {
+        p.classList.toggle('h-big', i === L);
+        p.classList.toggle('h-small', i !== L);
+        p.classList.toggle('h-l', i === rest[0]);
+        p.classList.toggle('h-r', i === rest[1]);
+      });
+      light(L);
+    }
+    dust();
+  }
+  const mainOf = p => p.querySelector('.h-act:not([hidden])');
+  function light(i) {
+    lit = i;
+    WALL.forEach((p, k) => p.classList.toggle('h-on', k === i));
+  }
+  WALL.forEach((p, i) => {
+    p.addEventListener('pointerenter', e => e.pointerType === 'mouse' && WIDE.matches && light(i));
+    p.addEventListener('focusin', () => WIDE.matches && p.querySelector(':focus-visible') && light(i));
+    p.addEventListener('click', e => {
+      const l = $('h-logo'); // where it rests, also while it is still flying there
+      if (!e.target.closest('button') && (e.clientX > l.offsetLeft + l.offsetWidth || e.clientY > l.offsetTop + l.offsetHeight)) mainOf(p).click(); // the whole poster can be tapped, only not the name of the game
+    });
+  });
+  $('h-wall').addEventListener('pointerleave', e => e.pointerType === 'mouse' && light(lead));
+  WIDE.addEventListener('change', () => light(lead));
+  addEventListener('keydown', e => {
+    if (!/^Arrow(Left|Right)$/.test(e.key) || $('menu').hidden || $('menu').inert) return;
+    const at = WALL.findIndex(p => p.contains(document.activeElement)),
+      i = Math.max(0, Math.min(2, (at < 0 ? lit : at) + (e.key === 'ArrowRight' ? 1 : -1)));
+    if (WIDE.matches) light(i);
+    mainOf(WALL[i]).focus();
+  });
+  // Going in: the poster grows out of its place until it fills the screen, and when its light fades the next screen stands there.
+  let going = false;
+  function grow(p) {
+    const d = $('h-door'),
+      im = d.firstChild,
+      clip = p.querySelector('.h-clip'),
+      art = p.querySelector('.h-art'),
+      c = getComputedStyle(clip),
+      s = getComputedStyle(art),
+      r = clip.getBoundingClientRect(),
+      q = art.getBoundingClientRect(),
+      W = innerWidth,
+      H = innerHeight,
+      k = Math.max(W / q.width, H / q.height), // the picture at the end
+      o = {duration: 380, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'both'},
+      at = (x, y) => `${x - r.left}px ${y - r.top}px`;
+    for (const x of [d, im]) x.getAnimations().forEach(x => x.cancel());
+    // it starts exactly where the poster is, with the poster's own slanted edges
+    d.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--w:${c.backgroundColor}`;
+    im.src = art.currentSrc || art.src;
+    im.style.cssText = `left:${q.left - r.left}px;top:${q.top - r.top}px;width:${q.width}px;height:${q.height}px;object-position:${s.objectPosition}`;
+    d.hidden = false;
+    im.animate(
+      [{transform: 'none'}, {transform: `translate(${(W - q.width * k) / 2 - q.left}px,${(H - q.height * k) * 0.2 - q.top}px) scale(${k})`}],
+      o
+    );
+    d.animate([{clipPath: c.clipPath}, {clipPath: `polygon(${at(0, 0)}, ${at(W, 0)}, ${at(W, H)}, ${at(0, H)})`}], o);
+    d.animate([{opacity: 0}, {opacity: 1}], {duration: 130, fill: 'both'});
+  }
+  // the pictures you see first on the screen that has just opened
+  const picturesOf = e =>
+    [...e.querySelectorAll('img, [style*="url("]')]
+      .filter(x => {
+        const r = x.getBoundingClientRect();
+        return r.width && r.bottom > 0 && r.top < innerHeight;
+      })
+      .map(x => x.currentSrc || x.src || /url\(["']?(.+?)["']?\)/.exec(x.style.backgroundImage)?.[1])
+      .filter(Boolean);
+  const fetched = l =>
+    Promise.all(
+      l.map(u => {
+        const i = new Image();
+        i.src = u;
+        return i.decode().catch(() => {});
+      })
+    );
+  async function enter(i, then) {
+    if (going) return;
+    going = true;
+    play('tap');
+    const d = $('h-door');
+    if (!calm) {
+      $('menu').inert = true; // a quick tap on something else must not open that too
+      grow(WALL[i]);
+      await nap_(380);
+      $('menu').inert = false;
+    }
+    try {
+      then();
+    } finally {
+      going = false; // from here on every tap counts again, the light only fades on top
+      if (!calm) {
+        const e = document.querySelector('body > section:not([hidden]):not(#sheet)');
+        await Promise.race([Promise.all([fetched(picturesOf(e)), placing]), nap_(300)]);
+        if (!going) {
+          const a = d.animate([{opacity: 1}, {opacity: 0}], {duration: 220, fill: 'both'});
+          await Promise.race([a.finished.catch(() => {}), nap_(500)]);
+          if (!going) d.hidden = true;
+        }
+      }
+    }
+  }
+  $('gostory').onclick = () =>
+    enter(0, () => {
+      stop_ = -1;
+      openStory(waiting()?.tale ?? undefined); // where a match waits, or at the next stop
+    });
+  $('gofree').onclick = () => enter(2, openFree);
+  $('resume').onclick = () =>
+    enter(WALL.indexOf($('resume').closest('.h-poster')), () => {
+      const s = waiting();
+      if (s) load(s);
+      else posters(); // finished in another tab
+    });
+  // Once the start page is quiet: the place behind the next stop, so that the road stands there at once.
+  setTimeout(() => {
+    const s = STORY[StoryRules.next(bag)];
+    if (!$('menu').hidden) fetched([CORNER[s.id] ? cornerOf(s.id, innerWidth, innerHeight)[0] : `art/bg/${PLACE[s.id][0]}.webp`]);
+  }, 2600);
+  // The name stands in the middle, the thread cuts it, it flies to its corner and the posters light up. Once per page.
+  function opening() {
+    const m = $('menu'),
+      l = $('h-logo');
+    if (calm || m.hidden) return m.classList.remove('h-wait');
+    Promise.race([document.fonts.load('27px "Dela Gothic One"').catch(() => {}), new Promise(ok => setTimeout(ok, 600))]).then(() => {
+      m.classList.remove('h-wait');
+      if (m.hidden) return;
+      const r = l.getBoundingClientRect(),
+        k = Math.min((innerWidth * 0.8) / r.width, (innerHeight * 0.42) / r.height, 3.4);
+      l.style.setProperty('--fs', k);
+      l.style.setProperty('--fx', `${(innerWidth - r.width * k) / 2 - r.left}px`);
+      l.style.setProperty('--fy', `${(innerHeight - r.height * k) / 2 - r.top}px`);
+      m.classList.add('h-boot');
+      setTimeout(() => m.classList.remove('h-boot'), 2200);
+    });
+  }
+  // Something small in the air over the poster in front: gold dust, stage glitter, embers. It rests while nobody can see it.
+  const AIR = [
+      {c: '255,214,120', vx: 6, vy: -16, r: 1.9},
+      {c: '120,232,255', vx: -5, vy: 13, r: 1.7},
+      {c: '255,110,150', vx: 9, vy: -30, r: 1.9}
+    ],
+    dots = Array.from({length: 24}, () => ({x: Math.random(), y: Math.random(), z: 0.4 + Math.random() * 0.9, p: Math.random() * 7}));
+  let dusty = 0, // the next picture is asked for
+    dustAt = 0;
+  function dust() {
+    if (!calm && !dusty) dusty = requestAnimationFrame(blow);
+  }
+  function blow(t) {
+    dusty = 0;
+    if ($('menu').hidden || $('menu').inert) return; // posters() starts it again, and so does closing what lies on top
+    dust();
+    if (t - dustAt < 32) return;
+    const cv = $('h-motes'),
+      cx = cv.getContext('2d'),
+      z = Math.min(2, devicePixelRatio || 1),
+      dt = Math.min(0.1, (t - dustAt) / 1000),
+      b = WALL[lit].getBoundingClientRect(),
+      a = AIR[lit],
+      h = b.height * 0.72;
+    dustAt = t;
+    if (cv.width !== Math.round(innerWidth * z) || cv.height !== Math.round(innerHeight * z)) {
+      cv.width = Math.round(innerWidth * z);
+      cv.height = Math.round(innerHeight * z);
+    }
+    cx.setTransform(z, 0, 0, z, 0, 0);
+    cx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const o of dots) {
+      o.y = (o.y + (a.vy * o.z * dt) / h + 1) % 1;
+      o.x = (o.x + (a.vx * o.z * dt) / b.width + 1) % 1;
+      o.p += dt * 2.2;
+      cx.fillStyle = `rgba(${a.c},${Math.max(0, 0.4 + 0.35 * Math.sin(o.p)) * Math.min(1, (1 - o.y) * 4, o.y * 8)})`;
+      cx.beginPath();
+      cx.arc(b.left + 20 + o.x * (b.width - 40), b.top + o.y * h, a.r * o.z, 0, 7);
+      cx.fill();
+    }
+  }
+  /* the signs */
+  $('godecks').onclick = async () => {
+    play('tap');
+    const n = StoryRules.deckOf(bag),
+      own = deckKeys().filter(k => DECKS[k].own),
+      v = await sheet(
+        `<h2>Decks</h2><div class="opts h-rows">${bag.deck || !atSchool() ? opt('story', 'Your story deck', `${n.list.length + n.rifts.length} cards`, pic(n.rifts[0] || n.list[0])) : ''}${own
+          .map(k =>
+            opt(
+              'd:' + k,
+              esc(DECKS[k].n),
+              full(DECKS[k]) ? `${listLen(DECKS[k])} cards, ready to play` : `${listLen(DECKS[k])} of ${SIZE} cards. Finish it to play it`,
+              pic(faceOf(k))
+            )
+          )
+          .join(
+            ''
+          )}${opt('new', 'Build a deck', 'From a crew, or from nothing', `<i class="h-ic">${icon('h-i-plus')}</i>`)}${opt('all', 'See all cards', 'What each one does', `<i class="h-ic">${icon('h-i-col')}</i>`)}</div>${closeBtn}`
+      );
+    if (v === 'story') openDeck(menu);
+    else if (v === 'new') newDeck(menu);
+    else if (v === 'all') allCards();
+    else if (v) openBuild(v.slice(2));
+  };
+  $('how').onclick = async () => {
+    play('tap');
+    const row = `<div class="opts h-rows">${opt('lessons', 'Play the lessons', 'Four short matches in the story', pic('CHIM_k'))}</div>`;
+    if (await sheet(RULES().replace('</h2>', '</h2>' + row) + closeBtn)) openStory(0);
+  };
+
+  /* ---- the free match screen: two halves, you and your rival. Tap one to change it ---- */
+  let half = 'me';
+  const faceOf = k => DECKS[k].face || DECKS[k].rifts[0] || DECKS[k].list?.[0] || 'POSTER', // the card that stands for a deck
+    TALL = {n: 'art/home/vs-n.webp', m: 'art/home/vs-m.webp', p: 'art/home/vs-p.webp'}, // crews with a tall picture made for this screen. The others show their star
+    LEFT = {CHIM_k: 42, TITAN_g: 66, ZOOM_b: 76, SUN_f: 46}, // where the face is in a star's picture, in percent from the left
+    tall = k => {
+      if (k === 'any') return '<span class="h-q" aria-hidden="true">?</span>';
+      const id = faceOf(k),
+        own = PRE.includes(k) && TALL[crewOf(k)],
+        x = own ? 50 : STAR[id] ? (LEFT[id] ?? 50) : FACE[id] ? Math.max(0, Math.min(100, FACE[id][0] * 200 - 50)) : 50,
+        src = own || (STAR[id] ? `art/star/${id}.webp` : `art/${id}.jpg`);
+      return `<img src="${src}" alt="" style="object-position:${x}% 16%">`;
+    };
+  $('h-lvl').innerHTML = ['easy', 'normal']
+    .map(l => `<button type="button" data-l="${l}">${l === 'easy' ? 'Easy' : 'Normal'} <em>${TIX}${NUM.free[l]}</em></button>`)
+    .join('');
+  function openFree() {
+    half = 'me';
+    screen('free');
+    music('main');
+    crews();
+    $('h-back').focus({preventScroll: true});
+  }
+  // The tiles come from the list of rivals (#opp) and from the decks there are, so a new crew shows up by itself.
+  function drawFree(top) {
+    const mine_ = half === 'me',
+      box = $('crews'),
+      y = box.scrollTop,
+      nameOf_ = k => (k === 'any' ? 'Surprise me' : DECKS[k].n),
+      now = {me: pref.d, opp: $('opp').value},
+      tile = (k, half) => {
+        const part = k !== 'any' && !full(DECKS[k]);
+        return `<button type="button" class="h-tile${part ? ' h-part' : ''}${PRE.includes(k) ? ' h-crew' : ''}" data-k="${k}" aria-pressed="${now[half] === k}"><span>${k === 'any' ? '<span aria-hidden="true">?</span>' : pic(faceOf(k))}</span>${part ? `<em>${listLen(DECKS[k])} of ${SIZE}</em>` : ''}<span>${esc(nameOf_(k))}</span></button>`;
+      };
+    for (const h of ['me', 'opp']) {
+      const e = $('free').querySelector('.h-' + h);
+      write(e.querySelector('.h-pic'), tall(now[h]));
+      write(e.querySelector('b'), esc(nameOf_(now[h])));
+      e.classList.toggle('h-sel', half === h);
+      e.setAttribute('aria-pressed', half === h);
+    }
+    $('h-ask').textContent = mine_ ? 'Pick your crew' : 'Pick your rival';
+    $('newdeck').hidden = !mine_;
+    for (const b of $('h-lvl').children) b.setAttribute('aria-pressed', b.dataset.l === $('lvl').value);
+    const list = {
+      me: () =>
+        deckKeys()
+          .map(k => tile(k, 'me'))
+          .join(''),
+      opp: () =>
+        [...$('opp').children]
+          .map(e => (e.value ? tile(e.value, 'opp') : `<h3>${e.label}</h3>${[...e.children].map(o => tile(o.value, 'opp')).join('')}`))
+          .join('')
+    };
+    if (top) roomFor(box, [list.me(), list.opp()]);
+    box.innerHTML = list[half]();
+    const on = box.querySelector('[aria-pressed=true]');
+    box.scrollTop = top ? 0 : y;
+    if (top && on && on.offsetTop + on.offsetHeight > box.offsetTop + box.clientHeight) on.scrollIntoView({block: 'nearest'});
+    box.onscroll();
+    const k = now[half],
+      d = DECKS[k];
+    write(
+      $('h-plan'),
+      `<p>${k === 'any' ? 'One of the other crews. You find out on stage.' : d.own ? `Your own deck, ${listLen(d)} cards.` : d.foe ? 'You beat this deck in the story.' : d.plan}</p>${mine_ && d.own ? `<button type="button" class="btn" data-ed="${k}">Edit</button>` : ''}`
+    );
+    const r = store.get('rec', {w: 0, l: 0});
+    $('rec').textContent = r.w + r.l ? `${r.w} won, ${r.l} lost` : '';
+  }
+  // Both sides get a list of the same height, so nothing jumps when you change sides. Where not everything fits, the next row shows its head.
+  function roomFor(box, lists) {
+    box.style.height = box.style.maxHeight = '';
+    const css = getComputedStyle(box);
+    if (css.flexGrow !== '0') return; // a phone held sideways: the list gets whatever is left
+    const most = parseFloat(css.maxHeight);
+    let h = 0;
+    box.style.maxHeight = 'none';
+    for (const l of lists) {
+      box.innerHTML = l;
+      let need = box.scrollHeight;
+      if (need > most)
+        for (const e of box.children) {
+          const head = e.offsetTop - box.offsetTop + (e.tagName === 'H3' ? e.offsetHeight + 4 : e.firstChild.offsetHeight * 0.45);
+          if (head <= most + 30) need = head;
+        }
+      h = Math.max(h, need);
+    }
+    box.style.height = Math.ceil(h) + 'px';
+  }
+  // rows fade out where there is more to see
+  $('crews').onscroll = () => {
+    const b = $('crews');
+    b.classList.toggle('h-more', b.scrollTop + b.clientHeight < b.scrollHeight - 8);
+    b.classList.toggle('h-less', b.scrollTop > 8);
+  };
+  addEventListener('resize', () => $('free').hidden || drawFree(true));
+  $('free').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b || b.id === 'start' || b.id === 'h-back') return;
+    const {k, l, side, ed} = b.dataset;
+    play('tap');
+    if (b.id === 'newdeck') return newDeck(openFree);
+    if (ed || (k && half === 'me' && !full(DECKS[k]))) return openBuild(ed || k, openFree);
+    if (side) {
+      half = side;
+      return drawFree(true);
+    }
+    if (l) $('lvl').value = pref.l = l;
+    if (k && half === 'me') pref.d = k;
+    else if (k) $('opp').value = pref.o = k;
+    store.set('pref', pref);
+    drawFree();
+    if (k) $('crews').querySelector(`[data-k="${k}"]`).focus({preventScroll: true});
+  };
+  reg(true);
   myDeck();
   crews();
-  badge();
   menu();
+  opening();
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => (G && G.cur === 0 && !busy ? {v: SAVE, G, ph, lvl, log, tale} : {}));
   hot?.ready?.(d => {
@@ -6273,14 +7416,6 @@
           localStorage.setItem(k, JSON.stringify(v));
         } catch {}
       };
-    const best = () => {
-      const s = get('hold-the-stage', null);
-      return s && s.best | 0;
-    };
-    function label() {
-      const b = best();
-      $('goside').querySelector('small').textContent = b ? `Best: wave ${b}. Beat Muyeol to earn packs` : 'Side game: stop the demons, earn packs';
-    }
     // Packs won while the tower defense was open on its own page
     function collect() {
       const n = get('rift-packs', 0) | 0;
@@ -6298,38 +7433,26 @@
         if (window.STAGE_PAGE) frame.srcdoc = STAGE_PAGE;
         else frame.src = 'stage/index.html';
         box.append(frame);
-      } else
-        try {
-          frame.contentWindow.LINK.wake();
-        } catch {}
+      }
       was = bag.pk;
       box.hidden = false;
       music('');
       $('menu').inert = true;
       frame.focus();
-      try {
-        history.pushState({side: 1}, '');
-      } catch {}
+      changed();
     }
-    // stay: the show isn't over yet, so keep it waiting for the next visit
-    function close(stay, back) {
+    // A running show waits on its map, so the page can always go
+    function close() {
       if (box.hidden) return;
+      try {
+        if (frame.contentWindow.GAME.S) frame.contentWindow.GAME.leave();
+      } catch {}
       box.hidden = true;
       $('menu').inert = false;
-      if (!back)
-        try {
-          if (history.state?.side) history.back();
-        } catch {}
-      if (stay)
-        try {
-          frame.contentWindow.LINK.sleep();
-        } catch {}
-      else if (frame) {
-        frame.remove();
-        frame = null;
-      }
+      changed();
+      frame.remove();
+      frame = null;
       collect();
-      label();
       badge();
       music('main');
       $('goside').focus({preventScroll: true});
@@ -6338,15 +7461,8 @@
         $('gopacks').animate?.([{scale: 1}, {scale: 1.08}, {scale: 1}], {duration: 420, iterations: 2});
       }
     }
-    addEventListener('popstate', () => {
-      if (!box.hidden) {
-        let stay = false;
-        try {
-          stay = frame.contentWindow.LINK.busy();
-        } catch {}
-        close(stay, true);
-      }
-    });
+    // one step out inside the game first: a window, then the show, then the maps. Only then the start page
+    leaveSide = () => attempt(() => frame.contentWindow.LINK.step()) || close();
     // the player's account, for the side game's own save
     let acc;
     const account = () =>
@@ -6377,14 +7493,10 @@
         bag.pk += n;
         keep();
       },
-      close
+      close: () => close()
     };
-    $('goside').onclick = () => {
-      play('tap');
-      open();
-    };
+    $('goside').onclick = () => enter(1, open);
     collect();
-    label();
   })();
   window.__t = {
     get tale() {

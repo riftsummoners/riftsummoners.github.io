@@ -67,12 +67,10 @@ window.SND = (() => {
     comp,
     buf = null,
     base = 0,
-    live = 0,
-    chain = 0,
-    chainAt = 0;
+    live = 0;
   const lastAt = {},
     vol = {s: 0.6, m: 0.8, a: 0.3};
-  const GAP = {pop: 0.05, ice: 0.16, shatter: 0.2, hype: 0.08, level: 0.07, steal: 0.25, mute: 0.3},
+  const GAP = {pop: 0.1, ice: 0.16, shatter: 0.2, hype: 0.08, level: 0.07, steal: 0.25, mute: 0.3},
     MUSIC = 0.9;
   function start(ctx, grab) {
     ac = ctx;
@@ -140,9 +138,9 @@ window.SND = (() => {
     if (!a || !buf || !to || ac.state !== 'running') return;
     const t = ac.currentTime + (o.wait || 0),
       small = n[1] === '_' && n[0] !== 'b',
-      gap = o.gap ?? GAP[n] ?? (small ? 0.11 : 0.06);
+      gap = o.gap ?? GAP[n] ?? (small ? 0.2 : 0.06);
     if (t - (lastAt[n] ?? -9) < gap) return;
-    if (small && live > 9) return;
+    if (small && live > 5) return; // twenty fighters are not louder than five
     lastAt[n] = t;
     const s = ac.createBufferSource(),
       v = ac.createGain();
@@ -163,21 +161,8 @@ window.SND = (() => {
     s.start(t, base + a[0], a[1] + 0.02);
     if (o.duck) duck(o.duck);
   }
-  // every demon that pops plays the next note of a scale in the key of the song. A pause starts it over
-  const MINOR = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24],
-    MAJOR = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
-    note = (song, n) => {
-      const Q = window.TRACKS?.[song];
-      return Q ? ((Q.key + 2) % 12) - 6 + (Q.minor ? MINOR : MAJOR)[n] : MINOR[n];
-    }; // the pop itself is an E
-  function pop(x, song) {
-    if (!ac) return;
-    const t = ac.currentTime;
-    if (t - (lastAt.pop ?? -9) < GAP.pop) return;
-    chain = t - chainAt < 0.85 ? Math.min(chain + 1, 10) : 0;
-    chainAt = t;
-    play('pop', {x, r: 2 ** (note(song, chain) / 12), v: 1 + chain * 0.03});
-  }
+  // one soft pop, at most ten a second, never twice exactly the same
+  const pop = x => play('pop', {x, r: 0.94 + Math.random() * 0.12, v: 0.85});
   return {
     AT,
     start,

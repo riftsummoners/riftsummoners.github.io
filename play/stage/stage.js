@@ -164,22 +164,24 @@
       ln(g, p, 2.6, '#ffd75a');
       g.restore();
     }
-    if (ready) {
-      const Y = y + 13 + sin(t * 5) * 1.5;
-      g.save();
-      g.fillStyle = '#ffd75a';
-      g.strokeStyle = INK;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.roundRect(x - 17, Y - 9, 34, 16, 8);
-      g.stroke();
-      g.fill();
-      g.fillStyle = INK;
-      g.font = '800 11px Outfit,system-ui,sans-serif';
-      g.textAlign = 'center';
-      g.fillText('Tap', x, Y + 3);
-      g.restore();
-    }
+  }
+  // the word on it, drawn after the fighters, so nobody stands in front of it
+  function sign(g, t) {
+    const [x, y] = Sim.MAP.at,
+      Y = y + 13 + sin(t * 5) * 1.5;
+    g.save();
+    g.fillStyle = '#ffd75a';
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.roundRect(x - 17, Y - 9, 34, 16, 8);
+    g.stroke();
+    g.fill();
+    g.fillStyle = INK;
+    g.font = '800 11px Outfit,system-ui,sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Tap', x, Y + 3);
+    g.restore();
   }
   // painted props: art/stage.webp, 4 across and 3 down. Dark and gray while they recharge
   const img = new Image(),
@@ -209,5 +211,5 @@
       } else g.drawImage(off[k], -43, -80, 86, 86);
     };
   });
-  window.STAGE = {prop, out, fl, ln, ell, box, P, NAME, DOES, PROP};
+  window.STAGE = {prop, sign, out, fl, ln, ell, box, P, NAME, DOES, PROP};
 })();

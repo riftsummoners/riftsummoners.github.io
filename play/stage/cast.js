@@ -33,8 +33,8 @@ window.CAST = {
     god: {name: 'God', about: 'Huge hits from the sky', color: '#ffd75a', super: 'Judgment'}
   },
 
-  // Eleven fighters. Keep the ids (sori, hana, ...): the pictures use them as file names.
-  // The first two are the ones a new player starts with.
+  // Twelve fighters. Keep the ids (sori, hana, ...): the pictures use them as file names.
+  // The first three are the ones a new player starts with. job: one short word in the shop.
   // attack: blade, ring, drum, flame, thorn, charge, frost, words, slam, bolt or burst. Use each once.
   // colors: main, bright, deep. They tint the attacks, the floor ring and the cards.
   // eyes: how far down the eyes are in the cut- painting, from 0 to 1. It keeps the face in view when a big move is used.
@@ -43,6 +43,7 @@ window.CAST = {
     {
       id: 'sori',
       name: 'Rumi',
+      job: 'All-round',
       eyes: 0.233,
       crew: 'HUNTR/X',
       attack: 'blade',
@@ -50,7 +51,7 @@ window.CAST = {
       colors: ['#ff62c2', '#fff2fe', '#942ddd'],
       does: 'Throws crystal swords through a line of demons.',
       forms: ['Rookie Rumi', 'HUNTR/X Leader Rumi', 'Golden Honmoon Rumi'],
-      perks: ['One sword pierces up to 3 demons', 'Two swords pierce up to 4 demons each', 'Three golden swords pierce up to 7 demons each'],
+      perks: ['One sword cuts through a few demons in a row', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Hellclaw Rumi', 'Five burning swords at once'],
         robot: ['Frostblade Rumi', 'Four homing ice blades that freeze demons'],
@@ -60,6 +61,7 @@ window.CAST = {
     {
       id: 'hana',
       name: 'Mira',
+      job: 'Crowds',
       eyes: 0.33,
       crew: 'HUNTR/X',
       attack: 'ring',
@@ -68,7 +70,7 @@ window.CAST = {
       faceTop: [88, 88, 88, 74],
       does: 'A spinning crescent blade hits on the way out and back.',
       forms: ['Dance Practice Mira', 'Lead Dancer Mira', 'Full Moon Mira'],
-      perks: ['One quick crescent', 'A wider crescent that flies farther', 'Two moon blades at once'],
+      perks: ['One crescent, out and back', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Blood Moon Mira', 'Three burning crescents'],
         robot: ['Twin Rotor Mira', 'Two giant rotors that freeze and shock'],
@@ -78,6 +80,7 @@ window.CAST = {
     {
       id: 'bom',
       name: 'Zoey',
+      job: 'Close up',
       eyes: 0.238,
       crew: 'HUNTR/X',
       attack: 'drum',
@@ -86,16 +89,17 @@ window.CAST = {
       faceTop: [80, 56, 56, 60],
       does: 'Her beat hits every nearby demon and sends crystal daggers flying.',
       forms: ['Bedroom Rapper Zoey', 'Main Rapper Zoey', 'Maximum Volume Zoey'],
-      perks: ['Three quick beats', 'Louder beats that reach farther', 'Four huge beats'],
+      perks: ['Two quick beats and a few daggers', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Hellbeat Zoey', 'Four beats that set nearby demons on fire'],
         robot: ['Bass Cannon Zoey', 'A sonic beam that shocks and shoves'],
-        god: ['Thunderclap Zoey', 'Six thunderbeats that stun']
+        god: ['Thunderclap Zoey', 'Five thunderbeats that stun']
       }
     },
     {
       id: 'taeon',
       name: 'Jinu',
+      job: 'Fire',
       eyes: 0.389,
       crew: 'Saja Boys',
       attack: 'flame',
@@ -104,7 +108,7 @@ window.CAST = {
       faceTop: [52, 44, 52, 52],
       does: 'Throws burning mirror shards that leave fire on the road.',
       forms: ['Rookie Jinu', 'Saja Boys Leader Jinu', 'Broken Mirror Jinu'],
-      perks: ['A shard starts a small fire', 'A larger shard burns longer', 'A shattered mirror leaves a huge fire'],
+      perks: ['A shard starts a small fire', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Inferno King Jinu', 'Three hellfire shards at once'],
         robot: ['Plasma Jinu', 'A plasma beam sets demons on fire'],
@@ -114,6 +118,7 @@ window.CAST = {
     {
       id: 'roan',
       name: 'Romance Saja',
+      job: 'Traps',
       short: 'Romance',
       eyes: 0.249,
       crew: 'Saja Boys',
@@ -122,7 +127,7 @@ window.CAST = {
       colors: ['#ff78ae', '#ffee99', '#b9226e'],
       does: 'Throws roses that bloom into thorn patches on the road.',
       forms: ['Secret Admirer Romance Saja', 'Golden Rose Romance Saja', 'Midnight Rose Romance Saja'],
-      perks: ['A rose patch hits 8 times', 'A wider patch hits 12 times', 'A thicket hits 20 times'],
+      perks: ['A rose patch hurts whoever walks over it', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Blood Rose Romance', 'Three thickets make defeated demons explode'],
         robot: ['Cyber Rose Romance', 'Six homing roses slow their targets'],
@@ -132,15 +137,16 @@ window.CAST = {
     {
       id: 'geon',
       name: 'Abby Saja',
+      job: 'Pushes',
       short: 'Abby',
       eyes: 0.351,
       crew: 'Saja Boys',
       attack: 'charge',
       throws: {picture: 'attack-geon', fly: 'run', size: 52},
       colors: ['#4ce7ae', '#fff4cc', '#f75078'],
-      does: 'His horned gauntlets summon a spirit bull that pushes demons back.',
+      does: 'Summons a spirit bull that pushes demons back and hits the big ones extra hard.',
       forms: ['Gym Rookie Abby Saja', 'Powerhouse Abby Saja', 'Raging Bull Abby Saja'],
-      perks: ['A short bull charge', 'A longer charge with a harder shove', 'A giant bull runs half the road'],
+      perks: ['A bull charge that shoves demons back', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Hellhorn Abby', 'A burning bull sets the road on fire'],
         robot: ['Cryo Fist Abby', 'A freezing ground strike'],
@@ -150,6 +156,7 @@ window.CAST = {
     {
       id: 'yul',
       name: 'Mystery Saja',
+      job: 'Freezes',
       short: 'Mystery',
       eyes: 0.284,
       crew: 'Saja Boys',
@@ -158,7 +165,7 @@ window.CAST = {
       colors: ['#a9baff', '#ecffff', '#7c5cce'],
       does: 'Sings ice notes that freeze demons and make them take more damage.',
       forms: ['Quiet Trainee Mystery Saja', 'Velvet Voice Mystery Saja', 'Frozen Harmony Mystery Saja'],
-      perks: ['Freezes a small group', 'Freezes a larger group for longer', 'Two notes and a long freeze'],
+      perks: ['Freezes a small group', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Phantom Mask Mystery', 'Four cursed notes slow demons down'],
         robot: ['Absolute Zero Mystery', 'A beam of ice'],
@@ -168,6 +175,7 @@ window.CAST = {
     {
       id: 'niko',
       name: 'Baby Saja',
+      job: 'Bosses',
       short: 'Baby',
       eyes: 0.319,
       crew: 'Saja Boys',
@@ -176,7 +184,7 @@ window.CAST = {
       colors: ['#47dedf', '#ffffd9', '#e54998'],
       does: 'Fires fast rap verses from his mic. Great against bosses.',
       forms: ['Rookie Rapper Baby Saja', 'Word Thief Baby Saja', 'Stolen Verse Baby Saja'],
-      perks: ['One fast verse', 'A harder verse', 'Two verses at a time'],
+      perks: ['One fast verse after another', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Infernal Verse Baby', 'Three flaming verses at once'],
         robot: ['Missile Mic Baby', 'Seven homing shouts'],
@@ -186,15 +194,16 @@ window.CAST = {
     {
       id: 'jun',
       name: 'Security Guard',
+      job: 'Stuns',
       short: 'Guard',
       eyes: 0.289,
       crew: 'Tour Crew',
       attack: 'slam',
       throws: {picture: 'attack-jun', fly: 'up', size: 38},
       colors: ['#ffb53d', '#fff7c1', '#646dac'],
-      does: 'Slams the road with armored fists, stunning nearby demons.',
+      does: 'Slams the road and stuns nearby demons. Hits the big ones extra hard.',
       forms: ['Backstage Guard', 'Head of Security', 'Unbreakable Guard'],
-      perks: ['Stone spikes with a short stun', 'Wider slam and longer stun', 'Giant golden spikes burst from the ground'],
+      perks: ['Stone spikes with a short stun', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Underworld Guard', 'Splits the road with fire in both directions'],
         robot: ['Ironclad Guard', 'Freezing drills erupt in a wide ring'],
@@ -204,6 +213,7 @@ window.CAST = {
     {
       id: 'biseul',
       name: 'Flight Attendant Demon',
+      job: 'Chains',
       short: 'Attendant',
       eyes: 0.395,
       crew: 'Strange Encounters',
@@ -213,7 +223,7 @@ window.CAST = {
       faceTop: [58, 54, 54, 52],
       does: 'Pours lightning from a storm cup. It jumps between demons.',
       forms: ['Cabin Crew Demon', 'Teacup Storm Demon', 'Thunder Queen Demon'],
-      perks: ['Lightning jumps to 3 demons', 'Jumps to 5 demons', 'Jumps to 8 demons'],
+      perks: ['Lightning jumps from demon to demon', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Void Empress', 'A black hole drags demons in'],
         robot: ['Tesla Queen', 'Lightning keeps jumping to 12 demons'],
@@ -223,14 +233,15 @@ window.CAST = {
     {
       id: 'tiger',
       name: 'Tiger',
+      job: 'Hunter',
       eyes: 0.3,
       crew: 'Strange Encounters',
       attack: 'pounce',
       throws: {picture: 'attack-tiger', fly: 'point', size: 40},
       colors: ['#4aa8ff', '#eaf6ff', '#2a3fd0'],
-      does: 'Sinks into the ground and pops up right under a demon, claws first. His bird brings extra hype.',
+      does: 'Sinks into the ground and pops up right under a demon, claws first. He smells hidden ones, and his bird brings a little hype.',
       forms: ['Doorstep Tiger', 'Shadow Tiger', 'Wild Night Tiger'],
-      perks: ['One swipe from below', 'Bigger claws', 'Strikes in two places at once'],
+      perks: ['One swipe from below', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Ember Claw Tiger', 'Pops up in three places and sets them on fire'],
         robot: ['Frost Mech Tiger', 'Two icy strikes that freeze demons'],
@@ -240,6 +251,7 @@ window.CAST = {
     {
       id: 'siwan',
       name: 'Idol Host',
+      job: 'Helper',
       short: 'Host',
       eyes: 0.259,
       crew: 'Front Row',
@@ -248,11 +260,11 @@ window.CAST = {
       colors: ['#34dbc9', '#fff4ab', '#e6a143'],
       does: 'Throws exploding prize envelopes. Nearby fighters attack faster.',
       forms: ['Backstage Host', 'Awards Host', 'Golden Encore Host'],
-      perks: ['Nearby fighters attack 15% faster', 'Nearby fighters attack 25% faster', '40% faster and 3 envelopes'],
+      perks: ['Nearby fighters attack a little faster', 'Everything hits 15% harder', 'Everything hits 30% harder'],
       finals: {
         demon: ['Cursed Contract Host', 'Four contracts curse demons and make them explode'],
         robot: ['Rocket Host', 'Eight rocket envelopes hunt demons down'],
-        god: ['Divine Awards Host', 'Giant winged envelopes pay double']
+        god: ['Divine Awards Host', 'Giant winged envelopes fall on the strongest demons']
       }
     }
   ],
@@ -277,10 +289,10 @@ window.CAST = {
           ['Everywhere at Once', 'Every attack he pops up twice']
         ],
         [
-          ['Shiny Things', 'The bird brings hype almost twice as often'],
+          ['Shiny Things', 'The bird brings more hype in every wave'],
           ['Lookout', 'Each hit marks a demon, and marks make everyone hit it harder'],
-          ['Six Eyes', 'He finds hidden demons, and hits 15% harder'],
-          ['Bigger Nest', 'The bird brings twice as much, and marks count double'],
+          ['Six Eyes', 'He shows hidden demons to everyone, and hits 15% harder'],
+          ['Bigger Nest', 'The bird brings three times as much, and marks count double'],
           ['Not My Friend', 'Marked demons below 20% health are gone']
         ]
       ]
@@ -305,9 +317,9 @@ window.CAST = {
         [
           ['Long Blades', 'Cuts go through 2 more demons'],
           ['Follow Through', 'Leftover damage flies into the next demon'],
-          ['Cross Cut', 'Every 4th attack strikes twice'],
           ['Armor Piercer', 'Cuts go through armor and umbrellas'],
-          ['Final Bow', 'Every 2nd attack strikes twice']
+          ['Cross Cut', 'Every 3rd attack strikes twice'],
+          ['Final Bow', 'Every attack strikes twice']
         ]
       ]
     },
@@ -356,7 +368,7 @@ window.CAST = {
         ],
         [
           ['Heavy Blades', 'Hits 25% harder'],
-          ['Reverb', 'Every attack echoes'],
+          ['Reverb', 'Every attack echoes, and she finds hidden demons'],
           ['Blade Flurry', 'One more beat and 4 more daggers'],
           ['Interruption', 'Every 4th attack stops demon powers for 3 seconds'],
           ['Wall of Sound', 'Echoes are three times as strong and push demons back']
@@ -556,10 +568,10 @@ window.CAST = {
           ['Standing Ovation', 'Three times as many, and they pay hype']
         ],
         [
-          ['Big Tip', 'His hits earn 30% more hype'],
+          ['Big Tip', 'He pays you more hype after every wave'],
           ['Under the Table', 'Some demons take the bribe and turn on their friends'],
           ['Better Offer', 'More demons take the bribe'],
-          ['Royalties', 'He pays you three times as much hype every wave'],
+          ['Royalties', 'He pays you a lot of hype after every wave'],
           ['Everyone Has a Price', 'Many demons take it, and they explode at the end']
         ],
         [
@@ -586,17 +598,17 @@ window.CAST = {
   },
   branches: {stage: 'Stage', fight: 'Fight', back: 'Backstage'},
   perks: {
-    opening: ['Opening Act', 'Everyone starts at level 3, and every upgrade in a show costs 10% less.'],
-    duet: ['Duet', 'Fighters standing close together attack 15% faster.'],
-    solo: ['Lead Singer', 'Your highest level fighter hits 70% harder.'],
+    opening: ['Opening Act', 'Fighters and upgrades cost 8% less.'],
+    duet: ['Duet', 'Fighters standing close together attack 10% faster.'],
+    solo: ['Lead Singer', 'The fighter you spent the most hype on hits 25% harder.'],
     headliner: ['Double Headliner', 'Every fighter can take two upgrade branches all the way.'],
-    sound: ['Sound Check', "Everyone's first attack in each wave hits 9 times as hard."],
-    quick: ['Quick Change', 'Moving a fighter makes them attack 50% faster for 4 seconds. Once every 8 seconds.'],
-    ovation: ['Standing Ovation', 'Breaking the boss shield wakes everyone and doubles attack speed for 10 seconds.'],
+    sound: ['Sound Check', "Everyone's first attack in each wave hits 4 times as hard."],
+    quick: ['Quick Change', 'A fighter who gets an upgrade attacks 50% faster for 8 seconds.'],
+    ovation: ['Standing Ovation', 'Breaking the boss shield wakes everyone and doubles attack speed for 8 seconds.'],
     lastencore: ['Last Encore', 'Once per show, losing your last soul gives it back and shoves every demon far down the road.'],
     draw: ['Lucky Draw', 'Pick from four rewards after a show, not three.'],
     reroll: ['Second Opinion', 'Swap the rewards for new ones, once per show.'],
-    savings: ['Savings Account', 'Every wave pays extra hype, plus 8% interest on hype you have not spent.'],
+    savings: ['Savings Account', 'Every cleared wave pays extra hype, plus 5% interest on hype you have not spent.'],
     scout: ['Talent Scout', 'Every third show gives an extra pick.']
   },
 
@@ -626,7 +638,7 @@ window.CAST = {
     }
   ],
 
-  // Gold cracks into two reds, red cracks into a white, brutes burst into two imps.
+  // Gold cracks into a red, red cracks into a white, brutes burst into two imps, Ember and Frost Masks hide a gold.
   // Ember masks cannot burn and hate ice. Frost masks cannot freeze and hate fire.
   demons: {
     shade: 'White Mask',
@@ -655,17 +667,38 @@ window.CAST = {
     brute: 'Big and tough. Bursts into two imps and takes 6 souls.',
     kite: "Flies over the road. Roses, bulls, ropes and ground slams can't reach it.",
     lantern: 'Heals the demons around it.',
-    gold: 'Cracks open into two Red Masks.',
-    brolly: 'Blocks the first 10 hits. Fire burns the umbrella right away.',
+    gold: 'Cracks open into a Red Mask.',
+    brolly: 'Blocks the first 6 hits. Fire burns the umbrella right away.',
     scalper: 'Steals hype, not a soul. Catch it before it gets away to get the hype back, and more.',
-    sneak: 'Hides in the dark. Fighters only see it up close. Light Stick Wave lights it up.',
+    sneak: 'Hides in the dark. Only a few fighters find it. Light Stick Wave lights it up.',
     mole: 'Digs under the road. Most attacks miss it there. Shaking the ground throws it out.',
     bell: 'Small hits bounce off its armor. Shock it first, or hit hard.',
     hyper: 'Makes demons nearby run faster.',
     bus: "Can't be frozen, pushed or tricked. When it breaks, 8 demons jump out. Takes 15 souls.",
-    ember: "Can't burn. Hates ice.",
-    frost: "Can't freeze. Hates fire.",
+    ember: "Can't burn. Hates ice. Hides a Gold Mask.",
+    frost: "Can't freeze. Hates fire. Hides a Gold Mask.",
     doll: 'Sews itself back up. Fire stops that.'
+  },
+  // The warning one wave before a kind comes for the first time: what it does, and who is good against it (the ones the player owns are shown).
+  // A fighter who needs an upgrade for it has the branch (0 to 2) and the step behind them.
+  demonAsk: {
+    imp: ['Very fast.', {hana: '', bom: '', yul: '', niko: ''}],
+    red: ['Has a White Mask inside.', {hana: '', bom: '', sori: ''}],
+    brute: ['Slow and tough, two imps inside.', {sori: '', niko: '', biseul: ''}],
+    kite: ['Flies straight over the bends.', {sori: '', hana: '', bom: '', niko: '', yul: ''}],
+    lantern: ['Heals the others.', {sori: '', biseul: '', jun: '', taeon: ''}],
+    gold: ['Has a Red Mask inside.', {hana: '', bom: '', sori: ''}],
+    brolly: ['Blocks 6 hits.', {taeon: '', bom: '', hana: '', niko: ''}],
+    scalper: ['Steals hype.', {niko: '', tiger: '', hana: ''}],
+    sneak: ['Hidden.', {tiger: '', bom: [2, 2], niko: [1, 3]}],
+    mole: ['Digs under the road.', {bom: '', jun: '', tiger: ''}],
+    bell: ['Small hits bounce off.', {jun: '', biseul: '', sori: [2, 3]}],
+    hyper: ['Makes the others faster.', {niko: '', biseul: '', sori: ''}],
+    bus: ['Huge, 8 demons inside.', {niko: '', biseul: '', sori: ''}],
+    ember: ['Fire does nothing.', {yul: '', hana: '', sori: '', bom: ''}],
+    frost: ['Ice does nothing.', {taeon: '', hana: '', sori: '', bom: ''}],
+    doll: ['Heals itself. Hit it hard.', {taeon: '', sori: '', niko: ''}],
+    muyeol: ['Silences fighters, raises a shield.', {niko: '', biseul: '', sori: ''}]
   },
   // Where the head is in each detailed picture (evolution 1, 2, 3, demon, robot, god), for the portraits
   heads: {
@@ -770,7 +803,6 @@ window.CAST = {
   feel: {
     hd: 1, // art/hd-NAME-FORM.webp: a full figure without background, 2 by 3. art/eye-NAME-FORM.webp: a strip with their eyes, 3 by 1
     stars: ['hana', 'sori', 'bom'],
-    encoreClip: 'art/encore.mp4',
     group: {
       hx: {
         crew: 'HUNTR/X',
@@ -783,7 +815,7 @@ window.CAST = {
         steps: ['{n} turns heads!', '{n} joins in!', '{n} finishes it!']
       }
     },
-    need: 'Put Rumi, Mira and Zoey in the crew, or three Saja Boys.',
+    need: 'Put Rumi, Mira and Zoey on the map, or three Saja Boys.',
     lines: {
       start: [
         ['sori', 'Mics on. Blades up.'],
@@ -803,7 +835,7 @@ window.CAST = {
       quiet: [
         ['hana', 'That side went quiet. Not on my watch.'],
         ['bom', 'No, no, no, they stopped singing!'],
-        ['sori', 'We lost one. Get them back.']
+        ['sori', 'They took some. Not one more.']
       ],
       rescue: [
         ['bom', "Got you! You're safe!"],
@@ -839,7 +871,14 @@ window.CAST = {
     pyro: ['Fire Jets', 'Fire shoots up along the road']
   },
 
-  // Ten waves on each stage. After wave 60 the last stage repeats forever.
+  // How hard a show is: the words for B.tiers in sim.js, and the demon who stands for it
+  tiers: [
+    {name: 'Rehearsal', word: 'Easy', demon: 'shade'},
+    {name: 'Live show', word: 'Normal', demon: 'brute'},
+    {name: 'Sold out', word: 'Hard', demon: 'muyeol'}
+  ],
+
+  // The six maps, easy to hard. A show stays on one map. short: for a small phone.
   stages: [
     {
       name: 'Rooftop in the Rain',
@@ -863,6 +902,7 @@ window.CAST = {
     },
     {
       name: 'Hall of Broken Mirrors',
+      short: 'Broken Mirrors',
       ground: '#0b2323',
       art: 3,
       floorAt: 0.672,

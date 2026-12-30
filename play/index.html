@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#100c30">
 <meta name="apple-mobile-web-app-title" content="Rift Summoners">
 <link rel="artifact-thumbnail" href="thumb.jpg">
-<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of six crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Win back the stolen voices in a sixteen-stop story, open packs and fill an album. In the side game, Hold the Stage, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
+<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of eight crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Win back the stolen voices in a sixteen-stop story, open packs and fill an album. In the side game, Hold the Stage, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -26,21 +26,53 @@
 
 <symbol id="cSTG" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4h20v3h-2v10h2v3H2v-3h2V7H2zm5 3v10h10V7z"/></symbol><symbol id="scard" viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/></symbol><symbol id="spile" viewBox="0 0 24 24"><path d="M4 9h11v13H4zM7 5h11v13h-2V7H7zM10 1h11v13h-2V3h-9z"/></symbol>
 <symbol id="star" viewBox="-20 -19 40 38"><path d="M0 -18l5.300 10.700 11.800 1.700-8.500 8.300 2 11.800L0 9l-10.600 5.500 2-11.800-8.500-8.300 11.800-1.700z"/></symbol>
+<symbol id="h-i-pack" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 2l1.750 1.500L8.500 2l1.750 1.500L12 2l1.750 1.500L15.500 2l1.750 1.500L19 2v20l-1.750-1.500L15.500 22l-1.750-1.500L12 22l-1.750-1.500L8.500 22l-1.750-1.500L5 22zm7 5.200l-1.450 2.950-3.250.45 2.350 2.300-.55 3.250L12 14.600l2.900 1.550-.55-3.250 2.350-2.300-3.250-.45z"/></symbol>
+<symbol id="h-i-col" viewBox="0 0 24 24"><path d="M4 3h7v8H4zm9 0h7v8h-7zm-9 10h7v8H4zm9 0h7v8h-7z"/></symbol>
+<symbol id="h-i-help" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.400 14.200v2.600h2.700v-2.600zM12 5.300c-2.500 0-4 1.500-4.200 3.700h2.600c.1-.9.7-1.500 1.600-1.500s1.500.5 1.500 1.300c0 .7-.3 1.100-1.300 1.800-1.200.8-1.700 1.700-1.600 3.300v.8h2.500v-.6c0-.8.300-1.200 1.300-1.900 1.200-.8 1.800-1.800 1.800-3.200 0-2.200-1.700-3.700-4.200-3.700z"/></symbol>
+<symbol id="h-i-plus" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></symbol>
+<symbol id="h-i-go" viewBox="0 0 24 24"><path d="M7 3.600c0-1.200 1.300-1.900 2.300-1.200l11 8.400c.8.600.8 1.800 0 2.400l-11 8.400c-1 .7-2.300 0-2.300-1.200z"/></symbol>
+<symbol id="h-i-back" viewBox="0 0 24 24"><path d="M15.500 3.500l3 3L13 12l5.500 5.500-3 3L7 12z"/></symbol>
 </svg>
 
-<section id="menu">
- <div class="poster"><button class="ic" type="button" id="set" aria-label="Sound and music"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l11-2v13.5a3.500 3 0 1 1-2.5-2.900V7l-6 1.200v9.800A3.500 3 0 1 1 9 15.100z"/></svg></button><h1>Rift<br>Summoners</h1></div>
- <div class="goes"><button class="go2 wide" type="button" id="gostory"><img src="art/CHIM_k.jpg" alt=""><span><b>Story</b><small></small></span></button><button class="go2 wide side" type="button" id="goside"><img src="art/side.webp" alt=""><span><b>Hold the Stage</b><small></small></span></button><button class="go2" type="button" id="gopacks"><img src="art/pack/1.webp" alt=""><span><b>Packs</b><small>Open one</small></span><i>0</i></button><button class="go2" type="button" id="goalbum"><img src="art/s/CHIM_k6.webp" alt=""><span><b>Collection</b><small></small></span></button></div>
+<section id="menu" class="h-wait">
+ <h1 id="h-logo" aria-label="Rift Summoners"><span class="h-cut" aria-hidden="true"><b>Rift</b><b>Rift</b><i></i></span><span class="h-su" aria-hidden="true">Summoners</span></h1>
+ <div id="h-wall">
+  <article class="h-poster h-story h-big h-on"><div class="h-clip"><img class="h-art" src="art/home/story.webp" alt="" decoding="async" fetchpriority="high"><i class="h-dim"></i><i class="h-low"></i></div>
+   <div class="h-say"><h2>Story</h2><p class="h-line"></p></div><button type="button" class="h-act" id="gostory"></button></article>
+  <article class="h-poster h-stage h-small h-l"><div class="h-clip"><img class="h-art" src="art/home/stage.webp" alt="" decoding="async"><i class="h-dim"></i><i class="h-low"></i></div><i class="h-seam"></i>
+   <div class="h-say"><h2><img src="art/home/stage-logo.webp" alt="Hold the Stage" width="860" height="271"></h2><p class="h-line"></p></div><button type="button" class="h-act h-plain" id="goside"></button></article>
+  <article class="h-poster h-free h-small h-r"><div class="h-clip"><img class="h-art" src="art/home/free.webp" alt="" decoding="async"><i class="h-dim"></i><i class="h-low"></i></div><i class="h-seam"></i>
+   <div class="h-say"><h2>Free match</h2><p class="h-line"></p></div><button type="button" class="h-act h-plain" id="gofree"></button></article>
+  <i class="h-thread h-h"></i><i class="h-thread h-v"></i>
+ </div>
+ <button type="button" class="h-act" id="resume" hidden></button>
+ <canvas id="h-motes" aria-hidden="true"></canvas>
+ <div id="h-tools">
+  <nav id="signs" aria-label="Your things">
+   <button type="button" id="gopacks"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-pack"/></svg><span>Packs</span><i hidden></i></button>
+   <button type="button" id="goalbum"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-col"/></svg><span>Collection</span></button>
+   <button type="button" id="godecks"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#spile"/></svg><span>Decks</span></button>
+   <button type="button" id="how"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-help"/></svg><span>Help</span></button>
+  </nav>
+  <div id="h-cnr"><button class="tix" type="button"></button><button type="button" id="set" aria-label="Sound and music"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cEN"/></svg></button></div>
+ </div>
+</section>
+
+<section id="free" hidden aria-labelledby="h-mt">
  <form id="setup">
-  <h2>Free play</h2>
-  <p id="lead">Every card is free here. Pick a crew, pick a rival, and play.</p>
-  <button class="btn" type="button" id="resume" hidden>Continue your last game</button>
-  <fieldset><legend>Pick your crew</legend><div class="crews" id="crews"></div><button class="btn" type="button" id="newdeck">Build your own deck</button></fieldset>
-  <div class="two"><div><label class="t" for="opp">Rival crew</label><select id="opp"></select></div>
-  <div><label class="t" for="lvl">Difficulty</label><select id="lvl"><option value="easy">Easy</option><option value="normal">Normal</option></select></div></div>
-  <button class="btn go" id="start">Start the battle</button>
-  <div class="row"><button class="btn" type="button" id="cast">See all cards</button><button class="btn" type="button" id="how">How to play</button></div>
-  <p id="rec"></p>
+  <div hidden><select id="opp" aria-label="Rival"></select><select id="lvl" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal">Normal</option></select></div>
+  <div class="h-mh"><button type="button" id="h-back" aria-label="Back" data-home><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-back"/></svg></button><h2 id="h-mt">Free match</h2><span id="rec"></span></div>
+  <div class="h-vs" role="group" aria-label="What to pick">
+   <button type="button" class="h-half h-me" data-side="me"><span class="h-pic"></span><span class="h-nm"><small>You</small><b></b></span></button>
+   <button type="button" class="h-half h-opp" data-side="opp"><span class="h-pic"></span><span class="h-nm"><small>Rival</small><b></b></span></button>
+   <i class="h-seam"></i>
+  </div>
+  <div class="h-pick">
+   <div class="h-askrow"><h3 id="h-ask"></h3><button type="button" id="newdeck"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-plus"/></svg>Build a deck</button></div>
+   <div id="crews"></div><i class="h-down" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#h-i-go"/></svg></i>
+   <div id="h-plan" role="status"></div>
+   <div class="h-foot"><div class="h-seg" id="h-lvl" role="group" aria-label="Difficulty"></div><button class="btn go" id="start">Start</button></div>
+  </div>
  </form>
 </section>
 
@@ -68,6 +100,7 @@
 <div id="shade"></div><div id="fx" aria-hidden="true"></div><div id="ttl" role="status"></div><div id="ban" hidden></div>
 
 <div id="side" hidden></div>
-<div id="veil" hidden></div><section id="sheet" role="dialog" aria-modal="true" hidden></section>
+<div id="h-door" aria-hidden="true" hidden><img alt=""></div>
+<div id="veil" hidden></div><section id="sheet" tabindex="-1" role="dialog" aria-modal="true" hidden></section>
 <script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="story.js"></script><script src="cardfx.js"></script><script src="game.js"></script>
 <script src="names.js"></script></body></html>

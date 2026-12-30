@@ -19,10 +19,10 @@ window.UPS = (() => {
         'twice:1|Every attack strikes twice'
       ],
       [
-        'hype:x2|The bird brings hype almost twice as often',
+        'hype:x1|The bird brings more hype in every wave',
         'mark|Demons he hits take more damage from everyone',
-        'see|Finds hidden demons and hits 15% harder',
-        'hype:x2|The bird brings twice the hype, marks count double',
+        'see|Shows hidden demons to everyone, hits 15% harder',
+        'hype:x3|The bird brings 3 times the hype, marks count double',
         'finish|Marked demons under 20% health are gone'
       ]
     ],
@@ -44,9 +44,9 @@ window.UPS = (() => {
       [
         'pierce:2|Cuts through 2 more demons',
         'pierce:0|Leftover damage hits the next demon',
-        'twice:4|Every 4th attack strikes twice',
         'armor|Cuts through armor and umbrellas',
-        'twice:2|Every 2nd attack strikes twice'
+        'twice:3|Every 3rd attack strikes twice',
+        'twice:1|Every attack strikes twice'
       ]
     ],
     ring: [
@@ -89,7 +89,7 @@ window.UPS = (() => {
       ],
       [
         'harder:25|Hits 25% harder',
-        'twice:1|Every attack echoes and hits again',
+        'twice:1|Every attack echoes, and she finds hidden demons',
         'more:4|4 more daggers and one more beat',
         'mute:4|Every 4th attack stops demon powers for 3 seconds',
         'push:1|Echoes hit 3 times as hard and push demons back'
@@ -265,10 +265,10 @@ window.UPS = (() => {
         'hype:+|Three times as many, and they pay hype'
       ],
       [
-        'hype:+30%|His hits earn 30% more hype',
+        'hype:+|He pays you more hype after every wave',
         'charm|Some demons switch sides and fight for you',
         'charm|More demons switch sides',
-        'hype:x3|He pays you 3 times as much hype every wave',
+        'hype:+|He pays you a lot of hype after every wave',
         'charm|Many demons switch sides, then explode'
       ],
       [
@@ -278,6 +278,69 @@ window.UPS = (() => {
         'farther:40|His help reaches farther',
         'crit:1|Every 9 seconds a fighter hits 3 times as hard for 5 seconds'
       ]
+    ]
+  };
+  // the name on the button in a show: a few plain words, two short lines at most
+  const SHORT = {
+    pounce: [
+      ['Attacks faster', 'Move: hunt', 'Hits harder', 'Hunt gets 7', 'Hunt gets 12'],
+      ['Reaches farther', 'Sometimes hits twice', 'Longer stuns', 'Wider claws', 'Always hits twice'],
+      ['Bird brings more', 'Marks demons', 'Shows hidden', 'Bird brings 3x', 'Finishes weak ones']
+    ],
+    blade: [
+      ['Attacks faster', 'Move: blade storm', 'Hits harder', 'Longer storm', 'Two storms'],
+      ['Gusts push back', 'Bigger swords', 'More gusts', 'Gusts lift them', 'Always a gust'],
+      ['Cuts 2 more', 'Damage carries on', 'Cuts armor', 'Sometimes hits twice', 'Always hits twice']
+    ],
+    ring: [
+      ['Wider crescents', 'Move: moon ring', 'Hits harder', 'Bigger ring', 'Ring for everyone'],
+      ['Makes them dizzy', 'Pulls them back', 'Dizzy for longer', 'Dizzy ones suffer', 'Dizziness spreads'],
+      ['Throws farther', 'Hits again', 'One more crescent', 'Attacks faster', 'Two more, cut armor']
+    ],
+    drum: [
+      ['Attacks faster', 'Move: all dance', 'Hits harder', 'Longer dance', 'Dance speeds crew'],
+      ['Makes them dance', 'Reaches farther', 'More dancing', 'Dancers suffer', 'Dance all the time'],
+      ['Hits harder', 'Echo finds hidden', '4 more daggers', 'Stops their powers', 'Huge echoes']
+    ],
+    flame: [
+      ['Burns longer', 'Move: all burn', 'Hits harder', 'Explodes twice', 'Road on fire'],
+      ['Wider fires', 'Leaves fire behind', 'Fires last longer', 'Fires slow them', 'Two more fires'],
+      ['Attacks faster', 'Stops healing', 'Burns twice as hot', 'Melts armor', 'Fire jumps']
+    ],
+    thorn: [
+      ['Reaches farther', 'Move: tie 5', 'Hits harder', 'Ties 8', 'Ties everyone'],
+      ['Roses hit more', 'Roses spread', 'One more rose', 'Roses last longer', 'Two more roses'],
+      ['Slows for longer', 'Holds them', 'Curses explode', 'Held ones hurt', 'Giant flower eats']
+    ],
+    charge: [
+      ['Bull runs farther', 'Move: 3 big bulls', 'Hits harder', '5 big bulls', '9 big bulls'],
+      ['Throws one back', 'Pushes harder', 'Throws 3 back', 'Landing blast', 'Back to the start'],
+      ['Attacks faster', 'Hits grow', 'Bull stuns', 'Smashes armor', 'Two bulls']
+    ],
+    frost: [
+      ['Reaches farther', 'Move: freeze all', 'Hits harder', 'Longer freeze', 'Ice bursts'],
+      ['Frozen for longer', 'Frozen ones suffer', 'Ice explodes', 'Freezes the tough', 'Freezes big groups'],
+      ['Attacks faster', 'One more note', 'Slows them', 'Slow ones suffer', '3 more notes']
+    ],
+    words: [
+      ['Hits those near too', 'Move: rewind', 'Hits harder', 'Rewind hurts', 'Rewind to the start'],
+      ['Marks demons', 'More hype', 'Sees hidden', 'Big ones suffer', 'Finishes weak ones'],
+      ['Attacks faster', 'Every 5th hits big', 'Even faster', 'Cuts armor', 'More, bigger hits']
+    ],
+    slam: [
+      ['Hits harder', 'Move: rock wave', 'Hits even harder', 'Second wave', '3 waves that stun'],
+      ['Dog fetches more', 'Rope stops them', 'Rope lasts longer', 'Rope hurts', 'Twice the ropes'],
+      ['Reaches farther', 'Strong up close', 'Longer stuns', 'Protects friends', 'Always hits twice']
+    ],
+    bolt: [
+      ['One more jump', 'Move: storm cloud', 'Hits harder', 'Longer cloud', 'Three clouds'],
+      ['Shocks for longer', 'Healers first', 'Stops some', 'Shock hurts more', 'Shocks all again'],
+      ['Attacks faster', 'Hits grow', '3 more jumps', 'Cuts armor', 'Often hits twice']
+    ],
+    burst: [
+      ['Bigger blasts', 'Move: fireworks', 'Hits harder', 'Twice the fireworks', 'Fireworks pay hype'],
+      ['More hype', 'Some join you', 'More join you', 'Lots of hype', 'Many join you'],
+      ['Speeds up friends', 'Friends get rockets', 'More small blasts', 'Helps from farther', 'Gives awards']
     ]
   };
   const NAME = {
@@ -378,7 +441,7 @@ window.UPS = (() => {
   };
   const of = (k, b, i) => {
     const q = T[k]?.[b]?.[i];
-    return q ? parse(q) : null;
+    return q ? {...parse(q), short: SHORT[k][b][i]} : null;
   };
 
   /* ---- the moving pictures ---- */
