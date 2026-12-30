@@ -882,7 +882,7 @@ window.CAST = {
   stages: [
     {
       name: 'Rooftop in the Rain',
-      ground: '#0f1c3c',
+      ground: '#1a1f4d',
       art: 1,
       floorAt: 0.722,
       floor: ['#16204a', '#0b0f2c'],
@@ -892,7 +892,7 @@ window.CAST = {
     },
     {
       name: 'Backstage',
-      ground: '#1f0f0c',
+      ground: '#3a0c26',
       art: 2,
       floorAt: 0.672,
       floor: ['#2c1638', '#120a20'],
@@ -903,7 +903,7 @@ window.CAST = {
     {
       name: 'Hall of Broken Mirrors',
       short: 'Broken Mirrors',
-      ground: '#0b2323',
+      ground: '#0c2f38',
       art: 3,
       floorAt: 0.672,
       floor: ['#23134a', '#0d0722'],
@@ -913,7 +913,7 @@ window.CAST = {
     },
     {
       name: 'Midnight Diner',
-      ground: '#1c1512',
+      ground: '#2b2028',
       art: 6,
       floorAt: 0.43,
       floor: ['#3a0f34', '#16061a'],
@@ -923,7 +923,7 @@ window.CAST = {
     },
     {
       name: 'The Sleepover',
-      ground: '#2b2a45',
+      ground: '#33245f',
       art: 5,
       floorAt: 0.7,
       floor: ['#1a1c5a', '#0a0b2a'],
@@ -933,7 +933,7 @@ window.CAST = {
     },
     {
       name: 'The Encore',
-      ground: '#100e0d',
+      ground: '#11143a',
       art: 4,
       floorAt: 0.728,
       floor: ['#14184a', '#080a26'],

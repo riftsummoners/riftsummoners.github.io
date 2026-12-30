@@ -190,15 +190,17 @@
   img.src = window.FILES?.['art/stage.webp'] || 'art/stage.webp';
   ORDER.forEach((k, n) => {
     const old = PROP[k],
-      sx = (n % 4) * 256,
-      sy = ((n / 4) | 0) * 256;
+      cut = () => {
+        const c = img.naturalWidth / 4;
+        return [img, (n % 4) * c, ((n / 4) | 0) * c, c, c];
+      };
     PROP[k] = (g, on, t) => {
       if (!img.naturalWidth) return old(g, on, t);
       if (!off[k]) {
         const c = (off[k] = document.createElement('canvas'));
         c.width = c.height = 256;
         const z = c.getContext('2d');
-        z.drawImage(img, sx, sy, 256, 256, 0, 0, 256, 256);
+        z.drawImage(...cut(), 0, 0, 256, 256);
         z.globalCompositeOperation = 'source-atop';
         z.fillStyle = 'rgba(28,16,70,.62)';
         z.fillRect(0, 0, 256, 256);
@@ -207,7 +209,7 @@
         G4(g, '#ffd75a', 0, -34, 62 + 5 * sin(t * 5), 0.55);
         const b = 1 + 0.035 * sin(t * 5);
         g.scale(b, 2 - b);
-        g.drawImage(img, sx, sy, 256, 256, -43, -80, 86, 86);
+        g.drawImage(...cut(), -43, -80, 86, 86);
       } else g.drawImage(off[k], -43, -80, 86, 86);
     };
   });

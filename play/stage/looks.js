@@ -4,7 +4,7 @@
      1 stands  2 winds up  3 strikes  4 follows through  5 cheers  6 jumps
      tools/looks.mjs makes these files and writes looks-list.js. A look that is not in that list, or not loaded yet, falls back to
      today's sheet, and a piece in the color of the branch grows on the back instead (PIECE below). So every step shows, with or without the new pictures.
-   The second branch is a sash in its own color: one end for step 1, two for step 2. On a painted look only the ends show, behind the figure.
+   The second branch is ribbons from the belt in its own color, behind the figure: one for step 1, two for step 2. The tiger wears a blanket.
    Two branches with the same number of steps: the one that led first stays the main one (top), so nobody changes clothes back and forth.
    Evolution 2 keeps its own figure with the piece for steps 1 and 2, evolution 3 for steps 1 to 3. Then they change into the painted look, with a line around it:
    the fighter's own color for the second, gold for the third.
@@ -23,7 +23,7 @@
     KEEP = 200,
     TALL = 146, // a body is about this high in the pictures that are kept
     // poses painted a little too high because of a long weapon: fighter, branch, step, pose, and how many dots down they go
-    DROP = {'yul-1-5-3': 11, 'niko-0-5-3': 5};
+    DROP = {};
   let base = null; // (id, form) => today's sheet, given by game.js
 
   /* ---- which looks somebody has ---- */
@@ -82,7 +82,7 @@
     for (const n in files) if ((files[n].ok || files[n].bad) && !use.has(n)) delete files[n]; // one that failed is asked for again in the next show
   }
 
-  /* ---- pieces, drawn small and without soft edges, so they look like the figures: one dot here is one dot there. A body is 59 dots high ---- */
+  /* ---- pieces, drawn by the code: one dot here is one dot of a figure. A body is 59 dots high ---- */
   const DOTS = 59,
     SIZE = 150, // the paper a piece is drawn on
     MID = SIZE / 2;
@@ -360,20 +360,7 @@
     tiger: [flags, wings, fan('feather')],
     siwan: [fan('rocket'), fan('card'), halo('sun')]
   };
-  // the second branch: a band around the waist, tied behind, with one or two ends that blow back
-  const sash = (g, n, c, w) => {
-    for (let i = n - 1; i >= 0; i--) {
-      const l = [11, 19][n - 1] - i * 4,
-        s = sin((w * TAU) / 3 + i) * 1.3;
-      poly(g, i ? c[2] : c[0], -4, -1, -4 - l * 0.6, 3 + i * 5 + s, -5 - l, 8 + i * 5 + s, -3 - l, 12 + i * 4 + s, -4 - l * 0.4, 7 + i * 4, -3, 2);
-      poly(g, i ? c[0] : c[1], -4, -1, -4 - l * 0.6, 3 + i * 5 + s, -5 - l, 8 + i * 5 + s, -4 - l * 0.55, 4.6 + i * 5 + s);
-    }
-    poly(g, c[0], -5, -1.6, 2, -1.6, 2, 1.6, -5, 1.6);
-    poly(g, c[2], -5, 0.6, 2, 0.6, 2, 1.6, -5, 1.6);
-    oval(g, c[0], -5, 0, 3);
-    oval(g, c[1], -5, -0.6, 1.5);
-  };
-  // the tiger wears it as a blanket on his back, with a tassel for each step
+  // the second branch on the tiger: a blanket on his back, with a tassel for each step
   const blanket = (g, n, c, w) => {
     const b = [8, 11][n - 1],
       l = [9, 13][n - 1],
@@ -392,38 +379,41 @@
     for (let i = 0; i <= n + 1; i++) oval(g, '#ffd75a', -b + 1 + ((2 * b - 2) * i) / (n + 1), l + 2.4 + ((w + i) % 2), 1.4, 2.2);
   };
 
-  // hard dots in the colors of the piece, and a dark line around everything
-  const pieces = {};
+  // smooth and glossy like the toys: light from above, and a dark line around everything
+  const pieces = {},
+    FINE = 4; // this many times bigger than one dot
   function piece(id, b, n, w, front) {
     const key = `${id}${b}${n}${w}${front ? 'f' : ''}`;
     if (pieces[key]) return pieces[key];
     const c = tones(id, b),
-      e = Object.assign(document.createElement('canvas'), {width: SIZE, height: SIZE}),
-      g = e.getContext('2d', {willReadFrequently: true});
+      paper = () => Object.assign(document.createElement('canvas'), {width: SIZE * FINE, height: SIZE * FINE}),
+      t = paper(),
+      g = t.getContext('2d');
+    g.scale(FINE, FINE);
+    g.lineJoin = 'round';
     g.save();
     g.translate(MID, MID);
-    (front ? (id === 'tiger' ? blanket : sash) : PIECE[id][b])(g, n, c, w);
+    (front ? blanket : PIECE[id][b])(g, n, c, w);
     g.restore();
-    const D = g.getImageData(0, 0, SIZE, SIZE),
-      d = D.data,
-      rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)),
-      pal = [...c, '#ffd75a', INK].map(rgb),
-      on = new Uint8Array(SIZE * SIZE);
-    for (let i = 0; i < on.length; i++) {
-      on[i] = d[i * 4 + 3] > 120 ? 1 : 0;
-      if (!on[i]) continue;
-      const far = q => (q[0] - d[i * 4]) ** 2 + (q[1] - d[i * 4 + 1]) ** 2 + (q[2] - d[i * 4 + 2]) ** 2,
-        q = pal.reduce((a, b) => (far(b) < far(a) ? b : a));
-      d.set([...q, 255], i * 4);
-    }
-    const ink = rgb(INK);
-    for (let i = 0; i < on.length; i++)
-      if (!on[i]) d.set(on[i - 1] || on[i + 1] || on[i - SIZE] || on[i + SIZE] ? [...ink, 255] : [0, 0, 0, 0], i * 4);
-    g.putImageData(D, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    const G = g.createLinearGradient(0, MID - 40, 0, MID + 40);
+    G.addColorStop(0, '#ffffff4d');
+    G.addColorStop(0.45, '#ffffff00');
+    G.addColorStop(1, '#1a0b3a40');
+    g.fillStyle = G;
+    g.fillRect(0, 0, SIZE, SIZE);
+    const e = paper(),
+      h = e.getContext('2d');
+    for (let i = 0; i < 16; i++) h.drawImage(t, cos((i * TAU) / 16) * FINE, sin((i * TAU) / 16) * FINE);
+    h.globalCompositeOperation = 'source-in';
+    h.fillStyle = INK;
+    h.fillRect(0, 0, e.width, e.height);
+    h.globalCompositeOperation = 'source-over';
+    h.drawImage(t, 0, 0);
     return (pieces[key] = e);
   }
 
-  // the same on a painted look: soft ribbons from the belt, behind the figure, so only the ends show
+  // the second branch: soft ribbons from the belt, behind the figure, so only the ends show
   const tails = (g, [x, y], dot, n, c, w) => {
     g.save();
     g.globalCompositeOperation = 'destination-over'; // what is drawn first lies on top
@@ -465,8 +455,7 @@
     if (!im.ok) return null;
     const r = on ? k.n - 1 : row,
       p0 = on ? pose(row, fr) : (fr % 6) | 0,
-      // Rumi's sword is missing in the painted wind-up, so she stands with it until she strikes. When that pose is painted again, this line can go
-      q = on && c.id === 'sori' && p0 === 1 && !(k.b === 1 && k.n === 5) ? 0 : p0,
+      q = p0,
       cat = c.id === 'tiger';
     if ((on && !k.n2) || row === 1) w = 0; // nothing waves during an attack: too short to see, and three times as many pictures
     // a face without a second picture of its own: the form is part of the name because of the line around it
@@ -503,11 +492,9 @@
           : [(num(body.at, p) * cw - X) * z, (num(body.at, p + 1) * ch - Y + drop) * z];
       },
       put = (p, [x, y], s = 1) => {
-        g.imageSmoothingEnabled = false;
         const S = SIZE * dot * s;
-        g.drawImage(p, round(x - S / 2), round(y - S / 2), S, S);
-        g.imageSmoothingEnabled = true;
         g.imageSmoothingQuality = 'high';
+        g.drawImage(p, x - S / 2, y - S / 2, S, S);
       },
       self = () => g.drawImage(im, q * cw, r * ch, cw, ch, -X * z, (drop - Y) * z, cw * z, ch * z);
     const there = !body?.at || num(body.at, (r * cols + q) * 4 + 1) > 0;
@@ -533,8 +520,8 @@
       g.drawImage(s, 0, 0);
       g.globalCompositeOperation = 'source-over';
     }
-    if (k.n2 && there && on) tails(g, at(1), dot, k.n2, tones(c.id, k.b2), w);
-    else if (k.n2 && there) put(piece(c.id, k.b2, k.n2, w, true), cat ? [at(1)[0] - dot * 9, at(1)[1] - dot * 1] : at(1));
+    if (k.n2 && there && (on || !cat)) tails(g, at(1), dot, k.n2, tones(c.id, k.b2), w);
+    else if (k.n2 && there) put(piece(c.id, k.b2, k.n2, w, true), [at(1)[0] - dot * 9, at(1)[1] - dot * 1]);
     // it answers like one of the loaded sheets, with a single box
     const face = on ? im.room.face?.[k.n - 1] : im.room.face,
       feet = im.room.feet * ch - Y;

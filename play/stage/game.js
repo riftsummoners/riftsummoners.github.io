@@ -238,7 +238,10 @@
     return IMG[n];
   };
   const stageArt = pic('stage'),
-    piece = (g, n, x, y, w, h = w) => g.drawImage(stageArt, (n % 4) * 256, ((n / 4) | 0) * 256, 256, 256, x - w / 2, y - h / 2, w, h);
+    piece = (g, n, x, y, w, h = w) => {
+      const c = stageArt.width / 4;
+      g.drawImage(stageArt, (n % 4) * c, ((n / 4) | 0) * c, c, c, x - w / 2, y - h / 2, w, h);
+    };
   // the detailed figure of a form. Falls back to the painting of the fighter if a picture is missing
   const hdSrc = (id, f) => (C.feel.hd ? file(`art/hd-${id}-${f}.webp`) : pic(`cut-${id}`).src);
   // the tiger's head is low in his picture: on a small card he is moved, so that his face is in the middle
@@ -334,7 +337,7 @@
         if (im.room.face) {
           const c = im.naturalWidth / 6,
             [x, y] = im.room.face,
-            z = 84,
+            z = c * 0.28,
             zh = (z * h) / w;
           g.clearRect(0, 0, w, h);
           g.imageSmoothingEnabled = w < z * 2;
