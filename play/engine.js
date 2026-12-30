@@ -495,7 +495,7 @@ const RAW = {
     2,
     90,
     40,
-    'If your first shield is broken, you can summon this from your hand as an extra summon.',
+    'If your first shield is broken and a Skylark unit is in your discard pile, you can summon this from your hand as an extra summon.',
     'She spent years keeping her sleeves down. Tonight she tore them off.'
   ],
   SWAP_k: [
@@ -2311,7 +2311,7 @@ const FX = {
     }
   },
   // Skylark, second set
-  PATT_k: {hand: (s, p) => s.p[p].nb < SHIELDS},
+  PATT_k: {hand: (s, p) => s.p[p].nb < SHIELDS && s.p[p].grave.some(i => inA(i, 'k') && CARDS[i].r > 0 && CARDS[i].c !== 'CE')},
   SWAP_k: {
     trap: {
       on: ['attack'],
@@ -3332,11 +3332,7 @@ function run(s, fn) {
 }
 // Cards that still wait for their real picture. They follow the rules, but the page keeps them out of packs, the collection, the list of all cards and the deck builder.
 // When a picture is there: put it in art/ID.jpg, run `npm run cards ID`, look at the card, and take its id off this list.
-const SOON = new Set(
-  'POT SUSS MIX VOTE MUTE TRADE FOLK UNDER AGENT HONM PHONES LINE PATT_k SWAP_k KNIV_k BACK_n MIC_n DEAL DRIL_g SLAM SUNL_g COPY_f SURF_f VOICE DRES_b BOO_b DARE FOOD_h BILL EYES_h'.split(
-    ' '
-  )
-);
+const SOON = new Set(''.split(' ').filter(Boolean));
 // Printed on the cards: rarity (1 Demo Tape to 4 Breakout Single) and the full art versions (5 Midnight Encore, 6 Lost Master).
 const RARITY = {
     'PIKE_k': 2,
