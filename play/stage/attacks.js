@@ -28,6 +28,7 @@
     const p = cut(n, k, o.rim || '', s > 62 ? 1 : 0), a = o.a ?? 1; if (a <= 0 || s <= 0) return; g.save(); g.globalCompositeOperation = 'source-over'; g.globalAlpha = a; g.translate(x, y); if (o.sq) g.scale(1, o.sq); if (o.r) g.rotate(o.r); if (o.fx < 0) g.scale(-1, 1); if (o.fy < 0) g.scale(1, -1);
     if (p) { const z = s * 1.16; g.drawImage(p, -z / 2, -z / 2, z, z) } else token(g, s, o.c || '#ffd75a', k); g.restore() }
   function token(g, s, c, k) { g.lineWidth = s * .14; g.strokeStyle = INK; g.fillStyle = c; g.beginPath(); if (k === HIT) for (let i = 0; i < 16; i++) { const a = i * TAU / 16, r = i % 2 ? s * .26 : s * .48; g.lineTo(cos(a) * r, sin(a) * r) } else if (k === GROUND) g.ellipse(0, 0, s * .46, s * .28, 0, 0, TAU); else g.arc(0, 0, s * .4, 0, TAU); g.closePath(); g.stroke(); g.fill() }
+  FX.pict = draw; FX.boxOf = (id, f) => PATH[f] ?? clamp((f || 1) - 1, 0, 2); FX.picOf = id => WHO[id]?.throws?.picture || 'attack-' + id; FX.spins = id => (WHO[id]?.throws?.fly || 'spin') === 'spin';
   const mark = (g, k, x, y, s, o) => draw(g, 'marks', M[k], x, y, s, { c: { burn: '#ff8a2a', ice: '#bfefff', chill: '#8fe0ff', shock: '#ffe14d', curse: '#9a5aff', stun: '#ffe14d', gone: '#cbb8ff', star: '#fff2a8' }[k], ...o });
 
   /* ---- who throws what ---- */

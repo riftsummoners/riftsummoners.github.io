@@ -145,7 +145,7 @@ window.CAST = {
   // Three moves the player taps. "face" is the fighter whose painting sweeps across for the big one.
   moves: [
     { id: 'wave', name: 'Light Stick Wave', short: 'Wave', color: '#7fe9ff', does: ['Slows every demon by half for 4 seconds', 'Slows by 60% for 5 seconds', 'Slows by 70% for 6 seconds'] },
-    { id: 'encore', name: 'Double Time', color: '#ffd75a', does: ['Everyone attacks twice as fast for 6 seconds', 'Twice as fast for 8 seconds', 'Twice as fast for 10 seconds'] },
+    { id: 'encore', name: 'Double Time', short: 'Double', color: '#ffd75a', does: ['Everyone attacks twice as fast for 6 seconds', 'Twice as fast for 8 seconds', 'Twice as fast for 10 seconds'] },
     { id: 'chorus', name: 'Final Chorus', short: 'Chorus', color: '#ff7ad9', face: 'sori', does: ['Hits every demon on screen', 'Hits every demon even harder', 'Hits every demon for massive damage'] }
   ],
 
@@ -157,7 +157,7 @@ window.CAST = {
     shade: 'Walks to the stage. That is all it does.',
     imp: 'Small and very fast.',
     red: 'Cracks open into a White Mask.',
-    brute: 'Big and tough. Bursts into two imps and takes 2 souls.',
+    brute: 'Big and tough. Bursts into two imps and takes 6 souls.',
     kite: 'Flies over the road. Roses, bulls, ropes and ground slams can\'t reach it.',
     lantern: 'Heals the demons around it.',
     gold: 'Cracks open into two Red Masks.',
@@ -167,11 +167,13 @@ window.CAST = {
     mole: 'Digs under the road, where most attacks miss. Shaking the ground throws it out.',
     bell: 'Small hits bounce off its armor. Shock it first, or hit hard.',
     hyper: 'Its megaphone makes every demon nearby run faster.',
-    bus: 'Can\'t be frozen, pushed or tricked. When it breaks, 8 demons jump out. Takes 5 souls.',
+    bus: 'Can\'t be frozen, pushed or tricked. When it breaks, 8 demons jump out. Takes 15 souls.',
     ember: 'Can\'t burn. Hates ice.',
     frost: 'Can\'t freeze. Hates fire.',
     doll: 'Sews itself back together. Fire stops that.'
   },
+  // Where the head is in each detailed picture (evolution 1, 2, 3, demon, robot, god), for the portraits
+  heads: { sori: [[178,75],[155,77],[168,70],[200,88],[164,72],[183,82]], hana: [[186,93],[187,85],[180,103],[212,120],[183,92],[182,97]], bom: [[183,65],[173,53],[180,53],[202,82],[153,55],[207,78]], yul: [[168,68],[215,62],[160,72],[170,73],[168,72],[155,95]], niko: [[150,73],[145,77],[163,73],[174,77],[148,75],[150,85]], jun: [[165,75],[167,75],[175,80],[170,70],[177,83],[177,98]], taeon: [[173,70],[173,68],[182,92],[177,92],[171,78],[168,102]], roan: [[173,67],[170,62],[180,77],[180,80],[173,70],[170,92]], geon: [[197,83],[172,85],[188,108],[185,87],[187,104],[178,87]], biseul: [[195,78],[177,70],[192,78],[167,88],[180,70],[165,72]], siwan: [[187,77],[163,65],[163,78],[175,78],[150,78],[168,72]], tiger: [[215,228],[211,235],[212,228],[208,262],[224,221],[225,201]] },
   // The concert. stars: who is on the opening screen, left, middle, right. group: the attack a full group does together. lines: what they say in a show.
   feel: {
     hd: 1, // art/hd-NAME-FORM.webp: a full figure without background, 2 by 3. art/eye-NAME-FORM.webp: a strip with their eyes, 3 by 1
