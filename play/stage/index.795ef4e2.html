@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kpop Defenders</title>
+    <meta
+      name="claude:search"
+      content="An idle tower defense game with animated chibi pop stars. Layered demons walk down a glowing road from a rift toward a concert stage, and eleven fighters with fans, hula hoops, drums, ice, fire and lightning stop them. Players evolve fighters into demon, robot and god forms. Similar in spirit to balloon popping tower defense games. Neon concert look in deep violet."
+    />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="fonts.52679592.css" />
+    <link rel="stylesheet" href="style.a0e0dd46.css" />
+    <link rel="stylesheet" href="looks.98520c80.css" />
+  </head>
+  <body data-mode="home">
+    <div id="app">
+      <header id="top">
+        <button id="cards" data-do="cards" aria-label="Back to Rift Summoners">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg
+          >Cards
+        </button>
+        <div id="where"></div>
+        <div class="chip" id="voices"></div>
+        <div id="plus" role="status"></div>
+        <div class="chip" id="cash"></div>
+        <div id="right"><button id="gear" aria-label="Settings"></button></div>
+      </header>
+      <div id="news">
+        <div id="box">
+          <div id="next"></div>
+          <div id="bossbar" hidden>
+            <b></b>
+            <div><i></i></div>
+          </div>
+          <div id="say" aria-live="polite"></div>
+          <div id="meet" role="status"></div>
+          <div id="tip" role="status"></div>
+          <div id="banner" aria-live="polite"></div>
+          <canvas id="newscv" aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <main id="field">
+        <canvas id="cv" aria-label="The stage, the road and your fighters"></canvas>
+        <div id="bravo" aria-live="polite"><b>You won!</b><span></span></div>
+        <button id="encore" aria-label="Encore: the crowd attacks"><b>ENCORE</b></button>
+        <div id="acts">
+          <button id="grp" hidden><i></i><b></b><em></em></button>
+          <div id="moves"></div>
+        </div>
+      </main>
+      <div id="hand" aria-hidden="true" hidden>
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M9 11V4.500a1.700 1.700 0 0 1 3.400 0V10l5.200 1.200c1.300.3 2 1.400 1.800 2.700l-.8 4.600c-.2 1.500-1.500 2.500-3 2.500h-3.400c-1 0-1.900-.5-2.500-1.300L6 15.200c-.6-.9-.4-2 .5-2.600.8-.5 1.700-.3 2.500.4z"
+          />
+        </svg>
+      </div>
+      <aside id="side">
+        <div id="shop" role="group" aria-label="Fighters to buy"></div>
+        <div id="panel" role="group" aria-label="Upgrade this fighter"></div>
+        <div id="play"><button id="go"></button><button id="skip" aria-label="Call the next wave now" hidden></button></div>
+      </aside>
+      <section id="home" class="six">
+        <div id="maps" role="group" aria-label="Pick a map"></div>
+        <div id="menu"></div>
+      </section>
+      <div id="sheet" hidden></div>
+      <div id="show" hidden>
+        <canvas id="showcv"></canvas>
+        <div id="showtx"></div>
+      </div>
+      <div id="cur" aria-hidden="true"><i></i><i></i></div>
+      <div id="load" role="button" tabindex="0" aria-label="Kpop Defenders">
+        <div class="tart" aria-hidden="true"></div>
+        <div class="tspark" aria-hidden="true">
+          <i style="left: 0%; top: 86%; --h: #ff7ad9; animation-delay: -0s"></i
+          ><i style="left: 37%; top: 96%; --h: #ffd75a; animation-delay: -1.06s"></i
+          ><i style="left: 74%; top: 93%; --h: #6fe8ff; animation-delay: -0.12s"></i
+          ><i style="left: 11%; top: 90%; --h: #ff7ad9; animation-delay: -1.18s"></i
+          ><i style="left: 48%; top: 87%; --h: #ffd75a; animation-delay: -0.24s"></i
+          ><i style="left: 85%; top: 97%; --h: #6fe8ff; animation-delay: -1.3s"></i
+          ><i style="left: 22%; top: 94%; --h: #ff7ad9; animation-delay: -0.36s"></i
+          ><i style="left: 59%; top: 91%; --h: #ffd75a; animation-delay: -1.42s"></i
+          ><i style="left: 96%; top: 88%; --h: #6fe8ff; animation-delay: -0.48s"></i
+          ><i style="left: 33%; top: 98%; --h: #ff7ad9; animation-delay: -1.54s"></i
+          ><i style="left: 70%; top: 95%; --h: #ffd75a; animation-delay: -0.6s"></i
+          ><i style="left: 7%; top: 92%; --h: #6fe8ff; animation-delay: -1.66s"></i
+          ><i style="left: 44%; top: 89%; --h: #ff7ad9; animation-delay: -0.72s"></i
+          ><i style="left: 81%; top: 86%; --h: #ffd75a; animation-delay: -1.78s"></i
+          ><i style="left: 18%; top: 96%; --h: #6fe8ff; animation-delay: -0.84s"></i
+          ><i style="left: 55%; top: 93%; --h: #ff7ad9; animation-delay: -1.9s"></i
+          ><i style="left: 92%; top: 90%; --h: #ffd75a; animation-delay: -0.96s"></i
+          ><i style="left: 29%; top: 87%; --h: #6fe8ff; animation-delay: -0.02s"></i
+          ><i style="left: 66%; top: 97%; --h: #ff7ad9; animation-delay: -1.08s"></i
+          ><i style="left: 3%; top: 94%; --h: #ffd75a; animation-delay: -0.14s"></i
+          ><i style="left: 40%; top: 91%; --h: #6fe8ff; animation-delay: -1.2s"></i
+          ><i style="left: 77%; top: 88%; --h: #ff7ad9; animation-delay: -0.26s"></i
+          ><i style="left: 14%; top: 98%; --h: #ffd75a; animation-delay: -1.32s"></i
+          ><i style="left: 51%; top: 95%; --h: #6fe8ff; animation-delay: -0.38s"></i
+          ><i style="left: 88%; top: 92%; --h: #ff7ad9; animation-delay: -1.44s"></i
+          ><i style="left: 25%; top: 89%; --h: #ffd75a; animation-delay: -0.5s"></i>
+        </div>
+        <div class="tlogo">
+          <h2 aria-label="Kpop Defenders"></h2>
+          <p>Protect the Honmoon.</p>
+          <div class="bar"><i></i></div>
+        </div>
+        <div class="tturn" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="7" y="2.500" width="10" height="19" rx="2.500" />
+            <path d="M11 18.500h2" /></svg
+          >Turn your phone
+        </div>
+      </div>
+    </div>
+    <script src="../tracks.1c49045d.js"></script>
+    <script src="../jukebox.128e481e.js"></script>
+    <script src="../save.6c297518.js"></script>
+    <script src="link.c91e5b46.js"></script>
+    <script src="cast.16379918.js"></script>
+    <script src="extras.bbc33d85.js"></script>
+    <script src="ups.6e7deacf.js"></script>
+    <script src="sheets.911b5878.js"></script>
+    <script src="saveshow.97b477aa.js"></script>
+    <script src="sim.e75fa967.js"></script>
+    <script src="fx.e04b541f.js"></script>
+    <script src="fx2.117a6877.js"></script>
+    <script src="fx3.bc5f52af.js"></script>
+    <script src="stage.04cd2001.js"></script>
+    <script src="fx4.a3f81be2.js"></script>
+    <script src="skin.7b8ae7b6.js"></script>
+    <script src="looks-list.5c6cc56b.js"></script>
+    <script src="looks.b3ab29da.js"></script>
+    <script src="attacks.81016d34.js"></script>
+    <script src="sound.a131436a.js"></script>
+    <script src="feel.afef4f38.js"></script>
+    <script src="storm.7217d802.js"></script>
+    <script src="live-list.40970a05.js"></script>
+    <script src="live.4028ea76.js"></script>
+    <script src="home.6691670a.js"></script>
+    <script src="game.8b6ea708.js"></script>
+  </body>
+</html>
