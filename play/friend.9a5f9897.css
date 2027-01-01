@@ -1,0 +1,612 @@
+/* Play a friend: the button on the free match screen, the place where you meet, and what an online match adds to the table. The code is in friend.js.
+   The meeting place stands inside #free, so its two halves, tiles and buttons look like those of the free match. Classes here start with f-. */
+#free #h-friend {
+  position: absolute;
+  z-index: 5;
+  right: 14px;
+  bottom: 104px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 24px;
+  font-weight: 700;
+  font-size: 17px;
+  white-space: nowrap;
+  color: #ffe9b8;
+  background: #2a0a20e0;
+  box-shadow:
+    inset 0 0 0 2px #ffd670,
+    0 0 18px #ffb84d4d;
+  transition: transform 0.12s;
+}
+#free #h-friend:active {
+  transform: scale(0.96);
+}
+#free #h-friend svg {
+  width: 24px;
+  height: 24px;
+  color: #ffd670;
+}
+#free #friend {
+  display: contents;
+}
+#free #f-back {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+#free #f-back svg {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 1px 4px #190512);
+}
+#free #friend h2 {
+  font-size: 22px;
+}
+#free #friend .h-half {
+  pointer-events: none;
+}
+#free #friend .h-opp:not(.h-sel) .h-pic {
+  opacity: 0.75;
+}
+#free #friend .h-half .h-nm small::after,
+#free #friend .h-half .h-nm b::after {
+  display: none;
+}
+#free #friend .h-nm b {
+  font-size: 31px;
+}
+#f-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 8px;
+  height: 246px;
+  overflow: hidden auto;
+  padding: 6px;
+  margin: -6px;
+  align-content: start;
+  scrollbar-width: none;
+  scroll-padding: 24px;
+  --m0: 0px;
+  --m1: 0px;
+  -webkit-mask: linear-gradient(#0000, #000 var(--m0), #000 calc(100% - var(--m1)), #0000);
+  mask: linear-gradient(#0000, #000 var(--m0), #000 calc(100% - var(--m1)), #0000);
+}
+#f-list.h-more {
+  --m1: 22px;
+}
+#f-list.h-less {
+  --m0: 18px;
+}
+.f-plan {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  line-height: 1.35;
+}
+#free .f-foot {
+  grid-template-columns: 1fr 1.3fr;
+}
+#free .f-foot .btn {
+  min-height: 64px;
+  border-radius: 18px;
+  padding: 0 12px;
+}
+#free .f-foot .btn.go {
+  font-size: 19px;
+  padding: 0 10px 4px;
+}
+#free .f-foot .btn:disabled {
+  opacity: 0.55;
+}
+/* the room is open, or on the way, or something is wrong */
+.f-room {
+  min-height: 304px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  text-wrap: balance;
+}
+.f-room h3 {
+  font: 400 24px/1.1 var(--head);
+}
+.f-code {
+  font: 400 40px/1 var(--head);
+  letter-spacing: 0.06em;
+  padding: 18px 26px 20px;
+  border-radius: 20px;
+  color: #ffd670;
+  background: #ffffff12;
+  box-shadow: inset 0 0 0 2px #ffd67066;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.f-toast {
+  min-height: 1.4em;
+  color: #ffe9b8;
+}
+#sheet:has(.f-in) .opt {
+  justify-content: center;
+}
+.f-in {
+  display: block;
+  width: 100%;
+  margin: 14px 0 6px;
+  padding: 14px 10px 16px;
+  border: 0;
+  border-radius: 16px;
+  text-align: center;
+  text-transform: uppercase;
+  font: 400 32px/1 var(--head);
+  letter-spacing: 0.08em;
+  color: #ffd670;
+  background: #ffffff14;
+}
+.f-in::placeholder {
+  color: #ffffff38;
+}
+.f-in:focus {
+  outline: 3px solid var(--GU);
+}
+.f-spin {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 4px solid #ffd67040;
+  border-top-color: #ffd670;
+  animation: f-spin 1s linear infinite;
+}
+@keyframes f-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* three light sticks wave while you wait */
+.f-sticks {
+  display: flex;
+  gap: 16px;
+}
+.f-sticks i {
+  width: 14px;
+  height: 84px;
+  border-radius: 8px;
+  background: linear-gradient(#fff, #ffb0d8 22%, #ff4fa6 62%, #4a1238 63%);
+  box-shadow: 0 -6px 26px #ff4fa6b3;
+  transform-origin: 50% 100%;
+  animation: f-wave 1.6s ease-in-out infinite alternate;
+}
+.f-sticks i:nth-child(2) {
+  background: linear-gradient(#fff, #ffe9a8 22%, #ffc23d 62%, #4a3012 63%);
+  box-shadow: 0 -6px 26px #ffc23db3;
+  animation-delay: -0.5s;
+}
+.f-sticks i:nth-child(3) {
+  background: linear-gradient(#fff, #b9f5e6 22%, #3fd0b0 62%, #123d4a 63%);
+  box-shadow: 0 -6px 26px #3fd0b0b3;
+  animation-delay: -1s;
+}
+@keyframes f-wave {
+  from {
+    rotate: -16deg;
+  }
+  to {
+    rotate: 16deg;
+  }
+}
+@media (max-height: 740px) and (max-aspect-ratio: 12499/10000) {
+  #f-list {
+    height: 196px;
+  }
+  .f-room {
+    min-height: 262px;
+    gap: 9px;
+  }
+  .f-code {
+    font-size: 34px;
+    padding: 13px 22px 15px;
+  }
+  #free #friend .h-nm b {
+    font-size: 26px;
+  }
+  #free .f-foot .btn {
+    min-height: 56px;
+  }
+}
+@media (max-width: 379px) {
+  #free #friend .h-nm b {
+    font-size: 24px;
+  }
+  #free .f-foot .btn {
+    font-size: 16px;
+  }
+  #free .f-foot .btn.go {
+    font-size: 18px;
+  }
+  #free #h-friend {
+    right: 8px;
+    font-size: 16px;
+    padding: 0 13px 0 10px;
+  }
+}
+@media (min-width: 640px) and (max-aspect-ratio: 12499/10000) {
+  #free #friend h2 {
+    font-size: 32px;
+  }
+  #free #friend .h-nm b {
+    font-size: 54px;
+  }
+  #f-list {
+    height: 372px;
+  }
+  .f-plan,
+  .f-room p {
+    font-size: 21px;
+  }
+  #free #h-friend {
+    bottom: 170px;
+    right: 32px;
+    min-height: 60px;
+    border-radius: 30px;
+    font-size: 21px;
+  }
+}
+@media (min-aspect-ratio: 5/4) {
+  #free #friend h2 {
+    font-size: 26px;
+  }
+  #free #friend .h-nm b {
+    font-size: clamp(34px, 3.6vw, 70px);
+  }
+  #free #h-friend {
+    right: 46px;
+    bottom: 148px;
+    font-size: 19px;
+    min-height: 54px;
+    border-radius: 27px;
+  }
+  #f-list {
+    height: 48vh;
+    gap: 16px 14px;
+  }
+  #free .f-foot {
+    grid-template-columns: 1fr 1.35fr;
+  }
+  #free .f-foot .btn.go {
+    font-size: 24px;
+  }
+  #free .f-foot .btn {
+    min-height: 74px;
+  }
+  .f-room {
+    min-height: 52vh;
+  }
+  .f-code {
+    font-size: 52px;
+  }
+}
+@media (min-aspect-ratio: 5/4) and (max-height: 520px) {
+  #free #friend .h-seg button {
+    min-height: 44px;
+  }
+  #free #friend h2 {
+    font-size: 19px;
+  }
+  #free #friend .h-nm b {
+    font-size: 24px;
+  }
+  #free #h-friend {
+    right: 18px;
+    bottom: 76px;
+    min-height: 44px;
+    font-size: 16px;
+    padding: 0 14px 0 10px;
+  }
+  #f-list {
+    flex: 1;
+    height: auto;
+    gap: 8px;
+  }
+  .f-plan {
+    min-height: 40px;
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  #free .f-foot .btn {
+    min-height: 50px;
+    font-size: 16px;
+  }
+  #free .f-foot .btn.go {
+    font-size: 18px;
+  }
+  .f-room {
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+  }
+  .f-room h3 {
+    font-size: 20px;
+  }
+  .f-code {
+    font-size: 34px;
+    padding: 12px 22px 14px;
+  }
+  .f-sticks i {
+    height: 60px;
+  }
+}
+
+/* ---- on the table ---- */
+/* the coin that decides who starts */
+.f-coin {
+  width: min(46vw, 34vh, 250px);
+  aspect-ratio: 1;
+  position: relative;
+  transform-style: preserve-3d;
+  animation: f-toss 1.5s cubic-bezier(0.25, 0.6, 0.35, 1) both;
+}
+.f-coin.f-you {
+  --half: 180deg;
+}
+.f-coin i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 7px solid #ffd25e;
+  box-shadow:
+    inset 0 0 0 3px #7a4b00,
+    0 0 0 3px #a86a00,
+    0 0 50px #ffc23d80;
+}
+.f-coin i:last-child {
+  transform: rotateY(180deg);
+}
+#ban .f-coin img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  animation: none;
+}
+@keyframes f-toss {
+  from {
+    transform: translateY(26vh) rotateY(0) scale(0.5);
+  }
+  45% {
+    transform: translateY(-9vh) rotateY(900deg) scale(1.08);
+  }
+  to {
+    transform: translateY(0) rotateY(calc(1800deg + var(--half, 0deg))) scale(1);
+  }
+}
+/* the light stick beside the buttons, the cheers, and what the other one calls out */
+#bar .f-cheer {
+  flex: 0 0 52px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.f-cheer svg,
+.f-say svg {
+  width: 26px;
+  height: 26px;
+  fill: #ff9fd2;
+}
+#f-cheers {
+  position: absolute;
+  z-index: 30;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 20px;
+  background: #17123af7;
+  box-shadow:
+    inset 0 0 0 1.5px #ffffff38,
+    0 10px 40px #000a;
+}
+#f-cheers button {
+  min-height: 48px;
+  border-radius: 24px;
+  background: #ffffff1a;
+  font-weight: 700;
+  font-size: 17px;
+}
+#f-cheers button:active {
+  background: #ff4fa666;
+}
+.f-say {
+  position: fixed;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px 10px 12px;
+  border-radius: 24px;
+  background: #fff4e4;
+  color: #23071a;
+  font-weight: 700;
+  font-size: 19px;
+  pointer-events: none;
+  box-shadow: 0 8px 30px #000a;
+  animation: f-pop 2.8s both;
+}
+.f-say svg {
+  fill: #e0268a;
+}
+@keyframes f-pop {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  8% {
+    opacity: 1;
+    scale: 1.08;
+  }
+  14%,
+  88% {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+/* your time: a thin line, and words only when it runs faster or the last seconds have begun */
+#f-clock {
+  position: relative;
+  height: 6px;
+  margin: 10px 0 12px;
+}
+#f-clock i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ffab3d, #ffe08a);
+  transform-origin: 0 50%;
+  transition: scale 1s linear;
+}
+#f-clock b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #ffd25e;
+}
+#sheet #f-clock:has(b:not(:empty)) {
+  height: auto;
+}
+#bar {
+  position: relative;
+}
+#bar #f-clock {
+  position: absolute;
+  inset: -9px 8px auto;
+  margin: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+#bar #f-clock b:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  white-space: nowrap;
+  padding: 3px 12px 4px;
+  border-radius: 14px;
+  background: #100c30eb;
+}
+/* over the friend's name while they are away, over the buttons while you are */
+.f-sign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #2a1a4cf5;
+  box-shadow: inset 0 0 0 2px #ffd67088;
+  z-index: 5;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.f-sign p {
+  flex: 1;
+}
+.f-sign .btn {
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--ST);
+  font-weight: 700;
+}
+.f-sign .f-spin {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+/* the end */
+.f-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0;
+  font-weight: 600;
+}
+.f-score b {
+  font: 400 26px/1 var(--head);
+  color: #ffd25e;
+}
+.f-score i {
+  font-style: normal;
+  opacity: 0.7;
+}
+.f-line {
+  min-height: 1.4em;
+  text-align: center;
+  font-weight: 700;
+  color: #ffe9b8;
+}
+@media (min-width: 560px) and (max-height: 500px) and (orientation: landscape) {
+  #bar .f-cheer {
+    flex-basis: 44px;
+  }
+  .f-sign {
+    flex-wrap: wrap;
+    font-size: 14px;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .f-coin,
+  .f-sticks i,
+  .f-say {
+    animation: none;
+  }
+  .f-coin {
+    transform: rotateY(var(--half, 0deg));
+  }
+}
+/* under the friend's name, so their HP can still be read and tapped */
+#f-away {
+  grid-area: zone;
+  align-self: start;
+  justify-self: center;
+  margin: 2px 8px 0;
+  padding: 7px 14px 8px;
+  font-size: 15px;
+}
+#f-lost,
+#f-cheers {
+  grid-area: bar;
+}
+#free .f-foot:not(:has(> :nth-child(2))) {
+  grid-template-columns: 1fr;
+}
+/* a card is open and the friend attacks: the words over the card, before it closes */
+.f-now {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 0 12px;
+  padding: 12px 16px 13px;
+  border-radius: 16px;
+  text-align: center;
+  font: 400 21px/1.1 var(--head);
+  color: #2b0803;
+  background: linear-gradient(90deg, #ffab3d, #ffe08a);
+}
