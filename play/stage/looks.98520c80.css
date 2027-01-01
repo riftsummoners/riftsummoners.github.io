@@ -1,0 +1,30 @@
+/* The small picture on an upgrade button: how the fighter will look with it. It takes the place of the sign of the branch while the step can be bought */
+#panel .br .nx {
+  display: none;
+}
+#panel .br.seen .nx {
+  display: block;
+  grid-area: 1/1;
+  place-self: center;
+  width: 42px;
+  height: 36px;
+  margin: -3px -3px -1px -4px;
+}
+#panel .br.seen .ico {
+  display: none !important;
+}
+#panel.four .br.seen .nx {
+  height: 32px;
+}
+/* a computer or a tablet: the moving picture stays, the figure stands beside the line under it */
+.tall:not(.slim) #panel:not(.four) .br.seen .nx {
+  position: absolute;
+  right: 4px;
+  top: 36px;
+  width: 44px;
+  height: 42px;
+  margin: 0;
+}
+.tall:not(.slim) #panel:not(.four) .br.seen .tx {
+  padding-right: 42px;
+}

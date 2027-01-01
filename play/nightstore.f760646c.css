@@ -1,0 +1,778 @@
+/* The night store: Granny's stand on the story road. The code is in nightstore.js. Every class starts with ns-. */
+#nstore {
+  height: 100%;
+  overflow: hidden auto;
+  background: #150a33;
+  overscroll-behavior: contain;
+}
+/* Back and the money stay in view while the rest scrolls */
+.ns-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 14px;
+}
+.ns-top > * {
+  margin-top: 12px;
+  flex: none;
+}
+.ns-top .btn {
+  height: 46px;
+  min-height: 46px;
+  border-radius: 23px;
+  background: #150a33e6;
+  font-size: 18px;
+  font-weight: 800;
+}
+/* once the shelf runs under them, a dark edge keeps words from showing between Back and the money */
+.ns-top::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 96px;
+  background: linear-gradient(#1d0b38 70%, #1d0b3800);
+  opacity: 0;
+  transition: opacity 0.18s;
+  pointer-events: none;
+}
+#nstore.down .ns-top::before {
+  opacity: 1;
+}
+#ns-money {
+  height: 58px;
+  padding: 0 20px 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 16px;
+  color: #3b2500;
+  background: linear-gradient(120deg, #fff0b8, #fddd77 40%, #f3ad3c);
+  box-shadow: 0 6px 18px #0009;
+}
+#ns-money b {
+  font: 400 34px/1 var(--head);
+}
+#ns-money small {
+  font-size: 15px;
+  font-weight: 700;
+}
+#ns-money .tk {
+  width: 34px;
+  height: 25px;
+  fill: #b9791b;
+}
+#ns-money .tk .pf {
+  stroke: #ffe9a0;
+}
+/* the street at night, and she stands behind her counter */
+.ns-scene {
+  position: relative;
+  height: clamp(262px, 36vh, 340px);
+  overflow: hidden;
+  background: #0f0d3d url(art/bg/m.webp) 38% 12% / auto 205%;
+}
+.ns-scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #150a3300 30%, #150a3399), linear-gradient(#150a3366, #150a3300 40%);
+}
+#ns-granny {
+  position: absolute;
+  left: -22px;
+  bottom: 0;
+  height: min(78%, 250px);
+  width: auto;
+  filter: drop-shadow(0 0 22px #0a0626);
+}
+.ns-note {
+  position: absolute;
+  right: 14px;
+  bottom: 20px;
+  left: max(198px, 50%);
+  display: grid;
+  gap: 10px;
+}
+.ns-note h2 {
+  font-size: 25px;
+  line-height: 1.05;
+  text-shadow: 0 2px 12px #150a33;
+}
+/* what she says */
+#ns-say {
+  position: relative;
+  padding: 11px 14px 13px;
+  border-radius: 18px;
+  background: var(--cream);
+  color: #2b1240;
+}
+#ns-say::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 26px;
+  border: 8px solid #0000;
+  border-right: 14px solid var(--cream);
+  border-left: 0;
+}
+#ns-say small {
+  font: 400 14px/1 var(--head);
+  color: #a3244c;
+}
+#ns-say p {
+  margin-top: 3px;
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+#ns-say .btn {
+  width: 100%;
+  margin-top: 9px;
+}
+/* her counter: red lacquer with a gold edge, everything lies on it */
+#ns-shop {
+  position: relative;
+  z-index: 1;
+  border-top: 5px solid #e2a94a;
+  background: linear-gradient(#6b1733, #34134a 130px, #1b0f42 320px, #150a33);
+  box-shadow: 0 -10px 26px #000a;
+  padding: 20px 0 30px;
+  display: grid;
+  gap: 28px;
+}
+#ns-shop section {
+  padding: 0 16px;
+}
+#ns-shop h3 {
+  font: 400 23px/1.1 var(--head);
+}
+.ns-sub {
+  margin-top: 5px;
+  font-size: 16px;
+  line-height: 1.35;
+  color: #fff4e4d9;
+}
+.ns-sub b {
+  color: var(--GU);
+}
+#ns-packs {
+  display: flex;
+  gap: 14px;
+  margin: 0 -16px;
+  padding: 22px 16px 6px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-padding: 16px;
+}
+.ns-pack {
+  position: relative;
+  flex: none;
+  width: 122px;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 7px;
+  text-align: center;
+  line-height: 1.15;
+}
+.ns-pack .wr {
+  filter: drop-shadow(0 8px 12px #0008);
+}
+.ns-pack > b {
+  font-size: 16px;
+}
+.ns-pack > small {
+  font-size: 14px;
+  line-height: 1.25;
+  color: #fff4e4d9;
+}
+.ns-dim {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.ns-dim .wr {
+  filter: brightness(0.4) saturate(0.4);
+}
+.ns-dim .bdg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  translate: -50% -50%;
+}
+.ns-more {
+  flex: none;
+  align-self: center;
+  width: 122px;
+  padding-right: 8px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #fff4e4cc;
+}
+/* a price */
+.ns-pr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+  background: #150a33d9;
+  font-size: 18px;
+}
+.ns-pr .tk {
+  width: 24px;
+  height: 18px;
+}
+.ns-pr s {
+  font-size: 15px;
+  color: #fff4e4b3;
+}
+.ns-pr.free {
+  background: var(--GU);
+  color: #2b1a00;
+  font-size: 16px;
+  font-weight: 800;
+}
+.ns-pr.yours {
+  padding: 0;
+  background: none;
+  line-height: 1.2;
+  text-wrap: balance;
+  font-size: 16px;
+  font-weight: 700;
+}
+/* the gold ribbon: this one would make your deck better */
+.ns-rib {
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  translate: -50% 0;
+  z-index: 1;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #ffe9a0, #fddd77 50%, #f5b948);
+  color: #3b2500;
+  box-shadow: 0 3px 8px #0008;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ns-night {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 560px;
+  margin-top: 24px;
+}
+.ns-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 7px;
+  text-align: center;
+  line-height: 1.15;
+}
+.ns-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5/7;
+  filter: drop-shadow(0 7px 12px #0009);
+}
+.ns-card > b {
+  font-size: 16px;
+}
+.ns-card.sold img {
+  filter: brightness(0.45) saturate(0.5);
+}
+.ns-none {
+  margin-top: 14px;
+  font-size: 17px;
+}
+.ns-sell {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+.ns-pile {
+  display: flex;
+  flex: none;
+}
+.ns-pile img {
+  width: 48px;
+  aspect-ratio: 5/7;
+  border-radius: 3px;
+  filter: drop-shadow(0 3px 5px #0009);
+}
+.ns-pile img + img {
+  margin-left: -28px;
+}
+.ns-sell .btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #3a2b80;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.ns-sell .tk {
+  width: 24px;
+  height: 18px;
+}
+@media (hover: hover) {
+  .ns-pack:hover .wr,
+  .ns-card:hover:not(.sold) img {
+    translate: 0 -4px;
+  }
+  .ns-pack .wr,
+  .ns-card img {
+    transition: translate 0.18s;
+  }
+}
+/* inside a pack */
+.ns-in {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.ns-in p + p {
+  margin-top: 8px;
+}
+#sheet .ns-vow {
+  color: var(--GU);
+  font-weight: 700;
+}
+/* a tap that came too late: something changed in a second tab */
+.ns-moved {
+  margin: 4px 0 14px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #ff5f571f;
+  box-shadow: inset 0 0 0 2px var(--ST);
+  font-weight: 700;
+}
+.ns-tl small {
+  margin-top: 6px;
+}
+.ns-mine .im > img:first-child {
+  border-radius: 4.8%/3.4%;
+  box-shadow: 0 0 0 3px var(--GU);
+}
+.ns-yes {
+  color: var(--GU);
+}
+.foot .opt.go span {
+  text-align: center;
+}
+.foot .opt .tk {
+  fill: #2b0803;
+}
+.foot .opt .tk .pf {
+  stroke: var(--ST);
+}
+.foot .opt:disabled .tk {
+  fill: #fff4e480;
+}
+#ns-fit {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+.ns-new {
+  width: min(58vw, 260px, 44vh);
+  filter: drop-shadow(0 0 16px #ffd25e90);
+}
+#ns-fit .swap > img {
+  width: min(44vw, 230px, 34vh);
+}
+#ns-fit .into {
+  font-weight: 700;
+  font-size: 17px;
+  text-align: center;
+}
+#ns-fit .opts {
+  width: 100%;
+}
+#ns-fit .opt {
+  justify-content: center;
+}
+
+/* Granny's stand on the road, across from the next rival */
+.ns-stand {
+  position: absolute;
+  width: calc(var(--d) * 0.86);
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.ns-stand i {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #1b1040 url(art/shop/granny.webp) 30% 0 / 118%;
+  box-shadow:
+    0 0 0 3px #e2a94a,
+    0 0 22px #ffb34773;
+}
+.ns-stand b {
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: #150a33d9;
+  font-size: 15px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ns-stand em {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--GU);
+  box-shadow: 0 0 0 3px #150a33;
+}
+
+/* what a win pays, line by line, under the big ticket */
+.ns-why {
+  list-style: none;
+  margin: -4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  font-size: 17px;
+}
+.ns-why b {
+  color: var(--GU);
+}
+
+/* the cards of a win, straight into the deck. Always one line high, so nothing below it moves when you tap */
+.gain .fitin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: -4px 0;
+}
+.gain .fitin:empty {
+  display: none;
+}
+.gain .fitin .btn {
+  width: auto;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.gain .fitin p {
+  margin: 0;
+  color: var(--GU);
+  font-weight: 700;
+}
+
+/* a phone held sideways and wide screens: the stand on the left, the counter with everything on it beside it */
+@media (min-width: 900px), (min-width: 560px) and (max-height: 560px) {
+  #nstore:not([hidden]) {
+    display: grid;
+    grid-template-columns: clamp(300px, 38vw, 560px) minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .ns-top {
+    position: absolute;
+    left: 0;
+    width: clamp(300px, 38vw, 560px);
+  }
+  .ns-scene {
+    height: 100%;
+    background-position: 36% 0;
+    background-size: auto 128%;
+  }
+  .ns-scene::before {
+    background: linear-gradient(#150a3380, #150a3300 40%);
+  }
+  /* the front of the counter */
+  .ns-scene::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 9%;
+    border-top: 5px solid #e2a94a;
+    background: linear-gradient(#6b1733, #3d1030);
+  }
+  #ns-granny {
+    left: 6%;
+    bottom: 8%;
+    height: min(50%, 440px);
+  }
+  .ns-note {
+    left: 24px;
+    right: 24px;
+    top: 92px;
+    bottom: auto;
+    gap: 14px;
+  }
+  .ns-note h2 {
+    font-size: 38px;
+  }
+  #ns-say::before {
+    left: 30%;
+    top: auto;
+    bottom: -15px;
+    border: 9px solid #0000;
+    border-top: 16px solid var(--cream);
+    border-bottom: 0;
+  }
+  #ns-say p {
+    font-size: 20px;
+  }
+  #ns-shop {
+    height: 100%;
+    overflow: hidden auto;
+    align-content: start;
+    border: 0;
+    padding: 30px 14px 40px;
+    background: linear-gradient(#34134a, #1b0f42 320px, #150a33);
+    box-shadow: -10px 0 26px #000a;
+  }
+  #ns-packs {
+    flex-wrap: wrap;
+    row-gap: 24px;
+    overflow: visible;
+  }
+  .ns-pack + .ns-more {
+    width: 100%;
+  }
+}
+/* a computer: four packs in a row, and the counter in the middle of its half */
+@media (min-width: 900px) and (min-height: 561px) {
+  #ns-shop {
+    --w: 136px;
+    grid-template-columns: minmax(0, calc(4 * var(--w) + 74px));
+    justify-content: center;
+  }
+  .ns-pack,
+  .ns-more {
+    width: var(--w);
+  }
+  /* beside a lonely locked pack, or in a row of its own */
+  .ns-pack + .ns-more {
+    flex: 1 1 var(--w);
+    width: auto;
+  }
+  .ns-night {
+    max-width: none;
+  }
+}
+@media (min-width: 1500px) and (min-height: 800px) {
+  #ns-shop {
+    --w: 164px;
+  }
+}
+@media (min-width: 560px) and (max-height: 560px) {
+  .ns-note {
+    top: 74px;
+    left: 14px;
+    right: 14px;
+    gap: 8px;
+  }
+  .ns-note h2 {
+    display: none;
+  }
+  #ns-say {
+    padding: 8px 12px 9px;
+  }
+  #ns-say p {
+    font-size: 16px;
+  }
+  #ns-granny {
+    height: 50%;
+  }
+  #ns-money {
+    height: 46px;
+  }
+  #ns-money b {
+    font-size: 27px;
+  }
+  .ns-top > * {
+    margin-top: 10px;
+  }
+  .ns-rib {
+    padding: 4px 7px;
+  }
+  /* a small wrapper, so the cards inside are in view */
+  .ns-in {
+    grid-template-columns: 60px 1fr;
+  }
+  #ns-shop {
+    padding-top: 16px;
+    gap: 22px;
+  }
+  .ns-pack,
+  .ns-more {
+    width: 112px;
+  }
+  .ns-night {
+    max-width: 400px;
+  }
+}
+@media (max-width: 370px) {
+  .ns-pack,
+  .ns-more {
+    width: 112px;
+  }
+  #ns-granny {
+    height: 190px;
+  }
+  .ns-note {
+    left: 176px;
+  }
+  #ns-say p {
+    font-size: 16px;
+  }
+}
+
+/* in other places: cards that would make your deck better, the way to a rival's cards, golden stars */
+.haul .tl.fits img,
+.ns-hall .fits img {
+  border-radius: 4.8%/3.4%;
+  box-shadow: 0 0 0 3px var(--GU);
+}
+.haul .opt small {
+  font-size: 15px;
+}
+#panel .theirs {
+  flex: 1;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: #ffffff17;
+  text-align: left;
+  line-height: 1.2;
+}
+#panel .theirs small {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--GU);
+}
+#panel .star_ {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 50px;
+  border-radius: 18px;
+  background: #fddd7726;
+  box-shadow: inset 0 0 0 2px var(--GU);
+  font-size: 18px;
+}
+.star_ .bdg,
+.heroes .bdg {
+  position: static;
+  width: 28px;
+  height: 28px;
+}
+.heroes .bdg {
+  margin-left: 9px;
+  vertical-align: -4px;
+}
+.foot > div:only-child {
+  grid-column: 1 / -1;
+}
+@media (min-width: 560px) and (max-height: 560px) {
+  /* the buttons after a pack stand side by side, so all of them are in view */
+  #rip .haul .opts {
+    display: flex;
+    align-items: stretch;
+  }
+  #rip .haul .opts > * {
+    flex: 1;
+  }
+  .haul .opts .into {
+    align-self: center;
+    line-height: 1.2;
+  }
+  /* a card you bought: the card on the left, what to do with it on the right */
+  #ns-fit {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 26px;
+  }
+  #ns-fit > :first-child {
+    grid-row: 1 / 3;
+  }
+  #ns-fit .into {
+    align-self: end;
+  }
+  #ns-fit .opts {
+    align-self: start;
+  }
+  #ns-fit .swap > img,
+  .ns-new {
+    width: auto;
+    height: min(62vh, 260px);
+  }
+}
+@media (min-width: 560px) and (max-height: 560px) {
+  .gain .mm > .fitin {
+    grid-column: 1 / -1;
+  }
+  /* what a win brought: the ticket with its lines on the left, the cards on the right, both buttons in view */
+  .gain .mm:has(.ns-why):has(.got) .got {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+  }
+  .gain .mm:has(.ns-why):has(.got) .btn:not(:only-of-type) {
+    grid-column: auto;
+    width: 300px;
+  }
+  /* a lost match: who won on the left, what to do now on the right */
+  .lost .mm {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 40px;
+    align-items: center;
+  }
+  .lost .mm > * {
+    grid-column: 1;
+  }
+  .lost .mm > .btn {
+    grid-column: 2;
+  }
+  .lost .mm > .btn:nth-of-type(1) {
+    grid-row: 2;
+  }
+  .lost .mm > .btn:nth-of-type(2) {
+    grid-row: 3;
+  }
+  .lost .mm > .btn:nth-of-type(3) {
+    grid-row: 4;
+  }
+}
+/* a low phone has no room for the name of the store while she gives something away */
+@media (max-width: 559px) and (max-height: 800px) {
+  .ns-note:has(.btn) h2 {
+    display: none;
+  }
+}
