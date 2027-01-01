@@ -1,0 +1,305 @@
+/* "Your save": the window in the settings, copies and the Backstage Pass. The code is in saveui.js. Every class starts with sv- */
+.sv-say {
+  min-height: 1.45em;
+  color: var(--RI);
+}
+.sv-say:empty {
+  display: none;
+}
+#sheet .sv-bad {
+  color: #ffb3a8;
+}
+.sv-note {
+  font-size: 15px;
+  color: #fff4e4cc;
+}
+.sv-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--CE);
+  text-underline-offset: 4px;
+}
+/* what is inside a save */
+.sv-in {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+.sv-in div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid #ffffff1f;
+}
+.sv-in div:nth-child(-n + 2) {
+  border-top: 0;
+}
+.sv-in dt,
+.sv-two th {
+  font-size: 15px;
+  font-weight: 400;
+  color: #fff4e4cc;
+}
+.sv-in dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.sv-two {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sv-two th,
+.sv-two td {
+  text-align: left;
+  padding: 7px 8px 7px 0;
+}
+.sv-two td {
+  width: 34%;
+  font-weight: 700;
+}
+.sv-two tr + tr > * {
+  border-top: 1px solid #ffffff1f;
+}
+.sv-two th[scope='col'] {
+  font-weight: 700;
+  color: var(--cream);
+}
+.sv-two .new {
+  color: var(--CE);
+}
+/* pasting a code, typing a pass */
+.sv-lab {
+  font-size: 15px;
+  margin-bottom: -6px;
+}
+#sv-t,
+.sv-type {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  background: #140f3a;
+  color: var(--cream);
+  padding: 12px 14px;
+  font:
+    16px/1.4 ui-monospace,
+    Consolas,
+    Menlo,
+    monospace;
+  resize: none;
+}
+.sv-type {
+  min-height: 60px;
+  font-size: clamp(16px, 4.6vw, 24px);
+  font-weight: 700;
+  text-align: center;
+  padding: 12px 6px;
+}
+#sv-t::placeholder,
+.sv-type::placeholder {
+  color: #fff4e466;
+}
+#sv-t:focus-visible,
+.sv-type:focus-visible {
+  outline: 3px solid var(--GU);
+}
+#sheet .opt:disabled {
+  background: #ffffff1c;
+  color: #fff4e499;
+}
+.sv-off {
+  position: fixed;
+  left: -999px;
+  top: 0;
+}
+/* the pass: a laminated card on a ribbon, gold as the Honmoon */
+.sv-pass {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 400px);
+  margin: 18px auto 2px;
+  padding: 26px 14px 14px;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #fff0 42%, #ffffff40 50%, #fff0 58%), linear-gradient(160deg, #ffe9b8, #f4bd5c 55%, #fd8f6b);
+  color: #2b0803;
+  box-shadow:
+    inset 0 0 0 2px #fff6,
+    0 10px 26px #0007;
+}
+.sv-pass::before {
+  /* the slot for the ribbon */
+  content: '';
+  position: absolute;
+  top: 10px;
+  width: 54px;
+  height: 8px;
+  border-radius: 4px;
+  background: #221c55;
+}
+.sv-pass::after {
+  /* the ribbon */
+  content: '';
+  position: absolute;
+  top: -20px;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(90deg, #7c4dd6, #b98cff 50%, #7c4dd6);
+  clip-path: polygon(0 0, 100% 0, 70% 100%, 30% 100%);
+}
+.sv-pass span {
+  font: 400 19px/1.2 var(--head);
+}
+.sv-pass b {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffaf0;
+  font:
+    700 clamp(22px, 6.6vw, 28px)/1.2 ui-monospace,
+    Consolas,
+    Menlo,
+    monospace;
+  letter-spacing: 0.06em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sv-pass i {
+  font-style: normal;
+}
+.sv-pass u {
+  /* only for copying by hand and for reading aloud */
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.sv-pass small {
+  font-size: 14px;
+  font-weight: 700;
+}
+.sv-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.sv-rules li {
+  padding-left: 14px;
+  border-left: 3px solid var(--GU);
+}
+/* the thread of the Honmoon runs while something is on its way */
+.sv-wait {
+  height: 64px;
+  display: grid;
+  align-items: center;
+}
+.sv-wait i {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ffffff1f 0 30%, var(--GU) 50%, #ffffff1f 70% 100%) 0 / 200% 100%;
+  animation: sv-run 1.2s infinite linear;
+}
+@keyframes sv-run {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (max-width: 420px) {
+  .sv-in {
+    grid-template-columns: 1fr;
+  }
+  .sv-in div:nth-child(2) {
+    border-top: 1px solid #ffffff1f;
+  }
+  .sv-in div {
+    padding: 6px 0;
+  }
+}
+/* a phone held sideways: the pass on the left, the words beside it */
+@media (min-width: 560px) and (max-height: 520px) {
+  .sv-in {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sv-in div,
+  .sv-two th,
+  .sv-two td {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .sv-two .same {
+    display: none; /* only what is different, so the buttons stay in sight */
+  }
+  #sheet:has(> .sv-pass) {
+    grid-template-columns: 340px 1fr;
+    column-gap: 20px;
+    align-content: start;
+  }
+  #sheet:has(> .sv-pass) > h2,
+  #sheet:has(> .sv-pass) > .opt.sub {
+    grid-column: 1/-1;
+  }
+  #sheet > .sv-pass {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    align-self: start;
+  }
+  #sheet > .sv-pass ~ .opts,
+  #sheet > .sv-pass ~ ul,
+  #sheet > .sv-pass ~ .sv-say,
+  #sheet:has(> .sv-pass) > h2 + p {
+    grid-column: 2;
+  }
+  .sv-pass b {
+    font-size: 23px;
+  }
+  .sv-rules li {
+    font-size: 15px;
+  }
+}
+
+/* a short line on top of everything: nothing is saved, or another window changed what is open. At the top, where no main button is, and it never takes a tap */
+.sv-pill {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: #5a1f33;
+  box-shadow:
+    0 0 0 2px #ff8d86,
+    0 10px 30px #000a;
+  color: #fff4e4;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  animation: sv-pill 0.25s ease-out;
+}
+@keyframes sv-pill {
+  from {
+    opacity: 0;
+    translate: -50% -12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-pill {
+    animation: none;
+  }
+}

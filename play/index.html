@@ -7,10 +7,14 @@
 <meta name="theme-color" content="#100c30">
 <meta name="apple-mobile-web-app-title" content="Rift Summoners">
 <link rel="artifact-thumbnail" href="thumb.jpg">
-<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of eight crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Win back the stolen voices in a sixteen-stop story, open packs and fill an album. In the side game, Hold the Stage, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
+<meta name="claude:search" content="Rift Summoners is a playable trading card game against a computer opponent, with a tower defense side game inside it. Pick one of eleven crews or build a deck, summon characters and goddesses, hide face-down Umbrals and break the rival’s two shields. Win back the stolen voices in a sixteen-stop story, open packs and fill an album. In the side game, Kpop Defenders, the same cast defends a road against demons and earns more packs. Phone-first, night-time Seoul concert look. Similar in genre to Yu-Gi-Oh and Bloons TD.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="fonts.eb00ffda.css">
+<link rel="stylesheet" href="style.bbe31f13.css">
+<link rel="stylesheet" href="table.ad5fdff5.css">
+<link rel="stylesheet" href="save.91570365.css">
+<link rel="stylesheet" href="nightstore.f760646c.css">
+<link rel="stylesheet" href="deckroom.8208a17a.css">
 
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -32,6 +36,14 @@
 <symbol id="h-i-plus" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></symbol>
 <symbol id="h-i-go" viewBox="0 0 24 24"><path d="M7 3.600c0-1.200 1.300-1.900 2.300-1.200l11 8.400c.8.600.8 1.800 0 2.400l-11 8.400c-1 .7-2.300 0-2.300-1.200z"/></symbol>
 <symbol id="h-i-back" viewBox="0 0 24 24"><path d="M15.500 3.500l3 3L13 12l5.500 5.500-3 3L7 12z"/></symbol>
+<symbol id="h-i-save" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm3 2v5h9V5h-2v3h-2V5zm5 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+<symbol id="h-i-down" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.500 3h3v8.500l3.200-3.200 2.100 2.100L12 17.200l-6.800-6.800 2.100-2.100 3.200 3.200zM4 18.500h16v3H4z"/></symbol>
+<symbol id="h-i-up" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.500 17V8.700l-3.200 3.200-2.100-2.100L12 3l6.800 6.800-2.100 2.100-3.200-3.200V17zM4 18.500h16v3H4z"/></symbol>
+<symbol id="h-i-copy" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 2h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm1 3v10h9V5zM3 7h2v13h11v2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="h-i-pass" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1h4v4h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4zm2 8a2.700 2.700 0 1 0 0 5.400A2.700 2.700 0 0 0 12 9zm-5 10.500h10c0-2.600-2-4-5-4s-5 1.400-5 4z"/></symbol>
+<symbol id="h-i-in" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M11 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9v-3h7V6h-7zM9 7l5 5-5 5v-3.500H3v-3h6z"/></symbol>
+<symbol id="h-i-off" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.500 2h3v10h-3zM7 4.900v3.500a5.800 5.800 0 1 0 10 0V4.900a9 9 0 1 1-10 0z"/></symbol>
+<symbol id="h-i-bin" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 2h6l1 2h5v3H3V4h5zM5 9h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm4 2.500V19h1.800v-7.500zm4.200 0V19H15v-7.500z"/></symbol>
 </svg>
 
 <section id="menu" class="h-wait">
@@ -40,7 +52,7 @@
   <article class="h-poster h-story h-big h-on"><div class="h-clip"><img class="h-art" src="art/home/story.webp" alt="" decoding="async" fetchpriority="high"><i class="h-dim"></i><i class="h-low"></i></div>
    <div class="h-say"><h2>Story</h2><p class="h-line"></p></div><button type="button" class="h-act" id="gostory"></button></article>
   <article class="h-poster h-stage h-small h-l"><div class="h-clip"><img class="h-art" src="art/home/stage.webp" alt="" decoding="async"><i class="h-dim"></i><i class="h-low"></i></div><i class="h-seam"></i>
-   <div class="h-say"><h2><img src="art/home/stage-logo.webp" alt="Hold the Stage" width="860" height="271"></h2><p class="h-line"></p></div><button type="button" class="h-act h-plain" id="goside"></button></article>
+   <div class="h-say"><h2><img src="art/home/stage-logo.webp" alt="Kpop Defenders" width="860" height="234"></h2><p class="h-line"></p></div><button type="button" class="h-act h-plain" id="goside"></button></article>
   <article class="h-poster h-free h-small h-r"><div class="h-clip"><img class="h-art" src="art/home/free.webp" alt="" decoding="async"><i class="h-dim"></i><i class="h-low"></i></div><i class="h-seam"></i>
    <div class="h-say"><h2>Free match</h2><p class="h-line"></p></div><button type="button" class="h-act h-plain" id="gofree"></button></article>
   <i class="h-thread h-h"></i><i class="h-thread h-v"></i>
@@ -54,7 +66,7 @@
    <button type="button" id="godecks"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#spile"/></svg><span>Decks</span></button>
    <button type="button" id="how"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#h-i-help"/></svg><span>Help</span></button>
   </nav>
-  <div id="h-cnr"><button class="tix" type="button"></button><button type="button" id="set" aria-label="Sound and music"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cEN"/></svg></button></div>
+  <div id="h-cnr"><button class="tix" type="button"></button><button type="button" id="set" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cEN"/></svg></button></div>
  </div>
 </section>
 
@@ -77,15 +89,17 @@
 </section>
 
 <section id="build" hidden>
- <header><input id="dn" maxlength="22" aria-label="Deck name" autocomplete="off"><button class="btn go" id="bdone">Done</button></header>
- <div id="bcount" role="status"></div><div id="chips"></div><div id="blist"></div>
- <footer><button class="btn" id="bdel">Delete</button><button class="btn" id="bfill">Fill the rest for me</button></footer>
+ <header><input id="dn" maxlength="22" aria-label="Deck name" autocomplete="off" spellcheck="false"><button class="btn" type="button" id="bmore" aria-label="More for this deck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zm7 0a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zm7 0a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/></svg></button><button class="btn go" type="button" id="bdone">Done</button></header>
+ <button type="button" id="bcount" aria-haspopup="dialog"></button>
+ <div id="btabs" role="tablist" aria-label="What to look at"></div>
+ <div id="bpool"><div id="chips"></div><div id="blist"></div></div><div id="bdeck"></div>
+ <footer><button class="btn" type="button" id="bundo">Undo</button><button class="btn" type="button" id="bhand">Test hand</button><button class="btn" type="button" id="bfill">Fill the rest</button></footer>
 </section>
 
 <section id="game" hidden><div id="venue" aria-hidden="true"><i class="vn" id="v1"></i><i class="vn" id="v0"></i><i class="bm l p1"></i><i class="bm r p1"></i><i class="bm l p0"></i><i class="bm r p0"></i></div><canvas id="crowd" aria-hidden="true"></canvas><div id="board">
- <button class="who" id="p1"></button>
+ <button class="who" id="p1"></button><button class="ic" type="button" id="more" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h2.500a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm7.500 0H17a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2.500a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg></button>
  <div id="zone"><i class="bgs" id="bg1"></i><i class="bgs" id="bg0"></i><div id="slots" aria-hidden="true"></div><button class="sd" id="stage1"></button><button class="sd" id="pile1" aria-label="Rival’s discard pile"></button><button class="sd" id="stage0"></button><button class="sd" id="pile0" aria-label="Your discard pile"></button>
-  <div id="mid"><p id="hint" role="status" aria-live="polite"></p><button class="ic" id="more" aria-label="Menu and rules">?</button></div></div>
+  <div id="mid"><p id="hint" role="status" aria-live="polite"></p></div></div>
  <div class="who" id="p0"></div>
  <div id="hand"></div>
  <div id="bar"></div>
@@ -96,11 +110,13 @@
 <section id="album" hidden><header><button class="btn" data-home>Back</button><h2>Collection</h2><button class="tix" type="button"></button></header><div id="aln"></div><div id="alc"></div><div id="all_"></div></section>
 <section id="story" hidden><div class="sb" id="sb0"></div><div class="sb" id="sb1"></div><div class="sbd"></div><div id="road"></div><div class="top_"><button class="btn" type="button" data-home>Back</button><button class="tix" type="button"></button></div><div id="panel"></div></section>
 <section id="mydeck" hidden><header><button class="btn" data-home>Back</button><h2>Your deck</h2><button class="tix" type="button"></button></header><div id="mdb"></div></section>
+<section id="nstore" hidden aria-labelledby="ns-h"><div class="ns-top"><button class="btn" type="button" data-home>Back</button><div id="ns-money" role="status"></div></div>
+ <div class="ns-scene"><img id="ns-granny" src="art/shop/granny.webp" alt="" draggable="false"><div class="ns-note"><h2 id="ns-h">Night store</h2><div id="ns-say" aria-live="polite"></div></div></div><div id="ns-shop"></div></section>
 <div id="scene" hidden></div><div id="moment" hidden></div><div id="rip" hidden></div><div id="boss" hidden></div><canvas id="pop" aria-hidden="true"></canvas>
 <div id="shade"></div><div id="fx" aria-hidden="true"></div><div id="ttl" role="status"></div><div id="ban" hidden></div>
 
 <div id="side" hidden></div>
 <div id="h-door" aria-hidden="true" hidden><img alt=""></div>
 <div id="veil" hidden></div><section id="sheet" tabindex="-1" role="dialog" aria-modal="true" hidden></section>
-<script src="tracks.js"></script><script src="jukebox.js"></script><script src="engine.js"></script><script src="story.js"></script><script src="cardfx.js"></script><script src="game.js"></script>
-<script src="names.js"></script></body></html>
+<script src="tracks.1c49045d.js"></script><script src="jukebox.128e481e.js"></script><script src="engine.9dd88808.js"></script><script src="story.c7ded1b6.js"></script><script src="save.6c297518.js"></script><script src="online.6c744db3.js"></script><script src="saveui.a50919a1.js"></script><script src="cardfx.0b3c68b4.js"></script><script src="nightstore.8d0ad0fb.js"></script><script src="decks.37e473a7.js"></script><script src="deckroom.4bff43a2.js"></script><script src="game.7fa7040d.js"></script>
+<script src="names.cde61e58.js"></script></body></html>
